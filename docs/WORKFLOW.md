@@ -2,10 +2,9 @@
 
 Every command and option here is documented on its own in
 [commands.md](commands.md), [configuration.md](configuration.md) and
-[BINDINGS.md](BINDINGS.md). This is the different question:
-once you're actually writing markdown with images in it, which commands
-do you reach for in sequence, and where does the plugin's terminal-first
-design actually bite you if you don't know about it.
+[BINDINGS.md](BINDINGS.md). This page shows which commands are used in
+sequence while writing markdown with images, and where the terminal-first
+design has limits.
 
 ## The everyday loop: screenshot, not paste
 
