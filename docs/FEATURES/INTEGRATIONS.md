@@ -185,7 +185,7 @@ and a host that wants a polished preview handles all three (pickers.nvim does):
   else. No notification: a selection moving over a broken PDF would otherwise
   say so once per keypress, and the host has its own text preview to fall back
   to. `on_ready` does not run in that case, nor for a draw that was refused or
-  superseded — the host's placeholder is then still the truth on screen until
+  superseded — the host's placeholder is then still what is on screen until
   the host replaces it.
 
 Pages are cached in `stdpath("cache")/images.nvim/pdf`, keyed by path, mtime,
@@ -382,7 +382,7 @@ Gallery, Next/Previous image, Paste from clipboard, Screenshot, Show image
 info — in the context-menu entry shape,
 gated the same way the keymaps in `images.bindings.keymaps` are:
 `keymaps.filetypes` (default markdown/vimwiki/norg/text) and
-`config.menu.enable`. Mouse interaction is already a first-class idiom
+`config.menu.enable`. Mouse interaction is already an established idiom
 here (`<2-LeftMouse>` hover) — this is a natural extension of it, not a new
 one. images.nvim has no dependency on `menu` and never opens a context
 menu itself; a host (typically your own `<RightMouse>` dispatcher)
