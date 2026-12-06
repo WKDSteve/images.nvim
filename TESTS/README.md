@@ -77,7 +77,7 @@ real editor) is in the `judge` and `manual` lines of the sheets.
 
 A file with real branching logic gets a spec that asserts real behaviour —
 not a `require()` smoke test. Three categories are deliberately excluded, and
-staying honest about which is which matters more than the count of spec
+being clear about which is which matters more than the count of spec
 files:
 
 1. **UI that needs a real live backend.** Anything that opens a floating
