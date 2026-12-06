@@ -704,7 +704,7 @@ return function(H)
   --      renames THAT into place, rather than `fs_copyfile`ing straight over
   --      `dst` -- an ultracode review of the previous case flagged that a
   --      direct overwrite is not atomic (an interrupted copy could leave
-  --      `dst` truncated), which defeated the whole point of routing
+  --      `dst` truncated), which defeated the purpose of routing
   --      M.replace through move_file in the first place. `vim.uv.fs_rename`
   --      is stubbed to always fail so this exercises the fallback without
   --      needing a real second drive ─────────────────────────────────────

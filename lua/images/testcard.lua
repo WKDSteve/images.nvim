@@ -113,7 +113,7 @@ end
 ---@field height integer pixels
 
 --- Pixel dimensions for a cell box, such that the image fills it exactly.
---- This is the whole point of the module: the card adopts the box's aspect
+--- This is the point of the module: the card adopts the box's aspect
 --- ratio, rather than the box having to accommodate the card.
 ---@param cols integer draw box width in cells
 ---@param rows integer draw box height in cells

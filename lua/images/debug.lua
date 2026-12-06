@@ -93,7 +93,7 @@ local function arm()
   local term = require("images.terminal")
   term.__debug_draw = term.__debug_draw or term.draw
 
-  -- A second definition of `terminal.draw` is the whole point here: the
+  -- A second definition of `terminal.draw` is the point here: the
   -- original is kept on the module above and put back by `disarm`.
   ---@diagnostic disable-next-line: duplicate-set-field
   term.draw = function(file, row, col, cols, rows)
