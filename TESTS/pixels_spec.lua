@@ -102,7 +102,7 @@ return function(H)
     local truncated = dims_of("cut.jpg", "\255\216" .. app0 .. "\255\218" .. ("\170"):rep(200))
     H.eq(truncated, nil, "a JPEG with no frame header before the scan yields nothing")
 
-    -- ── The honest nils ─────────────────────────────────────────────────────
+    -- ── The correct nils ─────────────────────────────────────────────────────
     H.eq(dims_of("a.svg", '<svg width="10" height="10"></svg>'), nil, "an SVG states no pixels")
     H.eq(dims_of("a.txt", "just text"), nil, "an unknown container yields nothing")
     H.eq(dims_of("empty.png", ""), nil, "an empty file yields nothing")

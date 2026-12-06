@@ -17,7 +17,7 @@
 --- container states its size. PNG, JPEG, GIF, BMP and WebP — the whole of the
 --- default `extensions` list except SVG, which states no pixel size because it
 --- has none (it is converted to PNG before drawing, see `images.convert`; the
---- honest answer here is nil and callers fall back to their previous
+--- accurate answer here is nil and callers fall back to their previous
 --- behaviour).
 ---
 --- **This is not a second opinion on `images.info`.** `info.collect` uses this
