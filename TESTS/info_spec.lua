@@ -4,7 +4,7 @@
 -- what is checked here is the pure formatting, plus the behaviour for a
 -- missing file.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local info = require("images.info")
 

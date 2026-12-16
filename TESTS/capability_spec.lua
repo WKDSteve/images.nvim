@@ -4,7 +4,7 @@
 -- terminal. What is checked above all is that it does *not* block hard, and
 -- that the message contains a usable next step.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local terminal = require("images.terminal")
 

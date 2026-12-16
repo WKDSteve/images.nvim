@@ -6,7 +6,7 @@
 -- would let a deprecated API slip into lua/ or TESTS/ unnoticed. A deliberate exception needs its
 -- own entry in `allowed_loose` below, with the reason.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   -- Repo root = the directory above TESTS/, found from this file's own path (the runner's cwd is not
   -- guaranteed to be the repo root).

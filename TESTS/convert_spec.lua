@@ -7,7 +7,7 @@
 -- documented exceptions, but without `magick` at all there is nothing
 -- meaningful to check here).
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local convert = require("images.convert")
 

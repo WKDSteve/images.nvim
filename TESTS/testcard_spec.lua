@@ -7,7 +7,7 @@
 -- produced wrong CRCs). Hence the structure is recomputed here rather than
 -- merely checked for "looks like a PNG".
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local testcard = require("images.testcard")
 

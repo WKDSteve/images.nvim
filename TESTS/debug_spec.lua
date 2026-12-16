@@ -7,7 +7,7 @@
 -- for the rest of the session with no restore path anywhere in the plugin,
 -- despite `arm()`'s own comment promising one.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local debug = require("images.debug")
   local term = require("images.terminal")

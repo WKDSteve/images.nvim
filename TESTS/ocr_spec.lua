@@ -7,7 +7,7 @@
 -- come back" rather than "something came back". Without either, that half is
 -- skipped rather than failed, the same stance convert_spec takes.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local ocr = require("images.ocr")
   local config = require("images.config")

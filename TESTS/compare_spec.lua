@@ -10,12 +10,12 @@
 -- found` error this used to raise (confirmed by reverting the fix locally:
 -- `pcall(compare.open, ...)` came back `false` with exactly that error).
 --
--- ui.nvim is not on this suite's runtimepath (see TESTS/run.lua's own
--- comment on why), which makes this environment the every-CI-run regression
+-- ui.nvim is not on this suite's runtimepath (only the test sheets add it, see
+-- TESTS/minimal_init.lua), which makes this environment the every-CI-run regression
 -- case for free -- no stubbing required to exercise the missing-dependency
 -- path for real.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   require("images.config").setup(nil)
   local compare = require("images.compare")

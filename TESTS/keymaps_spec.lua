@@ -9,7 +9,7 @@
 -- through the public interface (`keymaps.register`) rather than an exposed
 -- internal — the same approach as the rest of this repo's specs.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local keymaps = require("images.bindings.keymaps")
 

@@ -6,7 +6,7 @@
 -- non-image path BEFORE it touches the draw path — those two guards are what
 -- a host branches on, so they are the two that must hold headlessly.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local picker = require("images.integrations.picker")
 

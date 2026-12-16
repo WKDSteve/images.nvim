@@ -6,7 +6,7 @@
 -- (the real one is covered in convert_spec.lua). Headless, mouse events fire no mappings, so
 -- the screen-cell functions are driven directly.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local stubbed = {
     "images.anchor",

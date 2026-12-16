@@ -7,7 +7,7 @@
 -- envelope), which the screen grid of the terminal would swallow. Skipped (n/a) without tmux or without
 -- testing.nvim on the runtimepath.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local ok_pty, pty = pcall(require, "testing.pty")
   if not ok_pty then

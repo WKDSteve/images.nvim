@@ -1,7 +1,7 @@
 -- TESTS/selftest_spec.lua -- `:Image selftest`: recheck, then the generated card handed to `show`.
 -- No terminal needed: `images.show` and the notifier are replaced for the duration.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local images = require("images")
   local config = require("images.config")

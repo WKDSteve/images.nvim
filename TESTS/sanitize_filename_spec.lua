@@ -3,7 +3,7 @@
 -- A pure function, no terminal or filesystem needed — the same separation as
 -- `images.gallery`/`images.scale`.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local sanitize = require("images.paste").sanitize_filename
 

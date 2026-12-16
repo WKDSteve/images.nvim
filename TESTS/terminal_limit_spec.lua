@@ -2,7 +2,7 @@
 -- shrunk) instead of being read and encoded whole on the main thread. Through `terminal.read_file`, which
 -- `draw`/`draw_many` call first, so no terminal is needed.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local terminal = require("images.terminal")
   local config = require("images.config")

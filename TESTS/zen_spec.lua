@@ -4,7 +4,7 @@
 -- opening a window — testable like `images.gallery`'s grid layout. The drawing
 -- itself (`images.terminal.draw`) stays unchecked, as everywhere in this suite.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local zen = require("images.zen")
 

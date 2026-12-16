@@ -26,11 +26,9 @@ on its own (a sibling checkout) and, without one, asserts nothing
 gopath" block stubs `package.preload` so the module is truly absent, whether or
 not gopath.nvim is on the runtimepath.
 
-`TESTS/run.lua` (the old aggregator) is kept for one reason: testing.nvim reads
-its `specs` list as the **run order** (`cell_spec.lua` must run before
-`blocks_spec.lua`, see that spec's header) and never executes it. It still runs
-standalone with `nvim --headless -u NONE -l TESTS/run.lua`. The calibration
-sandbox it set up lives in `TESTS/minimal_init.lua` now.
+The specs run in discovery order (sorted by path), each file in an nvim of its own
+(`isolated = "file"`); `cell_spec.lua` relies on that (see its header). The
+calibration sandbox lives in `TESTS/minimal_init.lua`.
 
 CI (`.github/workflows/ci.yml`) runs this, `stylua --check` and `luacheck`
 on every push and PR to `main`, plus a separate job that generates the

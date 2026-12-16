@@ -4,7 +4,7 @@
 -- before the answer, a "no" or a dismissal changes nothing, and the answer arriving after the
 -- asking function returned still drives the rest.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local dialog = require("lib.nvim.ui.dialog")
   local config = require("images.config")

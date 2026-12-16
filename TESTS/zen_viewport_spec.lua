@@ -7,7 +7,7 @@
 -- records the geometry and hands its callback to the spec, which decides when
 -- the "crop" finishes.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local stubbed = {
     "images.anchor",

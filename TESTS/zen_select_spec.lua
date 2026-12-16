@@ -6,7 +6,7 @@
 -- decide when it finishes. Headless, mouse events fire no mappings, so the screen-cell
 -- functions are driven directly and the mappings' callbacks are called by hand.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local stubbed = {
     "images.anchor",

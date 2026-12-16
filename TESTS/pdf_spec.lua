@@ -8,7 +8,7 @@
 -- cache key. The last of those is the one that would go wrong silently: a key
 -- that drops an input serves the wrong picture for as long as the cache lives.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local pdf = require("images.pdf")
 

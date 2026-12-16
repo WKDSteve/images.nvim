@@ -6,7 +6,7 @@
 -- the manual check's part. The sampling/painting it draws through is covered
 -- in blocks_spec.lua.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local ascii = require("images.ascii")
 

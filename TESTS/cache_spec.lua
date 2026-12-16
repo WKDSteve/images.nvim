@@ -2,7 +2,7 @@
 -- `fs_utime`, so the spec needs no clock stub: old ones go, the young ones stay, a cache over its
 -- size limit loses its oldest files first, a fresh `.part` download is left alone.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local cache = require("images.cache")
   local day = 24 * 60 * 60

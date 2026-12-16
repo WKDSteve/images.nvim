@@ -13,7 +13,7 @@
 -- still outranks it, and that a corrupt state file does not take setup() down
 -- with it.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local calibration = require("images.calibration")
   local config = require("images.config")

@@ -4,7 +4,7 @@
 -- The probe itself needs a UI to send to; the spec stubs `nvim_list_uis` and
 -- `nvim_ui_send` and feeds the replies the way `TermResponse` would.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local xtversion = require("images.xtversion")
   local terminal = require("images.terminal")

@@ -5,7 +5,7 @@
 -- Real windows and geometry; the crop writes a real PNG of the cut size, the clipboard is
 -- lib.nvim's `copy_image_to_clipboard` stood in for by a recorder.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local stubbed = {
     "images.anchor",

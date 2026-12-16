@@ -14,7 +14,7 @@
 -- loaded still takes effect on every subsequent call — no upvalue is holding
 -- an old reference to work around.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local guard = require("images.guard")
   local terminal = require("images.terminal")

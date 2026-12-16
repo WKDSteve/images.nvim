@@ -6,7 +6,7 @@
 -- The dialog is answered with the kit's dialog hook, so no window opens. A
 -- hooked answer arrives on the next loop turn, hence the `vim.wait`s.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local paste = require("images.paste")
   local config = require("images.config")

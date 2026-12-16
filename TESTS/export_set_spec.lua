@@ -5,7 +5,7 @@
 -- extension filter, "no match" as a message, the question above `export.confirm_over`, and that a real file is never
 -- taken for a glob.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local set = require("images.export_set")
   local convert = require("images.convert")

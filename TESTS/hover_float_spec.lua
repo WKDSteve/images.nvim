@@ -5,7 +5,7 @@
 -- drawing itself (`images.terminal.draw`, triggered by a real `M.open()`)
 -- stays unchecked, as everywhere in this suite.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local hover_float = require("images.hover_float")
 

@@ -5,7 +5,7 @@
 -- snacks.picker or falls back to a plain selection) stays unchecked, like every
 -- draw path in this suite.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local browse = require("images.browse")
   require("images.config").setup(nil)

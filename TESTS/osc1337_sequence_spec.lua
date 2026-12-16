@@ -6,7 +6,7 @@
 -- live. Here the complete string for a tiny known file is compared with one assembled independently
 -- from the protocol, and the clipping of the box to the screen is checked.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local terminal = require("images.terminal")
 

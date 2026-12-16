@@ -7,7 +7,7 @@
 -- that swaps width and height, or reads the wrong endianness, has to fail) and
 -- larger than 255 (one that reads a single byte has to fail too).
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local pixels = require("images.pixels")
 

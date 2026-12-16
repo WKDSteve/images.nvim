@@ -6,7 +6,7 @@
 -- TESTS/terminal_draw_spec.lua — the ordering of repaint and image output.
 --
 -- The image output itself needs a terminal with a graphics protocol and stays
--- unchecked headless (see run.lua). What is testable is the invariant `:Image
+-- unchecked headless. What is testable is the invariant `:Image
 -- zen` once failed on: `nvim_ui_send` writes to the terminal immediately, while
 -- Neovim's own repaint only runs once control returns to the main loop. Open a
 -- window and draw into it in the same tick and the image goes out, after which
@@ -20,7 +20,7 @@
 --      repaint that opening the window itself causes.
 -- The ordering is what is checked, not the drawing.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local terminal = require("images.terminal")
 

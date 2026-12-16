@@ -13,7 +13,7 @@
 
 ---@diagnostic disable: duplicate-set-field
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local terminal = require("images.terminal")
   if not terminal.available() then

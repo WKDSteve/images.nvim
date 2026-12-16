@@ -1,6 +1,6 @@
 -- TESTS/config_spec.lua — defaults, merging, usability without setup().
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local config = require("images.config")
 

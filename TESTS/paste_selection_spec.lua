@@ -2,7 +2,7 @@
 -- selected text is replaced by `![<text>](path)` instead of the link landing at
 -- the selection's start. Fake capture (no clipboard), like paste_target_spec.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local paste = require("images.paste")
   require("images.config").setup({ paste = { confirm_create_dir = false } })

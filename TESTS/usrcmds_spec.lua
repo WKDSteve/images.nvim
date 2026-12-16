@@ -12,7 +12,7 @@
 -- must be restored afterwards, or every spec after this one runs against the
 -- recorder instead of the real module.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local cfg = require("images.config").setup({ command = "ImageTest" })
   require("images.bindings.usrcmds").register(cfg)

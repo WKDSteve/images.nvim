@@ -2,7 +2,7 @@
 -- into what resolves and what does not, optionally restricted to a line
 -- range (`:'<,'>Image list`'s own restriction).
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   require("images.config").setup(nil) -- defaults, for `extensions`
   local scan = require("images.scan")

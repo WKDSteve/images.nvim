@@ -4,7 +4,7 @@
 -- `nvim_buf_get_name`), so it is not a pure module like gallery/resolve/info —
 -- but still testable without a terminal, which is what this shows.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local orphans = require("images.orphans")
   require("images.config").setup(nil) -- default paste.dir = "assets"

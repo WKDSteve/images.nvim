@@ -87,9 +87,8 @@ end
 vim.g.images_sheets_deps = { ["ui.nvim"] = found["ui.nvim"], ["filetree.nvim"] = found["filetree.nvim"] }
 
 -- No spec may read (or write) the developer's real calibration state: `images.config.setup` merges
--- whatever `:Image calibrate` stored under stdpath("data"). TESTS/run.lua did this for the old
--- runner; testing.nvim never executes run.lua (it only reads its spec list as the run order), so
--- the sandbox lives here. calibration_spec still overrides the path with its own.
+-- whatever `:Image calibrate` stored under stdpath("data"), so the sandbox lives here.
+-- calibration_spec still overrides the path with its own.
 do
   local ok, calibration = pcall(require, "images.calibration")
   if ok then

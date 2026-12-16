@@ -4,7 +4,7 @@
 -- testable headless. It is exactly what the separation from `images.terminal`
 -- is for, which `scripts/gen_map.lua` enforces as a layer rule.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local gallery = require("images.gallery")
 

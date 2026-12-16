@@ -7,7 +7,7 @@
 -- many processes the wait starts, and that every way it can end (snip,
 -- timeout, failure, hang, cancel) ends it exactly once.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local screenshot = require("images.screenshot")
 

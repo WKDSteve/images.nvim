@@ -5,15 +5,16 @@
 -- images.calibrate, which nudges this interactively and stays untested (see
 -- calibration_spec.lua's header).
 --
--- Must run before anything that calls `images.cell.default()`/`.apply()` for
--- the first time in this process: `assumed` is cached from
+-- Must be the first thing that calls `images.cell.default()`/`.apply()` in
+-- its process (every spec file runs in an nvim of its own, isolated =
+-- "file"): `assumed` is cached from
 -- `images.scale.CELL_ASPECT` on its first call only (see the module's own
 -- docs on why), so a spec that got there first would decide what "the
--- assumption" means for every spec after it. blocks_spec.lua's
--- `require("images").setup({})` is the one other caller in this suite (via
--- `images.init.M.setup`), and it runs last -- see TESTS/run.lua's specs list.
+-- assumption" means for every spec after it in the same process.
+-- blocks_spec.lua's `require("images").setup({})` is the one other caller in
+-- this suite (via `images.init.M.setup`), and it runs in an nvim of its own.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local cell = require("images.cell")
   local scale = require("images.scale")

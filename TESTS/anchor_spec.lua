@@ -7,11 +7,11 @@
 --
 -- `resolve_window` is testable with real windows and buffers, without a
 -- terminal. The drawing proper needs a graphics protocol and stays unchecked
--- (see run.lua) — what is checked instead is the same invariant as in
+-- headless — what is checked instead is the same invariant as in
 -- terminal_draw_spec.lua: whether and when `nvim_ui_send` is called at all, via
 -- a mock, not the actual drawing.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local anchor = require("images.anchor")
 

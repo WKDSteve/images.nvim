@@ -6,7 +6,7 @@
 -- from the real `images.anchor.content_origin` and `images.viewport.image_box`. Only the
 -- drawing and the crop are stand-ins.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local stubbed = {
     "images.anchor",

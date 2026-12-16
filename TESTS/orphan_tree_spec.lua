@@ -5,7 +5,7 @@
 
 ---@diagnostic disable: need-check-nil, duplicate-set-field
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local index = require("images.orphan_index")
   local tree = require("images.integrations.tree")

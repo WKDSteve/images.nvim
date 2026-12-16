@@ -5,7 +5,7 @@
 -- is checked by recording the order of events: WezTerm drops the picture on any
 -- `nvim_win_set_config`, so every change of the frame has to be followed by a draw.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local stubbed = {
     "images.anchor",

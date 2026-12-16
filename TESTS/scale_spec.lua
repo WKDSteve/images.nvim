@@ -3,7 +3,7 @@
 -- Pure computation, no terminal needed — the same separation as
 -- `images.gallery`.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local scale = require("images.scale")
 

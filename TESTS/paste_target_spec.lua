@@ -14,7 +14,7 @@
 --   3. `:Image paste {name}` (direct_name) skips every name prompt and uses the
 --      given name directly.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local paste = require("images.paste")
 
@@ -457,7 +457,7 @@ return function(H)
 
   -- ── 7. resolve_path_mode: explicit arg / configured default / interactive
   --      ask, without any real UI kit (unavailable in this test process, see
-  --      TESTS/run.lua's own note on that) ─────────────────────────────────
+  --      TESTS/minimal_init.lua's note on that) ─────────────────────────────────
   do
     local resolve_path_mode = paste.resolve_path_mode
 

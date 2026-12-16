@@ -7,7 +7,7 @@
 
 local PS_TIMEOUT_MS = 120000
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local ps_path = require("images.ps_path")
 

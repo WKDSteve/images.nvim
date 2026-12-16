@@ -1,6 +1,6 @@
 -- TESTS/proc_spec.lua -- images.proc: the timeout and the magick resource limits every external call gets.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local config = require("images.config")
   local proc = require("images.proc")

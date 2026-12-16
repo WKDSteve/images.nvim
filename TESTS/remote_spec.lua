@@ -5,7 +5,7 @@
 -- ever touching the network — precisely the case that must never fire a request
 -- without consent.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local remote = require("images.remote")
   local config = require("images.config")

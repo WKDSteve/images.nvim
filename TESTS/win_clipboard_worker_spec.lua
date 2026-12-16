@@ -21,7 +21,7 @@
 -- `vim.system` users) would then fail with, for a reason that has nothing to
 -- do with them.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   local worker = require("images.win_clipboard_worker")
 

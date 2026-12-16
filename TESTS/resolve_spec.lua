@@ -5,7 +5,7 @@
 -- covered here (it needs a real filesystem); `under_cursor`'s remote branch at
 -- the end is, because that is precisely what changed with `images.remote`.
 
----@param H table harness from TESTS/run.lua
+---@param H table harness from TESTS/harness.lua
 return function(H)
   require("images.config").setup(nil) -- defaults, for `extensions`
   local resolve = require("images.resolve")
@@ -121,7 +121,7 @@ return function(H)
   end
 
   -- ── plain-path fallback via gopath.nvim (soft dependency) ────────────────
-  -- Only when gopath.nvim is reachable (see TESTS/run.lua): a bare path with
+  -- Only when gopath.nvim is reachable (a soft dependency): a bare path with
   -- no link syntax at all, the case `<figure>`/Markdown links never covered.
   if pcall(require, "gopath.resolve") then
     local dir = vim.fn.tempname()
