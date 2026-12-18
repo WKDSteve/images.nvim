@@ -132,6 +132,17 @@ return function(H)
   call = run("ImageTest paste environment")
   H.eq(call[2], "environment", "a name that merely starts like a mode word stays a name")
   H.eq(call[4], nil, "…with no mode")
+  -- -- a range on paste: only the last visual selection's own lines are a selection --
+  -- Regression: the marks of an earlier selection decided what `:5,7Image paste` replaced. The wiring
+  -- (`paste.range_is_selection` in the route) is what this checks; paste_selection_spec covers the function.
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "1", "2", "3", "4", "5" })
+  vim.cmd("normal! ggjVj" .. vim.api.nvim_replace_termcodes("<Esc>", true, true, true)) -- marks on lines 2-3
+  call = run("2,3ImageTest paste")
+  H.eq(call[1], "paste", "paste over the marked lines dispatches")
+  H.ok(type(call[5]) == "table" and call[5].text == "2 3", "the lines of the marks are the selection: " .. vim.inspect(call[5]))
+  call = run("4,5ImageTest paste")
+  H.eq(call[1], "paste", "paste over other lines dispatches")
+  H.eq(call[5], nil, "a plain range is no selection: the stale marks do not decide what is replaced")
   H.eq(run("ImageTest replace")[1], "replace", "replace dispatches correctly")
   H.eq(run("ImageTest orphans")[1], "orphans", "orphans dispatches correctly")
   H.eq(run("ImageTest pin")[1], "pin", "pin dispatches correctly")
