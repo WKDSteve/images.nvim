@@ -8,7 +8,8 @@
 --- coordinate arithmetic as the picker preview in `images.browse`.
 ---
 --- Scaling relative to each other (see `images.scale`): as soon as both images
---- know their real pixel dimensions (via `images.info`, needs ImageMagick), the
+--- know their real pixel dimensions (from the file header via `images.pixels`, for SVG
+--- via `images.info` and ImageMagick, asynchronously, so an SVG pair is scaled from the next draw on), the
 --- smaller one gets a proportionally smaller, centred box instead of filling
 --- its whole pane — otherwise an icon and a large photo would look the same
 --- size merely because both panes are. The one point in the `kit.compare`
@@ -21,6 +22,39 @@ local M = {}
 ---@return Lib.Notify.Notifier
 local function notify()
   return require("lib.nvim.notify").create("[images]")
+end
+
+--- The dimensions of one image without blocking: from its own header first
+--- (`images.pixels`, no process), and only when the header says nothing (SVG,
+--- an unknown container) from `images.info.collect_async`.
+---@param path string
+---@param callback fun(dims: Images.Scale.MaybeDims|nil) called synchronously for a header hit, later otherwise
+---@return nil
+local function dims_of(path, callback)
+  local dims = require("images.pixels").read(path)
+  if dims then
+    callback(dims)
+    return
+  end
+  -- err (2nd argument) is irrelevant here: missing dimensions -> scale.compute falls back to 1/1
+  require("images.info").collect_async(path, function(info)
+    callback(info)
+  end)
+end
+
+--- Scale factors for two images relative to each other. `done` fires once both
+--- sizes are known: at once when both come from the file header, after the
+--- `magick identify` answers otherwise. Never waits on a process.
+---@param a string absolute path
+---@param b string absolute path
+---@param done fun(result: Images.Scale.Result)
+---@return nil
+function M.measure(a, b, done)
+  dims_of(a, function(info_a)
+    dims_of(b, function(info_b)
+      done(require("images.scale").compute(info_a, info_b))
+    end)
+  end)
 end
 
 --- Search for images below a scope and pick two of them to compare.
@@ -79,14 +113,10 @@ function M.open(scope, arg)
   ---@param b string absolute path
   local function on_compare(a, b)
     pending_scale = {}
-    local info = require("images.info")
-    local info_a = info.collect(a) -- err (2nd return) is irrelevant here: missing dimensions -> scale.compute falls back to 1/1
-    local info_b = info.collect(b)
-    -- `info.collect` returns width/height only with ImageMagick; without it
-    -- `images.scale.compute` stays at 1/1, the previous full-pane behaviour.
-    local result = require("images.scale").compute(info_a, info_b)
-    pending_scale[a] = result.a
-    pending_scale[b] = result.b
+    M.measure(a, b, function(result)
+      pending_scale[a] = result.a
+      pending_scale[b] = result.b
+    end)
   end
 
   kit.compare({
