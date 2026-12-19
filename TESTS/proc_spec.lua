@@ -55,5 +55,22 @@ return function(H)
   H.eq(ok_res.code, 0, "a normal process exits 0")
   H.falsy(ok_timed, "...and is not timed out")
 
+  -- The documented defaults (annotations in @types) match DEFAULTS: a doc line once carried another key's text.
+  local types_file = vim.api.nvim_get_runtime_file("lua/images/@types/init.lua", false)[1]
+  local fh = assert(io.open(types_file, "rb"))
+  local types_src = fh:read("*a")
+  fh:close()
+  local defaults = require("images.config.DEFAULTS")
+  H.contains(
+    types_src:match("@field timeout_ms integer a call that takes longer[^\n]*") or "",
+    ("default %d"):format(defaults.process.timeout_ms),
+    "@types names the real process.timeout_ms default"
+  )
+  H.contains(
+    types_src:match("@field browse_max_entries integer[^\n]*") or "",
+    ("default %d)"):format(defaults.display.browse_max_entries),
+    "@types names the real display.browse_max_entries default"
+  )
+
   config.setup(prev)
 end

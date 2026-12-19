@@ -46,7 +46,7 @@
 ---@field terminal_probe boolean ask the terminal its name with XTVERSION at startup
 ---@field clear_events string[] autocmd events that remove the image again
 ---@field browse_exclude string[] directory names `:Image pickers` skips while scanning
----@field browse_max_entries integer upper bound on entries that scan visits (default 60000; the tesseract run itself gets at least 120000); a safety net, not an error
+---@field browse_max_entries integer upper bound on entries that scan visits (default 20000); a safety net, not an error
 ---@field zen ImagesNvim.ZenConfig size of the `:Image zen` window
 ---@field remote ImagesNvim.RemoteConfig remote images for `:Image show`/hover
 ---@field screenshot ImagesNvim.ScreenshotConfig `:Image screenshot`, only relevant on Windows
@@ -101,7 +101,7 @@
 ---@field windows_persistent_helper boolean Windows only: keep one PowerShell process alive for the session instead of spawning a fresh one per paste (default true); `false` opts out entirely — see images.win_clipboard_worker
 
 ---@class ImagesNvim.ProcessConfig : ImagesNvim.ProcessOpts
----@field timeout_ms integer a call that takes longer is killed and reported (default 20000)
+---@field timeout_ms integer a call that takes longer is killed and reported (default 60000; a tesseract run gets at least 120000)
 ---@field magick_memory string|false `-limit memory` and `-limit map` for every magick run (default "512MiB"); false = none
 ---@field magick_time_s number|false `-limit time` in seconds for every magick run (default 60); false = none
 
