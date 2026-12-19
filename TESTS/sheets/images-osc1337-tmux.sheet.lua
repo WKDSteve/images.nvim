@@ -1,11 +1,10 @@
--- Feature images.display (TESTS/sheets/features.lua): under $TMUX images.nvim wraps the OSC 1337 image in tmux's
+-- Under $TMUX images.nvim wraps the OSC 1337 image in tmux's
 -- passthrough envelope (ESC P tmux; ... ESC \, inner escapes doubled), the cursor move around it stays plain. The
 -- editor runs in no tmux: the sheet sets $TMUX, which is all lib.nvim looks at. ConPTY drops DCS, so on Windows the
 -- stream never carries it: a skip with the reason, never a pass. A real tmux with and without allow-passthrough is
--- read back by TESTS/pty_osc1337_spec.lua (Linux, or WSL2).
+-- read back by TESTS/pty_osc1337_spec.lua (Linux, or WSL2). No `feature`: a sheet that can skip must not count against the catalog.
 return {
   id = "images.osc1337-tmux",
-  feature = "images.display",
   title = "images.nvim: under tmux the OSC 1337 image goes out in the passthrough envelope",
   engine = "pty",
   requires = { { lua = [[vim.fn.has("win32") == 0]], reason = "ConPTY drops the DCS envelope of tmux" } },
