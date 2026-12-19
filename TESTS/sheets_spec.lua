@@ -10,6 +10,10 @@ local this = vim.fs.normalize(vim.fn.fnamemodify(debug.getinfo(1, "S").source:su
 local root = vim.fs.dirname(vim.fs.dirname(this))
 
 describe("test sheets", function()
+  -- A pty sheet drives a terminal buffer of this editor: its cursor moves make the runtime's matchparen register a
+  -- SafeState autocmd in its own group, which the state guard counts as a leak. The editor of the run needs no
+  -- bracket highlighting.
+  pcall(vim.cmd, "silent! NoMatchParen")
   for _, path in ipairs(sheet.files(root .. "/TESTS/sheets")) do
     local s, err = sheet.load(path)
     it(s and sheet.spec_name(s) or path, function()
