@@ -151,6 +151,47 @@ return function(H)
     vim.cmd("silent write!")
     H.eq(read(file), PNG, "writing the bytes back changes nothing")
 
+    -- ── `nvim -b`: the buffer is binary already, the bytes come unchanged ────
+    vim.cmd("bwipeout!")
+    vim.cmd("setglobal binary")
+    local binary = dir .. "/binary.png"
+    write(binary, PNG)
+    vim.cmd.edit(vim.fn.fnameescape(binary))
+    H.contains(text(), "IHDR", "-b reads the bytes")
+    vim.cmd("silent write!")
+    H.eq(read(binary), PNG, "…and writes them back unchanged")
+    -- `:set`, both values: the buffers after this one copy the global one.
+    vim.cmd("set nobinary")
+    H.falsy(vim.go.binary, "no longer -b")
+    vim.cmd("enew!")
+
+    -- ── a draw that fails is reported once, not on every repaint ────────────
+    local messages = 0
+    local notifier = require("lib.nvim.notify")
+    local create_orig = notifier.create
+    notifier.create = function()
+      return {
+        error = function()
+          messages = messages + 1
+        end,
+      }
+    end
+    local draw_double = terminal.draw
+    terminal.draw = function()
+      return false, "no terminal"
+    end
+    vim.cmd("enew!")
+    local broken = dir .. "/broken.png"
+    write(broken, PNG)
+    vim.cmd.edit(vim.fn.fnameescape(broken))
+    settle()
+    vim.api.nvim_exec_autocmds("VimResized", {})
+    settle()
+    vim.api.nvim_exec_autocmds("VimResized", {})
+    settle()
+    terminal.draw, notifier.create = draw_double, create_orig
+    H.eq(messages, 1, "one message for three attempts")
+
     -- ── a new file is an ordinary empty buffer ─────────────────────────────
     vim.cmd("enew")
     vim.cmd.edit(vim.fn.fnameescape(dir .. "/new.png"))

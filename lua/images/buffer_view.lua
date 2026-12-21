@@ -24,6 +24,10 @@ local views = {}
 local drawn = nil
 local queued = false
 local queued_force = false
+--- Files whose draw already failed: said once, because the message is itself a float over the picture whose
+--- closing asks for the next draw.
+---@type table<string, boolean>
+local failed = {}
 
 ---@return Lib.Notify.Notifier
 local function notify()
@@ -76,7 +80,7 @@ local function describe(path, size)
   local facts = { require("images.info").human_size(size) }
   local px = require("images.pixels").read(path)
   if px and px.width and px.height then table.insert(facts, 1, ("%dx%d px"):format(px.width, px.height)) end
-  local lines = { path, "", table.concat(facts, ", "), "" }
+  local lines = { (path:gsub("\n", "?")), "", table.concat(facts, ", "), "" }
   if not require("images.terminal").capability(require("images.config").get().display.assume_supported).ok then
     lines[#lines + 1] = "This terminal cannot show pictures (:checkhealth images)."
   end
@@ -95,7 +99,8 @@ local function on_read(ev)
   local stat = vim.uv.fs_stat(path)
   if not stat or stat.type ~= "file" then return end
 
-  if vim.bo[buf].binary or vim.v.cmdarg:find("++bin", 1, true) then return read_bytes(buf, path) end
+  -- `nvim -b` sets 'binary' globally; `:setlocal binary` asks for one buffer. Either way the bytes are wanted.
+  if vim.bo[buf].binary or vim.go.binary or vim.v.cmdarg:find("++bin", 1, true) then return read_bytes(buf, path) end
 
   views[buf] = path
   vim.bo[buf].buftype = "nofile"
@@ -174,7 +179,12 @@ local function sync(force)
   terminal.clear()
   for _, target in ipairs(targets) do
     local ok, err = require("images.anchor").draw(target.win, "full", target.file, { keep = true })
-    if not ok then notify().error(err or "could not display the image") end
+    if ok then
+      failed[target.file] = nil
+    elseif not failed[target.file] then
+      failed[target.file] = true
+      notify().error(err or "could not display the image")
+    end
   end
 end
 
@@ -217,6 +227,7 @@ function M.register(cfg)
   end, { group = group, desc = "images: draw the opened picture again" })
   autocmd.create({ "BufWipeout", "BufDelete", "BufUnload" }, function(ev)
     if views[ev.buf] then
+      failed[views[ev.buf]] = nil
       views[ev.buf] = nil
       M.refresh(false)
     end
