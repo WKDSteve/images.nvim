@@ -32,6 +32,11 @@ return function(H)
     return cfg
   end
 
+  -- macOS: /tmp is a link to /private/tmp, and a buffer name is the resolved one.
+  local function real(path)
+    return vim.fs.normalize(vim.uv.fs_realpath(path) or path)
+  end
+
   local function text()
     return table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
   end
@@ -103,14 +108,10 @@ return function(H)
 
     settle()
     H.eq(#draws, 1, "drawn once")
-    H.eq(vim.fs.normalize(draws[1].file), vim.fs.normalize(file), "…the opened file")
+    H.eq(real(draws[1].file), real(file), "…the opened file")
     -- The cursor on the line naming the size, not on the path.
     vim.api.nvim_win_set_cursor(0, { 3, 0 })
-    H.eq(
-      vim.fs.normalize(require("images.resolve").under_cursor().path),
-      vim.fs.normalize(file),
-      ":Image commands mean the shown file"
-    )
+    H.eq(real(require("images.resolve").under_cursor().path), real(file), ":Image commands mean the shown file")
 
     -- A window that only moved the cursor redraws nothing.
     vim.api.nvim_exec_autocmds("BufEnter", { buffer = buf })
@@ -141,7 +142,7 @@ return function(H)
 
     -- ── ++bin: the bytes, in an ordinary buffer ────────────────────────────
     vim.cmd.edit(vim.fn.fnameescape(file))
-    H.eq(vim.fs.normalize(view.file_of(0)), vim.fs.normalize(file), "back in the picture buffer")
+    H.eq(real(view.file_of(0)), real(file), "back in the picture buffer")
     vim.cmd("edit ++bin")
     H.contains(text(), "IHDR", "++bin reads the bytes")
     H.eq(vim.bo.buftype, "", "an ordinary buffer again")
