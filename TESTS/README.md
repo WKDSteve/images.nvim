@@ -19,12 +19,12 @@ and [`lib.nvim`](https://github.com/WKDSteve/lib.nvim) (a real dependency,
 not a test-only one). Each is looked up in `$<NAME>_DIR`
 (e.g. `$LIB_NVIM_DIR`), `.deps/<name>`, `../<name>` and
 `stdpath("data")/lazy/<name>`, in that order; a missing one is a hard error.
-`ui.nvim` and `gopath.nvim` are deliberately NOT dependencies of the suite:
-`compare_spec.lua` needs `ui.kit` unreachable, `menu_spec.lua` resolves ui.nvim
-on its own (a sibling checkout) and, without one, asserts nothing
-(`assertions = "warn"` in `.testing.lua`). `paste_target_spec.lua`'s "without
-gopath" block stubs `package.preload` so the module is truly absent, whether or
-not gopath.nvim is on the runtimepath.
+`ui.nvim` and `gopath.nvim` are NOT required by the suite and not on its
+runtimepath. `compare_spec.lua` needs `ui.kit` unreachable, `menu_spec.lua`
+resolves ui.nvim on its own (a sibling checkout) and, without one, asserts
+nothing (`assertions = "warn"` in `.testing.lua`). `gopath.nvim` is optional:
+`resolve_spec.lua` appends it in its own editor when it is found (`$GOPATH_NVIM_DIR`,
+`.deps/`, a sibling; CI checks it out) and otherwise prints an `n/a` line.
 
 The specs run in discovery order (sorted by path), each file in an nvim of its own
 (`isolated = "file"`); `cell_spec.lua` relies on that (see its header). The

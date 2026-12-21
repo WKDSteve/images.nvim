@@ -123,7 +123,14 @@ return function(H)
   -- ── plain-path fallback via gopath.nvim (soft dependency) ────────────────
   -- Only when gopath.nvim is reachable (a soft dependency): a bare path with
   -- no link syntax at all, the case `<figure>`/Markdown links never covered.
-  if pcall(require, "gopath.resolve") then
+  -- TESTS/minimal_init.lua finds it without putting it on the runtimepath; it is
+  -- appended here only, in the editor of this file (`isolated = "file"`).
+  if vim.g.images_gopath_dir then vim.opt.rtp:append(vim.g.images_gopath_dir) end
+  local has_gopath = pcall(require, "gopath.resolve")
+  if not has_gopath then
+    print("n/a  gopath.nvim not found ($GOPATH_NVIM_DIR, .deps/, a sibling): the plain-path fallback is not checked")
+  end
+  if has_gopath then
     local dir = vim.fn.tempname()
     vim.fn.mkdir(dir, "p")
     local target_file = dir .. "/wezterm_padding.png"
@@ -140,7 +147,11 @@ return function(H)
 
     local plain, plain_err = resolve.under_cursor()
     H.ok(plain ~= nil, "a bare path with no link syntax resolves via gopath.nvim: " .. tostring(plain_err))
-    H.eq(plain and resolve.normalize_path(plain.path), resolve.normalize_path(target_file), "…to the same file")
+    -- Compared by real path: macOS resolves /tmp to /private/tmp on the way.
+    local function real(path)
+      return resolve.normalize_path(vim.uv.fs_realpath(path) or path)
+    end
+    H.eq(plain and real(plain.path), real(target_file), "…to the same file")
 
     -- `display.gopath_fallback = false` skips gopath's resolver entirely.
     -- Proven by spying on it rather than by re-resolving: <cfile> alone

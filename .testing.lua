@@ -60,7 +60,8 @@ return {
   -- Environment variables the specs read; a child editor inherits an allowlist only (never secrets).
   -- UI_NVIM_DIR, FILETREE_NVIM_DIR: how ui.nvim and filetree.nvim reach the test sheets from the worktree of
   -- `ci commit`, where they are no siblings (TESTS/minimal_init.lua names them, TESTS/sheets/_helpers.lua adds them).
-  env_allow = { "MAGICK_*", "UI_NVIM_DIR", "FILETREE_NVIM_DIR", "LIB_FS_HELPER_TEST" },
+  -- GOPATH_NVIM_DIR: the same for gopath.nvim, which TESTS/resolve_spec.lua adds (soft dependency of the plugin).
+  env_allow = { "MAGICK_*", "UI_NVIM_DIR", "FILETREE_NVIM_DIR", "GOPATH_NVIM_DIR", "LIB_FS_HELPER_TEST" },
   -- Findings the minimal conformance editor cannot avoid (docs/CONFORMANCE.md of testing.nvim); reviewed 2026-10-14.
   conformance = {
     -- gated: a failed check makes `scripts/test.sh conformance` exit 1
@@ -102,6 +103,11 @@ return {
           repo = "WKDSteve/filetree.nvim",
           ref = "ci-verified",
           why = "only the test sheets load it: the badge and the actions in the real tree of filetree.nvim",
+        },
+        {
+          repo = "WKDSteve/gopath.nvim",
+          ref = "80defa5056f36cd56c26818076a3d657861d09cc",
+          why = "only TESTS/resolve_spec.lua loads it: the plain-path fallback and display.gopath_fallback",
         },
         {
           repo = "WKDSteve/docmap.nvim",
