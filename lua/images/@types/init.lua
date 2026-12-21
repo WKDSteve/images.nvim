@@ -53,6 +53,7 @@
 ---@field redact ImagesNvim.RedactConfig `:Image redact`
 ---@field ascii_fallback ImagesNvim.AsciiFallbackConfig block-graphics fallback for terminals without OSC 1337
 ---@field gopath_fallback boolean resolve a plain filesystem path under the cursor (outside any Markdown link) via gopath.nvim's cursor resolver, when installed; default true, a no-op otherwise (see images.resolve)
+---@field show_on_open boolean opening a raster image file shows the picture instead of the bytes; default false (see images.buffer_view)
 
 ---@class ImagesNvim.ZenConfig : ImagesNvim.ZenOpts
 ---@field width number fraction of the editor width (0-1)
@@ -194,6 +195,7 @@
 ---@field redact?             ImagesNvim.RedactOpts `:Image redact`
 ---@field ascii_fallback?     ImagesNvim.AsciiFallbackOpts block-graphics fallback for terminals without OSC 1337
 ---@field gopath_fallback?    boolean resolve a plain filesystem path under the cursor (outside any Markdown link) via gopath.nvim's cursor resolver, when installed; default true, a no-op otherwise (see images.resolve)
+---@field show_on_open?       boolean opening a raster image file shows the picture instead of the bytes (default false)
 
 ---@class ImagesNvim.ZenOpts
 ---@field width?  number fraction of the editor width (0-1)

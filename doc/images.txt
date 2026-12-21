@@ -482,6 +482,7 @@ under the same key).
         browse_exclude = { ".deps", "node_modules" },
         browse_max_entries = 20000,
         gopath_fallback = true,
+        show_on_open = false,
         zen = {
           width = 0.9,
           height = 0.85,
@@ -614,6 +615,14 @@ what path the cursor is on, after Markdown links and <figure> blocks and
 before Vim's own <cfile>. Only a result gopath confirms exists on disk, with
 an extension from `extensions`, is accepted. A no-op without gopath.nvim
 installed; false disables it even with it installed.
+
+                                                 *images-show-on-open-config*
+`display.show_on_open` (default false) shows an opened raster image file (the
+`extensions`, never svg) as a picture instead of its bytes. The buffer is
+read-only and never written; `:edit ++bin` reads the bytes. The plugin must be
+set up before the file is read: with lazy.nvim use `lazy = false`, not an
+`event = "BufReadCmd ..."` (with the option off that would leave an empty
+buffer which `:w` writes over the file).
 
                                                          *images-deps-config*
 `deps_popup` (default true) controls the one-off "which CLI tools does this

@@ -78,6 +78,7 @@ require("images").setup({
       cells = "sextant",
     },
     gopath_fallback = true,
+    show_on_open = false,
   },
   paste = {
     dir = "assets",
@@ -155,6 +156,22 @@ require("images").setup({
 | `zen.save` | `{ dir = nil, ask = false }` | Where `gs` writes: next to the original, or in `dir`; `ask = true` offers the file name first. Never overwrites |
 | `zen.legend` | `true` | The zoom factor in the window title and `? help` in its footer. `false` leaves the frame at the file name |
 | `gopath_fallback` | `true` | Ask [gopath.nvim](https://github.com/WKDSteve/gopath.nvim)'s cursor resolver about a bare filesystem path before falling back to Vim's `<cfile>`. A no-op without gopath.nvim; `false` disables it even with it installed |
+| `show_on_open` | `false` | Opening a raster image file shows the picture instead of its bytes, see [Opening an image file](#opening-an-image-file-show_on_open) |
+
+### Opening an image file: `show_on_open`
+
+With `true`, `:edit picture.png` (and `jpg`, `jpeg`, `gif`, `webp`, `bmp`: whatever `extensions` lists, never
+`svg`, which stays text) shows the picture, sized to the window, instead of the bytes. It is drawn again after a
+resize, a tab switch, focus coming back or a float closing, and removed when the window shows something else.
+
+The buffer is read-only and is never written: `:w` and `:w!` are refused, so the file cannot be damaged.
+`:edit ++bin` (or `nvim -b`) reads the bytes into an ordinary buffer. A terminal that cannot show pictures gets the
+file name, size and that hint as text. `:Image` commands used in such a buffer (`info`, `zen`, `ocr`, ...) mean
+the shown file.
+
+The plugin has to be set up **before** the file is read. With lazy.nvim, a spec that loads on `cmd`/`ft` only is too
+late for `nvim picture.png`; use `lazy = false`. Do not use `event = "BufReadCmd ..."` for it: with the option off,
+lazy.nvim's own handler would swallow the read and leave an empty buffer that `:w` writes over the file.
 
 ### Placement: `draw_inset`, `terminal_padding`, `cell_aspect`
 

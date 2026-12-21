@@ -26,6 +26,15 @@ path is affected; the gallery keeps its own layout either way.
 - **Config:** `opts.display.hover_mode` (default `"overlay"`),
   `opts.display.clear_events`
 
+## Open an image file as a picture
+
+With `display.show_on_open = true` (default off) opening a raster image file shows the picture instead of the
+bytes; `svg` stays text. The buffer is read-only and never written, `:edit ++bin` gets the bytes. See
+[configuration](../configuration.md#opening-an-image-file-show_on_open).
+
+- **Module:** `images/buffer_view.lua`
+- **Config:** `opts.display.show_on_open` (default `false`)
+
 ## Pin
 
 Keeps the currently shown image on screen instead of clearing it on the

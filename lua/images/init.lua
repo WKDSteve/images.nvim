@@ -857,6 +857,7 @@ function M.setup(opts)
   require("images.bindings.usrcmds").register(conf)
   require("images.bindings.keymaps").register(conf)
   require("images.bindings.autocmds").register(conf)
+  require("images.buffer_view").register(conf)
 
   -- A badge on unreferenced images in a tree view: one entry at lib.nvim's registry, read by
   -- filetree.nvim's own tree when there is one. Registering scans nothing; `tree = false` leaves it out.

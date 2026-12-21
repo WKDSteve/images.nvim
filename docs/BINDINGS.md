@@ -172,6 +172,9 @@ mapped keys, which would show an action and a group under the same key.
 | images.keymaps | `FileType` | Registers the buffer-local keymaps |
 | images.autocmds | `VimLeavePre` | Clears a displayed image before quitting |
 | images.clear | `display.clear_events` | Clears the image after it was shown (`once`) |
+| images.buffer_view | `BufReadCmd` | With `display.show_on_open`: an opened raster image file shows the picture instead of its bytes |
+| images.buffer_view | `BufEnter`, `BufWinEnter`, `WinEnter`, `WinResized`, `VimResized`, `TabEnter`, `FocusGained`, `WinClosed`, `UIEnter` | Keeps that picture with its window, draws it again after a repaint |
+| images.buffer_view | `BufWipeout`, `BufDelete`, `BufUnload` | Forgets a closed picture buffer |
 | images.zen | `WinResized`, `VimResized` | Redraws the `:Image zen` image so it follows the window's size |
 | images.zen | `WinClosed` | Clears the image when the zen window closes (`once`) |
 | images.hover_float | `WinClosed` | Clears the image and resets state when the hover float closes (`once`) |

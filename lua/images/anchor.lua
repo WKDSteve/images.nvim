@@ -222,9 +222,10 @@ end
 ---@param scale number|nil
 ---@param inset integer|nil
 ---@param padding { row: integer?, col: integer? }|nil
+---@param keep boolean|nil leave the pictures already drawn on screen
 ---@return boolean ok
 ---@return string|nil err
-local function draw_now(winid, position, file, scale, inset, padding)
+local function draw_now(winid, position, file, scale, inset, padding, keep)
   if not vim.api.nvim_win_is_valid(winid) then return false, "window is no longer valid" end
 
   local width = vim.api.nvim_win_get_width(winid)
@@ -246,7 +247,7 @@ local function draw_now(winid, position, file, scale, inset, padding)
     require("images.scale").draw_box(width, height, position, scale, draw_inset(inset), require("images.pixels").read(file))
   if not (cols and rows and col_off and row_off) then return false, box_err end
 
-  require("images.terminal").clear()
+  if not keep then require("images.terminal").clear() end
   return require("images.terminal").draw(file, content_row + row_off + pad_row, content_col + col_off + pad_col, cols, rows)
 end
 
@@ -281,6 +282,7 @@ end
 ---@field defer boolean|nil `vim.schedule` before drawing — required when `target` was opened/filled in the same tick (see module docs). Default `false`.
 ---@field inset integer|nil safety margin in cells all round; `nil` = `display.draw_inset` from the configuration, `0` = flush. See `draw_inset`.
 ---@field padding { row: integer?, col: integer? }|nil cell offset instead of `display.terminal_padding`; for callers trying values out without changing the configuration
+---@field keep boolean|nil do not remove other pictures first (several windows showing one each)
 ---@field on_done fun(ok: boolean, err: string|nil)|nil runs exactly once in every case — synchronously for `defer = false` (or when `target` cannot be resolved at all), otherwise as soon as the deferred draw attempt has settled
 ---@field skip_if fun(): boolean|nil asked when a deferred draw is about to run; `true` drops it (`on_done(true)`: nothing went wrong, it is no longer wanted). For a caller whose window may have been covered between the request and the tick it runs in
 
@@ -309,13 +311,13 @@ function M.draw(target, position, file, opts)
         if opts.on_done then opts.on_done(true, nil) end
         return
       end
-      local ok, err = draw_now(winid, position, file, opts.scale, opts.inset, opts.padding)
+      local ok, err = draw_now(winid, position, file, opts.scale, opts.inset, opts.padding, opts.keep)
       if opts.on_done then opts.on_done(ok, err) end
     end)
     return true
   end
 
-  local ok, err = draw_now(winid, position, file, opts.scale, opts.inset, opts.padding)
+  local ok, err = draw_now(winid, position, file, opts.scale, opts.inset, opts.padding, opts.keep)
   if opts.on_done then opts.on_done(ok, err) end
   return ok, err
 end

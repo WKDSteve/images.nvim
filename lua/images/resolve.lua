@@ -219,6 +219,10 @@ function M.under_cursor()
   local lnum, col = pos[1], pos[2] + 1
   local line = vim.api.nvim_get_current_line()
 
+  -- A buffer showing an opened image file (`display.show_on_open`) means that file, wherever the cursor is.
+  local shown = require("images.buffer_view").file_of(0)
+  if shown then return resolve_target(shown, lnum) end
+
   for _, link in ipairs(M.links_in_line(line, lnum)) do
     if col >= link.from and col <= link.to then return resolve_target(link.target, lnum) end
   end

@@ -23,6 +23,7 @@ images-remote-config	images.txt	/*images-remote-config*
 images-requirements	images.txt	/*images-requirements*
 images-screenshot-config	images.txt	/*images-screenshot-config*
 images-setup	images.txt	/*images-setup*
+images-show-on-open-config	images.txt	/*images-show-on-open-config*
 images-troubleshooting	images.txt	/*images-troubleshooting*
 images.browse()	images.txt	/*images.browse()*
 images.clear()	images.txt	/*images.clear()*

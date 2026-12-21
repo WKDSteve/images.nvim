@@ -209,6 +209,10 @@ return {
     -- consults it, images.nvim still does all the drawing. false disables the
     -- fallback outright, even with gopath.nvim installed. See images.resolve.
     gopath_fallback = true,
+    -- Opening a raster image file (the `extensions` above, never svg) shows the picture instead of its bytes.
+    -- The buffer is read-only and never written; `:edit ++bin` gets the bytes. See images.buffer_view.
+    -- A lazy-loaded plugin must be loaded before the file is read (docs/configuration.md).
+    show_on_open = false,
   },
 
   -- The disk caches (svg, pdf, remote) are swept once per session: files older than `max_age_days`

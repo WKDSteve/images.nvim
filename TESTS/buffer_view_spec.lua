@@ -1,0 +1,170 @@
+-- Test doubles: the cases below replace a module function for the length of one case and put the original back.
+---@diagnostic disable: duplicate-set-field
+-- TESTS/buffer_view_spec.lua — `display.show_on_open`: an opened raster image file shows the picture, the bytes
+-- stay untouched. Drawing is checked through a double of images.terminal.draw (no graphics terminal headless).
+
+---@param H table harness from TESTS/harness.lua
+return function(H)
+  local config = require("images.config")
+  local view = require("images.buffer_view")
+  local terminal = require("images.terminal")
+
+  -- A 1x1 RGBA PNG.
+  local PNG =
+    vim.base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+
+  local function write(path, bytes)
+    local f = assert(io.open(path, "wb"))
+    f:write(bytes)
+    f:close()
+  end
+
+  local function read(path)
+    local f = assert(io.open(path, "rb"))
+    local bytes = f:read("*a")
+    f:close()
+    return bytes
+  end
+
+  local function setup(on)
+    local cfg = config.setup({ display = { show_on_open = on, terminal_probe = false }, tree = false })
+    view.register(cfg)
+    return cfg
+  end
+
+  local function text()
+    return table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  end
+
+  local draws, clears = {}, 0
+  local saved = {
+    capability = terminal.capability,
+    draw = terminal.draw,
+    clear = terminal.clear,
+    is_showing = terminal.is_showing,
+  }
+  local showing = false
+  terminal.capability = function()
+    return { ok = true }
+  end
+  terminal.draw = function(file, row, col, cols, rows)
+    draws[#draws + 1] = { file = file, row = row, col = col, cols = cols, rows = rows }
+    showing = true
+    return true
+  end
+  terminal.clear = function()
+    clears = clears + 1
+    showing = false
+  end
+  terminal.is_showing = function()
+    return showing
+  end
+
+  local function settle()
+    vim.wait(20, function()
+      return false
+    end)
+  end
+
+  local ok, failure = pcall(H.tmpdir, function(dir)
+    -- ── off by default ─────────────────────────────────────────────────────
+    H.eq(require("images.config.DEFAULTS").display.show_on_open, false, "the option is off by default")
+    setup(nil)
+    write(dir .. "/off.png", PNG)
+    vim.cmd.edit(vim.fn.fnameescape(dir .. "/off.png"))
+    H.contains(text(), "PNG", "off: the bytes are read as before")
+    H.eq(view.file_of(0), nil, "off: not a picture buffer")
+    vim.cmd("bwipeout!")
+
+    -- ── svg is never taken, whatever the case ──────────────────────────────
+    local patterns = table.concat(view.patterns({ "png", "svg", "SVG", "jpg", "bad ext" }), " ")
+    H.eq(patterns, "*.[pP][nN][gG] *.[jJ][pP][gG]", "svg and malformed extensions are left out")
+
+    setup(true)
+    write(dir .. "/pic.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")
+    vim.cmd.edit(vim.fn.fnameescape(dir .. "/pic.svg"))
+    H.contains(text(), "<svg", "svg stays text")
+    H.eq(view.file_of(0), nil, "svg is no picture buffer")
+    vim.cmd("bwipeout!")
+
+    -- ── on: the picture instead of the bytes, and the file is never written ──
+    local file = dir .. "/pic.PNG"
+    write(file, PNG)
+    vim.cmd.edit(vim.fn.fnameescape(file))
+    local buf = vim.api.nvim_get_current_buf()
+    H.falsy(text():find("IHDR", 1, true), "no bytes in the buffer")
+    H.contains(text(), "1x1 px", "the description names the size")
+    H.eq(vim.bo[buf].buftype, "nofile", "nothing to write")
+    H.falsy(vim.bo[buf].modifiable, "not editable")
+    H.falsy(vim.bo[buf].modified, "not modified")
+    H.falsy(pcall(vim.cmd, "write"), ":w is refused")
+    H.falsy(pcall(vim.cmd, "write!"), ":w! is refused")
+    H.eq(read(file), PNG, "the file is byte for byte what it was")
+
+    settle()
+    H.eq(#draws, 1, "drawn once")
+    H.eq(vim.fs.normalize(draws[1].file), vim.fs.normalize(file), "…the opened file")
+    -- The cursor on the line naming the size, not on the path.
+    vim.api.nvim_win_set_cursor(0, { 3, 0 })
+    H.eq(
+      vim.fs.normalize(require("images.resolve").under_cursor().path),
+      vim.fs.normalize(file),
+      ":Image commands mean the shown file"
+    )
+
+    -- A window that only moved the cursor redraws nothing.
+    vim.api.nvim_exec_autocmds("BufEnter", { buffer = buf })
+    settle()
+    H.eq(#draws, 1, "nothing moved, nothing redrawn")
+    -- The cells were repainted: drawn again.
+    vim.api.nvim_exec_autocmds("VimResized", {})
+    settle()
+    H.eq(#draws, 2, "drawn again after a resize")
+
+    -- ── two windows, two pictures: neither removes the other ───────────────
+    local second = dir .. "/second.jpg"
+    write(second, PNG)
+    draws, clears = {}, 0
+    vim.cmd("vsplit " .. vim.fn.fnameescape(second))
+    settle()
+    H.eq(#draws, 2, "both windows drawn")
+    H.eq(clears, 1, "one clear before the round, none between the two")
+    vim.cmd("only")
+
+    -- ── leaving the picture removes it ─────────────────────────────────────
+    settle()
+    draws, clears = {}, 0
+    vim.cmd("enew")
+    settle()
+    H.eq(clears, 1, "the picture is removed with its window")
+    H.eq(#draws, 0, "nothing drawn over the other buffer")
+
+    -- ── ++bin: the bytes, in an ordinary buffer ────────────────────────────
+    vim.cmd.edit(vim.fn.fnameescape(file))
+    H.eq(vim.fs.normalize(view.file_of(0)), vim.fs.normalize(file), "back in the picture buffer")
+    vim.cmd("edit ++bin")
+    H.contains(text(), "IHDR", "++bin reads the bytes")
+    H.eq(vim.bo.buftype, "", "an ordinary buffer again")
+    H.ok(vim.bo.modifiable, "editable")
+    H.falsy(vim.bo.modified, "freshly read")
+    H.eq(view.file_of(0), nil, "no longer a picture buffer")
+    vim.cmd("silent write!")
+    H.eq(read(file), PNG, "writing the bytes back changes nothing")
+
+    -- ── a new file is an ordinary empty buffer ─────────────────────────────
+    vim.cmd("enew")
+    vim.cmd.edit(vim.fn.fnameescape(dir .. "/new.png"))
+    H.eq(text(), "", "empty")
+    H.eq(vim.bo.buftype, "", "writable")
+
+    -- ── turning it off again removes the autocmds ──────────────────────────
+    setup(false)
+    H.eq(#vim.api.nvim_get_autocmds({ group = "images.buffer_view" }), 0, "no autocmds left")
+  end)
+
+  terminal.capability, terminal.draw = saved.capability, saved.draw
+  terminal.clear, terminal.is_showing = saved.clear, saved.is_showing
+  view.register(config.setup({ tree = false }))
+  vim.cmd("silent! %bwipeout!")
+  if not ok then error(failure, 0) end
+end

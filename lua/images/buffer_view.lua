@@ -1,0 +1,226 @@
+---@module 'images.buffer_view'
+---@brief Show the picture instead of the bytes when an image file is opened (`display.show_on_open`).
+---@description
+--- Off by default. When on, a `BufReadCmd` takes over the reading of the raster extensions in `extensions`
+--- (never svg: that is text one edits). The buffer holds a short description of the file and is drawn over with
+--- the picture, sized to the window.
+---
+--- **The file is never at risk.** The buffer is `nofile` and not modifiable, so `:w` and `:w!` are refused; it
+--- does not hold the bytes, so it could not write the image back anyway. `:edit ++bin` (and `nvim -b`) reads
+--- the bytes into a normal buffer instead.
+---
+--- A terminal picture lives in cells Neovim does not know about, so it is drawn again after the events that
+--- repaint them (window, tab, resize, focus, a float closing) and removed when its window shows something else.
+
+local M = {}
+
+--- Extensions that stay text although `extensions` lists them.
+local TEXT_FORMATS = { svg = true }
+
+---@type table<integer, string> buffers showing a picture, and the file each shows
+local views = {}
+--- What was drawn last, to skip a redraw that would only flicker.
+---@type string|nil
+local drawn = nil
+local queued = false
+local queued_force = false
+
+---@return Lib.Notify.Notifier
+local function notify()
+  return require("lib.nvim.notify").create("[images]")
+end
+
+--- Autocmd patterns for the raster extensions, matching either case (Linux compares names literally).
+---@param extensions string[]
+---@return string[]
+function M.patterns(extensions)
+  local out = {}
+  for _, ext in ipairs(extensions or {}) do
+    if type(ext) == "string" and ext:match("^%w+$") and not TEXT_FORMATS[ext:lower()] then
+      out[#out + 1] = "*." .. ext:gsub("%a", function(c)
+        return "[" .. c:lower() .. c:upper() .. "]"
+      end)
+    end
+  end
+  return out
+end
+
+--- The file the picture buffer `buf` shows, nil for any other buffer.
+---@param buf integer
+---@return string|nil
+function M.file_of(buf)
+  if buf == 0 then buf = vim.api.nvim_get_current_buf() end
+  return views[buf]
+end
+
+--- The bytes after all (`++bin`, `-b`): what Neovim would have done without this module.
+---@param buf integer
+---@param path string
+---@return nil
+local function read_bytes(buf, path)
+  views[buf] = nil
+  vim.bo[buf].buftype = ""
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, {})
+  vim.cmd(("silent noautocmd keepalt read ++edit %s %s"):format(vim.v.cmdarg, vim.fn.fnameescape(path)))
+  -- `:read` adds below the empty line a fresh buffer starts with.
+  vim.api.nvim_buf_set_lines(buf, 0, 1, false, {})
+  vim.bo[buf].modified = false
+  vim.api.nvim_exec_autocmds("BufReadPost", { buffer = buf, modeline = false })
+end
+
+---@param path string
+---@param size integer
+---@return string[]
+local function describe(path, size)
+  local facts = { require("images.info").human_size(size) }
+  local px = require("images.pixels").read(path)
+  if px and px.width and px.height then table.insert(facts, 1, ("%dx%d px"):format(px.width, px.height)) end
+  local lines = { path, "", table.concat(facts, ", "), "" }
+  if not require("images.terminal").capability(require("images.config").get().display.assume_supported).ok then
+    lines[#lines + 1] = "This terminal cannot show pictures (:checkhealth images)."
+  end
+  lines[#lines + 1] = "Bytes instead of the picture: :edit ++bin"
+  return lines
+end
+
+--- Put the picture's placeholder into `buf`, instead of reading the file.
+---@param ev { buf: integer, match: string }
+---@return nil
+local function on_read(ev)
+  local buf, path = ev.buf, ev.match
+  -- `scp://…`, `fugitive://…`: another reader's business.
+  if path:match("^%a[%w+.-]+://") then return end
+  -- A new file stays an ordinary empty buffer.
+  local stat = vim.uv.fs_stat(path)
+  if not stat or stat.type ~= "file" then return end
+
+  if vim.bo[buf].binary or vim.v.cmdarg:find("++bin", 1, true) then return read_bytes(buf, path) end
+
+  views[buf] = path
+  vim.bo[buf].buftype = "nofile"
+  vim.bo[buf].swapfile = false
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, describe(path, stat.size))
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].modified = false
+  vim.bo[buf].filetype = "images_view"
+  M.refresh(true)
+end
+
+--- Window options under which moving the cursor repaints nothing but the cursor.
+---@param win integer
+---@return nil
+local function quiet_window(win)
+  local wo = vim.wo[win][0]
+  wo.cursorline = false
+  wo.cursorcolumn = false
+  wo.number = false
+  wo.relativenumber = false
+  wo.signcolumn = "no"
+  wo.foldcolumn = "0"
+  wo.list = false
+  wo.wrap = false
+  wo.spell = false
+  wo.colorcolumn = ""
+end
+
+--- Whether a float lies over `win` (the picture would be painted on top of it).
+---@param win integer
+---@param wins integer[]
+---@return boolean
+local function covered(win, wins)
+  for _, other in ipairs(wins) do
+    if other ~= win and vim.api.nvim_win_get_config(other).relative ~= "" then
+      if require("images.zen").overlaps(other, win) then return true end
+    end
+  end
+  return false
+end
+
+--- Draw the pictures of the current tab page, or remove them when none is left.
+---@param force boolean draw even when nothing moved (the cells were repainted)
+---@return nil
+local function sync(force)
+  local wins = vim.api.nvim_tabpage_list_wins(0)
+  local targets, key = {}, {}
+  for _, win in ipairs(wins) do
+    local file = views[vim.api.nvim_win_get_buf(win)]
+    if file then
+      quiet_window(win)
+      if not covered(win, wins) then
+        targets[#targets + 1] = { win = win, file = file }
+        local pos = vim.api.nvim_win_get_position(win)
+        key[#key + 1] =
+          table.concat({ win, file, pos[1], pos[2], vim.api.nvim_win_get_width(win), vim.api.nvim_win_get_height(win) }, ",")
+      end
+    end
+  end
+
+  local terminal = require("images.terminal")
+  if #targets == 0 then
+    if drawn then
+      drawn = nil
+      terminal.clear()
+    end
+    return
+  end
+
+  if not terminal.capability(require("images.config").get().display.assume_supported).ok then return end
+
+  local signature = table.concat(key, ";")
+  if not force and signature == drawn and terminal.is_showing() then return end
+  drawn = signature
+  terminal.clear()
+  for _, target in ipairs(targets) do
+    local ok, err = require("images.anchor").draw(target.win, "full", target.file, { keep = true })
+    if not ok then notify().error(err or "could not display the image") end
+  end
+end
+
+--- Bring the screen up to date on the next tick (once per tick, however many events asked).
+---@param force boolean
+---@return nil
+function M.refresh(force)
+  queued_force = queued_force or force
+  if queued then return end
+  queued = true
+  vim.schedule(function()
+    local f = queued_force
+    queued, queued_force = false, false
+    sync(f)
+  end)
+end
+
+--- Register (or, with `display.show_on_open` off, remove) the autocmds.
+---@param cfg ImagesNvim.Config
+---@return nil
+function M.register(cfg)
+  local autocmd = require("lib.nvim.bindings.autocmd")
+  local group = autocmd.group("images.buffer_view", true)
+  if cfg.display.show_on_open ~= true then return end
+  local patterns = M.patterns(cfg.extensions)
+  if #patterns == 0 then return end
+
+  autocmd.create("BufReadCmd", on_read, {
+    group = group,
+    pattern = patterns,
+    nested = true,
+    desc = "images: show an opened image file as a picture",
+  })
+  -- What only moves or swaps windows redraws when something changed; what repaints the cells redraws always.
+  autocmd.create({ "BufEnter", "BufWinEnter", "WinEnter" }, function()
+    if next(views) then M.refresh(false) end
+  end, { group = group, desc = "images: keep the opened picture with its window" })
+  autocmd.create({ "WinResized", "VimResized", "TabEnter", "FocusGained", "WinClosed", "UIEnter" }, function()
+    if next(views) then M.refresh(true) end
+  end, { group = group, desc = "images: draw the opened picture again" })
+  autocmd.create({ "BufWipeout", "BufDelete", "BufUnload" }, function(ev)
+    if views[ev.buf] then
+      views[ev.buf] = nil
+      M.refresh(false)
+    end
+  end, { group = group, desc = "images: forget a closed picture buffer" })
+end
+
+return M

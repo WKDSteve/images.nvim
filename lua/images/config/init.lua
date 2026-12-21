@@ -72,6 +72,7 @@ local KNOWN = {
     redact = { padding_cells = true },
     ascii_fallback = { enabled = true, levels = true, cells = true },
     gopath_fallback = true,
+    show_on_open = true,
   },
   cache = { max_age_days = true, max_size_mb = true },
   export = { confirm_over = true },

@@ -76,5 +76,27 @@ return function(H)
     H.ok(stream:find(vim.base64.encode(raw), 1, true), "the file travels base64-encoded")
     H.ok(stream:find(ESC .. "[3;7H", 1, true), "positioned at row 3, column 7 outside the envelope")
     H.ok(stream:find(BEL, 1, true), "terminated with BEL")
+
+    -- `nvim picture.png` with `display.show_on_open`: the picture reaches the terminal at startup.
+    local setup_cmd = "lua require('images').setup({ tree = false, deps_popup = false, display = "
+      .. "{ show_on_open = true, assume_supported = true, terminal_probe = false } })"
+    local opened, open_err = pty.open({
+      "nvim",
+      "--clean",
+      "--cmd",
+      "set rtp+=" .. host_path(images_root) .. "," .. host_path(lib_root),
+      "--cmd",
+      setup_cmd,
+      host_path(img),
+    }, { cols = 100, rows = 30 })
+    H.ok(opened ~= nil, "the session with the file starts: " .. tostring(open_err))
+    if not opened then return end
+
+    local drawn = opened:wait_for("]1337;File=inline=1;size=" .. #raw .. ";", 10000, "raw")
+    local shown = opened:raw()
+    opened:close()
+
+    H.ok(drawn, "opening the image file draws it")
+    H.ok(shown:find(vim.base64.encode(raw), 1, true), "…with the bytes of that file")
   end)
 end
