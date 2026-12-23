@@ -6,6 +6,7 @@
 return {
   id = "images.convert",
   feature = "images.convert",
+  task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: :Image scale, convert and optimise write a copy beside the image under the cursor",
   engine = "rpc",
   sizes = { { rows = 24, cols = 100 } },

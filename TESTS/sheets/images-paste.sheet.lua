@@ -6,6 +6,7 @@
 return {
   id = "images.paste",
   feature = "images.paste",
+  task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: :Image paste asks the clipboard program and, with no image there, says so and links nothing",
   engine = "rpc",
   sizes = { { rows = 24, cols = 100 } },

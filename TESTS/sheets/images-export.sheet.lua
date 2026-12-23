@@ -4,6 +4,7 @@
 return {
   id = "images.export",
   feature = "images.export",
+  task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: :Image export writes the image under the cursor as a PDF beside it",
   engine = "rpc",
   sizes = { { rows = 24, cols = 100 } },

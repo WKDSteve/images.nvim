@@ -7,6 +7,7 @@
 return {
   id = "images.redact",
   feature = "images.redact",
+  task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: :Image redact marks a box and w writes a redacted copy beside the image",
   engine = "rpc",
   sizes = { { rows = 30, cols = 100 } },

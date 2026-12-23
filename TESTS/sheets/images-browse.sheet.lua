@@ -7,6 +7,7 @@
 return {
   id = "images.browse",
   feature = "images.browse",
+  task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: :Image pickers cwd lists the images below the working directory and shows the one picked",
   engine = "rpc",
   sizes = { { rows = 24, cols = 100 } },

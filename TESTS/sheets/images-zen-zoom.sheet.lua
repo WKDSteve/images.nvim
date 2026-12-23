@@ -5,6 +5,7 @@
 return {
   id = "images.zen-zoom",
   feature = "images.zen-zoom",
+  task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: + in the zen window cuts out the middle of the picture with magick and shows it larger",
   engine = "rpc",
   sizes = { { rows = 30, cols = 100 } },

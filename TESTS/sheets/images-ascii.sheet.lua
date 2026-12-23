@@ -7,6 +7,7 @@
 return {
   id = "images.ascii",
   feature = "images.ascii",
+  task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: :Image in a terminal without pictures shows the image as block characters",
   engine = "rpc",
   sizes = { { rows = 30, cols = 100 } },

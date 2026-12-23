@@ -7,6 +7,7 @@
 return {
   id = "images.screenshot",
   feature = "images.screenshot",
+  task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: :Image screenshot starts the screen selection and, when nothing is selected, links nothing",
   engine = "rpc",
   sizes = { { rows = 24, cols = 100 } },

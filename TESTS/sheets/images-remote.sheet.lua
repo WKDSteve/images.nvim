@@ -6,6 +6,7 @@
 return {
   id = "images.remote",
   feature = "images.remote",
+  task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: :Image show <url> downloads the picture once with curl and shows it, then from the cache",
   engine = "rpc",
   sizes = { { rows = 24, cols = 100 } },

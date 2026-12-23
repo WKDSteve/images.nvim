@@ -5,6 +5,7 @@
 return {
   id = "images.ocr",
   feature = "images.ocr",
+  task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: :Image ocr reads the text of the image under the cursor into a scratch buffer",
   engine = "rpc",
   sizes = { { rows = 24, cols = 100 } },

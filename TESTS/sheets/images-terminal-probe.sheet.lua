@@ -6,6 +6,7 @@
 return {
   id = "images.terminal-probe",
   feature = "images.terminal-probe",
+  task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: under tmux the setup asks tmux for the outer terminal, and :Image check names it",
   engine = "rpc",
   sizes = { { rows = 24, cols = 100 } },
