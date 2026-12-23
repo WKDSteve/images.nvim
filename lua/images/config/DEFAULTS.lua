@@ -364,9 +364,8 @@ return {
   -- says the same thing on a machine that has both.
   pdf = {
     enabled = true,
-    -- Which page. There is no paging in a preview window -- the first page is
-    -- what says "this is that document", which is the whole question a
-    -- preview answers.
+    -- The page shown in the preview. A preview window cannot turn pages, and
+    -- the first one is enough to recognise the document.
     page = 1,
     -- Rasterization resolution. 120 puts an A4 page at ~1000x1400 px, which
     -- is more than a preview window (a few hundred pixels across) can show,
