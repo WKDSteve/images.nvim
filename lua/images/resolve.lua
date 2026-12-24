@@ -242,7 +242,7 @@ end
 ---@return string|nil absolute path, if the file exists
 function M.to_path(target, buf, typed)
   if target:match("^%a+://") then
-    return nil -- remote URLs are not downloaded (yet)
+    return nil -- not a path; who can show a remote picture asks `images.remote` first
   end
   local path = existing_path(target, buf)
   if not path and not typed then path = below_project(target, buf) end
@@ -262,19 +262,19 @@ end
 --- Resolve a raw target (link text or `<cfile>`) into a `Target`.
 ---
 --- A remote URL is NOT downloaded here — `path` is then simply the URL itself.
---- The download happens later in `images.init.M.show`, the one place where a
---- single image is actually drawn (see `images.remote`'s module docs for the
---- reason: resolving must never trigger network requests unasked, only
---- displaying may).
+--- The download happens later, where somebody asked to see exactly this
+--- picture (see `images.remote`'s module docs: resolving must never trigger
+--- network requests unasked).
 ---@param raw string
 ---@param lnum integer
 ---@return ImagesNvim.Target|nil
 ---@return string|nil err
 local function resolve_target(raw, lnum)
-  if not M.is_image(raw) then return nil, "not an image target: " .. raw end
-  if require("images.remote").is_remote(raw) then return { raw = raw, path = raw, lnum = lnum } end
+  local remote = require("images.remote")
+  if not M.is_image(raw) then return nil, "not an image target: " .. remote.scrub(raw) end
+  if remote.is_remote(raw) then return { raw = raw, path = raw, lnum = lnum } end
   local path = M.to_path(raw)
-  if not path then return nil, "image not found: " .. raw end
+  if not path then return nil, "image not found: " .. remote.scrub(raw) end
   return { raw = raw, path = path, lnum = lnum }
 end
 
@@ -365,16 +365,39 @@ function M.typed_path(path)
   return M.to_path(path, nil, true)
 end
 
+--- The picture meant by `path`, or by the cursor when it is `nil`: a file, or
+--- the address of a remote picture as it is. For a caller that can show both.
+---@param path string|nil
+---@return string|nil file_or_url
+---@return integer|nil lnum the line of the link under the cursor
+function M.picture(path)
+  if path then
+    if require("images.remote").is_remote(path) then return path end
+    return M.typed_path(path)
+  end
+  local target = M.under_cursor()
+  if not target then return nil end
+  return target.path, target.lnum
+end
+
 --- Resolve `path`, or the image under the cursor when it is `nil` — the same
---- pattern `:Image replace`, `:Image zen` and `:Image export` all need
+--- pattern `:Image replace`, `:Image redact` and `:Image export` all need
 --- ("explicit path or cursor target"), in one place rather than duplicated
 --- three times.
+---
+--- Always a file of the user's own. A remote picture is refused with a
+--- sentence for the user, also when a copy of it lies in the cache: what reads,
+--- changes or writes beside "the original" must never take that copy for it.
 ---@param path string|nil
 ---@return string|nil absolute path
+---@return string|nil err set for a remote picture only
 function M.path_or_cursor(path)
-  if path then return M.typed_path(path) end
-  local target = M.under_cursor()
-  return target and target.path
+  local picture = M.picture(path)
+  local remote = require("images.remote")
+  if picture and remote.is_remote(picture) then
+    return nil, ("this needs a file on disk, save the picture from the net first: %s"):format(remote.label(picture))
+  end
+  return picture
 end
 
 return M

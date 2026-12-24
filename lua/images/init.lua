@@ -179,7 +179,7 @@ function M.show(path)
 
   local file = require("images.resolve").typed_path(path)
   if not file then
-    notify().error("image not found: " .. tostring(path))
+    notify().error("image not found: " .. require("images.remote").scrub(tostring(path)))
     return false
   end
 
@@ -276,7 +276,9 @@ end
 function M.list(first, last)
   local found, missing = require("images.scan").buffer(0, first, last)
 
-  if #missing > 0 then notify().warn(("%d image link(s) unresolvable, e.g. %s"):format(#missing, missing[1])) end
+  if #missing > 0 then
+    notify().warn(("%d image link(s) unresolvable, e.g. %s"):format(#missing, require("images.remote").scrub(missing[1])))
+  end
   if #found == 0 then
     notify().info("no images in this buffer")
     return
@@ -353,15 +355,9 @@ end
 ---@param path string|nil nil = the image under the cursor
 ---@return boolean ok
 function M.info(path)
-  local file
-  if path then
-    file = require("images.resolve").typed_path(path)
-  else
-    local target = require("images.resolve").under_cursor()
-    file = target and target.path
-  end
+  local file, why = require("images.resolve").path_or_cursor(path)
   if not file then
-    notify().warn("no image found")
+    notify().warn(why or "no image found")
     return false
   end
 
@@ -423,10 +419,12 @@ end
 ---asynchronously via notify on both paths); false = never started at all (no
 ---image found)
 function M.export(path, out, opts)
-  if require("images.export_set").is_set(path) then return M.export_set(path, out, opts) end
-  local file = require("images.resolve").path_or_cursor(path)
+  -- `?` in an address is no glob
+  local remote = path ~= nil and require("images.remote").is_remote(path)
+  if not remote and require("images.export_set").is_set(path) then return M.export_set(path, out, opts) end
+  local file, why = require("images.resolve").path_or_cursor(path)
   if not file then
-    notify().warn("no image under the cursor or at the given path")
+    notify().warn(why or "no image under the cursor or at the given path")
     return false
   end
 
@@ -466,7 +464,9 @@ end
 ---@return boolean ok  true = the export was started
 function M.export_range(first, last, out)
   local found, missing = require("images.scan").buffer(0, first, last)
-  if #missing > 0 then notify().warn(("%d image link(s) unresolvable, e.g. %s"):format(#missing, missing[1])) end
+  if #missing > 0 then
+    notify().warn(("%d image link(s) unresolvable, e.g. %s"):format(#missing, require("images.remote").scrub(missing[1])))
+  end
   local paths = {}
   for _, t in ipairs(found) do
     if type(t.path) == "string" and not t.path:match("^https?://") then paths[#paths + 1] = t.path end
@@ -513,9 +513,9 @@ end
 ---@return boolean ok  true = the resize was started (the result arrives
 ---asynchronously); false = never started at all (no image found)
 function M.scale(spec, path)
-  local file = require("images.resolve").path_or_cursor(path)
+  local file, why = require("images.resolve").path_or_cursor(path)
   if not file then
-    notify().warn("no image under the cursor or at the given path")
+    notify().warn(why or "no image under the cursor or at the given path")
     return false
   end
 
@@ -540,9 +540,9 @@ end
 ---@param opts { quality?: integer }|nil  quality 1-100 for lossy formats; omitted = keep the source's
 ---@return boolean ok  true = the optimisation was started; false = no image found
 function M.optimise(path, opts)
-  local file = require("images.resolve").path_or_cursor(path)
+  local file, why = require("images.resolve").path_or_cursor(path)
   if not file then
-    notify().warn("no image under the cursor or at the given path")
+    notify().warn(why or "no image under the cursor or at the given path")
     return false
   end
 
@@ -589,9 +589,9 @@ end
 ---@param path string|nil nil = the image under the cursor
 ---@return boolean ok  true = the conversion was started; false = no image found
 function M.convert(format, path)
-  local file = require("images.resolve").path_or_cursor(path)
+  local file, why = require("images.resolve").path_or_cursor(path)
   if not file then
-    notify().warn("no image under the cursor or at the given path")
+    notify().warn(why or "no image under the cursor or at the given path")
     return false
   end
 
@@ -625,9 +625,9 @@ end
 ---@return boolean ok  true = OCR was started (the result arrives asynchronously);
 ---false = never started at all (no image found)
 function M.ocr(path, opts)
-  local file = require("images.resolve").path_or_cursor(path)
+  local file, why = require("images.resolve").path_or_cursor(path)
   if not file then
-    notify().warn("no image under the cursor or at the given path")
+    notify().warn(why or "no image under the cursor or at the given path")
     return false
   end
 
@@ -827,9 +827,8 @@ end
 --- for callers that want to know exactly where the image lands, e.g. other
 --- plugins that already have a window open.
 ---
---- No remote images (the same boundary as `M.zen`/`M.export`/`M.redact` — only
---- `M.show`/hover download URLs, see `display.remote`'s docs in
---- `images.config.DEFAULTS`).
+--- No remote images: the caller asks for a picture at a place, not the user for
+--- that picture (see `images.remote`).
 ---@param target integer|nil window or buffer handle; nil/0 = current window
 ---@param position string see `images.scale.POSITIONS` ("full", "center", "top-left", …)
 ---@param path string|nil nil = the image under the cursor
@@ -837,10 +836,10 @@ end
 ---@return boolean ok for `opts.defer = true`: whether the call was accepted, not whether anything was drawn yet
 ---@return string|nil err
 function M.draw(target, position, path, opts)
-  local file = require("images.resolve").path_or_cursor(path)
+  local file, why = require("images.resolve").path_or_cursor(path)
   if not file then
-    notify().warn("no image under the cursor or at the given path")
-    return false, "no image found"
+    notify().warn(why or "no image under the cursor or at the given path")
+    return false, why or "no image found"
   end
 
   guard_capability()
