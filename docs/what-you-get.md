@@ -7,7 +7,7 @@
 :Image paste               clipboard screenshot → file next to the document + link
 :Image screenshot          take a screenshot interactively, skipping the clipboard step
 :Image next / prev         walk through the images of the buffer
-:Image orphans             images in paste.dir that nothing links to anymore
+:Image orphans             images in paste.dir that no document links anymore
 :Image calibrate           measure this terminal's image placement, once, interactively
 :Image pickers cwd         browse every image under cwd, live preview with snacks.picker
 :Image zen                 the image under the cursor, full-screen, in a real window

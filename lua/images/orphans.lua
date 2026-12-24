@@ -1,11 +1,12 @@
 ---@module 'images.orphans'
----@brief Find image files in the target directory that no link points to.
+---@brief Find image files in the target directory that no document of the project links.
 ---@description
 --- The counterpart to `images.scan`, which reports unresolvable links — here it
---- is the other way round: files nobody references any more. Only the
---- configured `paste.dir` is considered, not the whole tree: it is the one
---- directory images.nvim writes to itself, and an image anywhere else in the
---- project may well be unlinked for a good reason.
+--- is the other way round: files nobody references any more. Every document of
+--- the project is asked (`images.orphan_index`), but only the images in the
+--- configured `paste.dir` are judged: it is the one directory images.nvim
+--- writes to itself, and an image anywhere else in the project may well be
+--- unlinked for a good reason.
 
 local M = {}
 
@@ -28,79 +29,70 @@ local function target_dir(buf)
   return require("images.orphan_index").collapse(resolve.normalize_path((sub ~= "") and (doc_dir .. "/" .. sub) or doc_dir))
 end
 
---- List image files in `dir`. Not recursive — the paste target is a flat
---- directory, not a tree.
----@param dir string already normalised (see `target_dir`)
----@return string[]
----@return boolean readable
-local function list_images(dir)
-  local out = {}
-  local resolve = require("images.resolve")
-  local handle = vim.uv.fs_scandir(dir)
-  if not handle then return out, false end
-  while true do
-    local name, kind = vim.uv.fs_scandir_next(handle)
-    if not name then break end
-    if kind == "file" and resolve.is_image(name) then out[#out + 1] = dir .. "/" .. name end
-  end
-  return out, true
-end
+--- What marks the top of a project.
+local ROOT_MARKERS = { ".git", ".hg", ".svn", ".jj", ".obsidian" }
 
---- What the buffer links: files (`keys`) and the names it embeds the Obsidian way
---- (`names`, lower case). Read the way the tree view's index reads a document
---- (`images.orphan_index`: `<img src>`, `srcset`, reference definitions, `%20`), plus what the
---- buffer displays. Every doubt goes one way: `:Image orphans` offers to delete.
----@param buf integer
----@return table<string, true> keys
----@return table<string, true> names
-local function referenced_in(buf)
+--- The folder whose documents are asked: the widest of the projects `doc_dir` lies in (a repository inside
+--- another one may be linked from there). Outside of a project it is the working directory, when it holds
+--- `doc_dir`, or `doc_dir` itself. Never the home folder or the top of a drive, that is no project.
+---@param doc_dir string normalized
+---@return string
+function M.project_root(doc_dir)
   local index = require("images.orphan_index")
-  local keys, names = {}, {}
-  for _, target in ipairs(require("images.scan").buffer(buf)) do
-    keys[index.file_key(index.collapse(target.path))] = true
-  end
-  local cwd = index.norm(vim.fn.getcwd())
-  local doc_dir = index.norm(vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":p:h"))
-  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-  for _, target in ipairs(index.targets_in_text(table.concat(lines, "\n"))) do
-    for _, base in ipairs({ doc_dir, cwd }) do
-      for _, file in ipairs(index.target_files(target, base, cwd)) do
-        keys[index.file_key(file)] = true
+  local too_wide = require("images.integrations.tree").too_wide
+  local cwd = index.file_key(index.norm(vim.fn.getcwd()))
+  local project, below_cwd
+  local dir = doc_dir
+  while true do
+    if not too_wide(dir) then
+      for _, marker in ipairs(ROOT_MARKERS) do
+        if vim.uv.fs_stat(dir .. "/" .. marker) then project = dir end
       end
+      if index.file_key(dir) == cwd then below_cwd = dir end
     end
+    local parent = vim.fs.dirname(dir)
+    if not parent or parent == dir or parent == "." then return project or below_cwd or doc_dir end
+    dir = parent
   end
-  for _, line in ipairs(lines) do
-    for _, name in ipairs(index.wiki_names_in_line(line)) do
-      names[name:lower()] = true
-    end
-  end
-  return keys, names
 end
 
---- Find orphaned images: present in the target directory but referenced by no
---- link in the buffer.
+--- Find orphaned images: present in the target directory, but linked by no document of the project
+--- (`M.project_root`) and not by the buffer, written or not. How a document is read, and why every doubt
+--- keeps an image out of the list: `images.orphan_index`. `:Image orphans` offers to delete what is here, so
+--- a project that could not be read to the end has no orphans, only a reason.
 ---@param buf integer|nil default: current buffer
 ---@return Images.Orphan[]
----@return string|nil unreadable the target directory, when it could not be read
+---@return string|nil reason why the search could not tell; the list is empty then
+---@return string|nil root the folder whose documents were asked
 function M.find(buf)
   buf = buf or vim.api.nvim_get_current_buf()
   local dir = target_dir(buf)
   if not dir or vim.fn.isdirectory(dir) == 0 then return {} end
 
-  local file_key = require("images.orphan_index").file_key
-  local referenced, names = referenced_in(buf)
+  local index = require("images.orphan_index")
+  dir = index.norm(dir)
+  local doc_dir = index.norm(vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":p:h"))
+  local root = M.project_root(doc_dir)
+  if require("images.integrations.tree").too_wide(root) then return {}, "no project, too much to search: " .. root, root end
 
-  local images, readable = list_images(dir)
-  if not readable then return {}, dir end
+  local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+  local result = index.scan_sync(root, { dirs = { dir }, hidden = true, texts = { { text = text, dir = doc_dir } } })
+  if result.partial then return {}, result.reason or "the project could not be read to the end", root end
+
+  -- what the buffer displays counts too, wherever the resolver found it
+  local shown = {}
+  for _, target in ipairs(require("images.scan").buffer(buf)) do
+    shown[index.file_key(index.collapse(index.norm(target.path)))] = true
+  end
+
   local orphans = {}
-  for _, path in ipairs(images) do
-    local rel = path:sub(#dir + 2)
-    if not referenced[file_key(path)] and not names[rel:lower()] then orphans[#orphans + 1] = { path = path, rel = rel } end
+  for path in pairs(result.orphans) do
+    if not shown[index.file_key(path)] then orphans[#orphans + 1] = { path = path, rel = path:sub(#dir + 2) } end
   end
   table.sort(orphans, function(a, b)
     return a.rel < b.rel
   end)
-  return orphans
+  return orphans, nil, root
 end
 
 --- Delete an orphaned image file.

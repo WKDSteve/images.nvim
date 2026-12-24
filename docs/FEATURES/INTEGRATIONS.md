@@ -255,7 +255,8 @@ the real tree (a hand run, see [TESTS/README.md](../../TESTS/README.md)).
 
 An image that lies in a paste folder and is linked from no document of the project carries the badge
 `orphan` in the tree, and a folder shows how many such images lie below it. It is what `:Image orphans`
-finds for one document, shown for the whole project where the files are.
+finds for the folder of one document, shown for the whole project where the files are (the command also
+reads documents in dot folders such as `.github`).
 
 ```mermaid
 flowchart LR
@@ -276,7 +277,7 @@ What counts:
 - An image is **referred to** when any document below the root of the tree links it: `![alt](target)`,
   `[text](target)`, a reference definition `[label]: target`, `<img src="target">` or `srcset="target 1x, …"` (also over several lines), relative to the
   document, absolute, or from the root (`/docs/a.png`); or embeds it the Obsidian way (`![[name.png]]`,
-  which names a file wherever it lies). Every doubt goes one way: a link that might mean an image
+  which names a file wherever it lies). A link that leads to no file counts for every image of that name. Every doubt goes one way: a link that might mean an image
   counts, because a badge on an image that is in use would invite deleting it.
 
 The tree asks for a badge while it draws a line, so that answer is a table lookup. The table is filled by

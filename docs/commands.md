@@ -193,13 +193,23 @@ failure mode, under-redacting is not. Needs ImageMagick. Full rationale in
 
 ### `:Image orphans`
 
-Find image files in `paste.dir` that no link in the buffer points to anymore,
+Find image files in `paste.dir` that no document of the project links anymore,
 and offer to delete them one at a time. Worth running before a commit that
 touched a lot of images, not on every save.
 
-> With markdown.nvim installed, the scan also sees HTML targets
-> (`<img src="…">` inside a `<figure>`), so `orphans` reports *differently* —
-> and more accurately — on a document full of captioned images.
+- **The project** is the repository the document lies in (`.git`, `.hg`, `.svn`,
+  `.jj` or an Obsidian vault; the outermost one when they are nested), otherwise
+  the working directory when it holds the document, otherwise the document's
+  own folder. The list names the folder that was searched.
+- **Asked** are all Markdown and HTML files below it, documents with unsaved
+  changes and the open buffer: Markdown links and reference definitions, `src`,
+  `srcset`, `href` and `poster` in HTML, `![[name.png]]`, escaped names
+  (`my%20pic.png`). Folders `node_modules`, `target`, `dist`, `build` and those of version
+  control are not entered. CSS, front matter and source code are not read.
+- **In doubt an image is in use.** A link that leads to no file counts for every
+  image of that name. When a folder or a document cannot be read, or the project
+  has more than 50,000 entries, nothing is offered and the message says why.
+- The image is judged once more right before it is deleted.
 
 ## Converting
 

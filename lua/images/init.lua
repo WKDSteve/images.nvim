@@ -662,15 +662,16 @@ function M.redact(path)
   return require("images.redact").open(path)
 end
 
---- Find image files in the target directory that no link points to any more,
---- and offer to delete one. Deletes only after explicit confirmation —
+--- Find image files in the target directory that no document of the project links
+--- any more, and offer to delete one. Deletes only after explicit confirmation —
 --- *finding* orphaned images should be risk-free, even if `:Image orphans` is
 --- run twice by accident.
 ---@return nil
 function M.orphans()
-  local orphans, unreadable = require("images.orphans").find()
-  if unreadable then
-    notify().warn("cannot look for orphaned images, folder not readable: " .. unreadable)
+  local buf = vim.api.nvim_get_current_buf()
+  local orphans, reason, root = require("images.orphans").find(buf)
+  if reason then
+    notify().warn("cannot look for orphaned images, " .. reason)
     return
   end
   if #orphans == 0 then
@@ -690,6 +691,15 @@ function M.orphans()
     ---@param confirmed boolean
     local function delete_if_confirmed(confirmed)
       if not confirmed then return end
+      -- the list is as old as the questions: a document written meanwhile may link the image
+      local still = vim.api.nvim_buf_is_valid(buf) and require("images.orphans").find(buf) or {}
+      local unused = vim.iter(still):any(function(o)
+        return o.path == choice.path
+      end)
+      if not unused then
+        notify().warn("linked by now, or the project could not be read to the end, not deleted: " .. choice.rel)
+        return
+      end
       local ok, err = require("images.orphans").delete(choice.path)
       if ok then
         notify().info("deleted: " .. choice.rel)
@@ -703,6 +713,7 @@ function M.orphans()
 
   local k = kit()
   local title = ("%d orphaned image(s)"):format(#orphans)
+  if root then title = ("%s, no link below %s"):format(title, vim.fn.fnamemodify(root, ":~")) end
   if k and k.select then
     k.select({ items = orphans, title = title, format_item = format_item, on_select = on_pick })
   else
