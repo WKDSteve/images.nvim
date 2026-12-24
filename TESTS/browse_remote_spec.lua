@@ -13,6 +13,7 @@ return function(H)
     draw = terminal.draw,
     clear = terminal.clear,
     capability = terminal.capability,
+    can_draw = terminal.available,
     available = blocks.available,
     sample = blocks.sample_file,
     show = images.show,
@@ -21,6 +22,9 @@ return function(H)
     notify = vim.notify,
   }
   local log, said, opts = {}, {}, nil
+  terminal.available = function() -- nothing is really sent, so Neovim 0.11, which cannot, checks all of this too
+    return true
+  end
   terminal.draw = function(path)
     log[#log + 1] = "draw " .. vim.fs.basename(path)
     return true
@@ -159,7 +163,7 @@ return function(H)
   end)
   vim.cmd.cd(vim.fn.fnameescape(cwd))
   terminal.draw, terminal.clear, terminal.capability = real.draw, real.clear, real.capability
-  blocks.available, blocks.sample_file = real.available, real.sample
+  blocks.available, blocks.sample_file, terminal.available = real.available, real.sample, real.can_draw
   images.show, images.gallery, vim.notify = real.show, real.gallery, real.notify
   package.loaded["snacks.picker"] = real.snacks
   require("images.guard").reset()

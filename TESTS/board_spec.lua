@@ -14,6 +14,7 @@ return function(H)
     fetch = remote.fetch,
     draw = terminal.draw,
     draw_many = terminal.draw_many,
+    can_draw = terminal.available,
     capability = terminal.capability,
     available = blocks.available,
     sample = blocks.sample_file,
@@ -30,6 +31,9 @@ return function(H)
         call.cancelled = true
       end,
     }
+  end
+  terminal.available = function() -- nothing is really sent, so Neovim 0.11, which cannot, checks all of this too
+    return true
   end
   terminal.draw = function(path, row, col, cols, rows)
     if path == unreadable then return false, "file too large" end
@@ -301,7 +305,7 @@ return function(H)
   zen.close()
   remote.fetch, vim.notify = real.fetch, real.notify
   terminal.draw, terminal.draw_many, terminal.capability = real.draw, real.draw_many, real.capability
-  blocks.available, blocks.sample_file = real.available, real.sample
+  blocks.available, blocks.sample_file, terminal.available = real.available, real.sample, real.can_draw
   vim.o.lines, vim.o.columns = real.lines, real.columns
   require("images.guard").reset()
   config.setup(nil)

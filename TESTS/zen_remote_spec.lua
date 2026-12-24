@@ -12,6 +12,7 @@ return function(H)
   local real = {
     fetch = remote.fetch,
     draw = terminal.draw,
+    can_draw = terminal.available,
     crop = convert.crop,
     notify = vim.notify,
     has_magick = require("images.proc").has_magick,
@@ -26,6 +27,9 @@ return function(H)
         call.cancelled = true
       end,
     }
+  end
+  terminal.available = function() -- nothing is really sent, so Neovim 0.11, which cannot, checks all of this too
+    return true
   end
   terminal.draw = function(path)
     drawn[#drawn + 1] = path
@@ -270,6 +274,7 @@ return function(H)
   zen.close()
   remote.fetch, terminal.draw, convert.crop, vim.notify = real.fetch, real.draw, real.crop, real.notify
   require("images.proc").has_magick = real.has_magick
+  terminal.available = real.can_draw
   config.setup(nil)
   if not passed then error(failure, 0) end
 end

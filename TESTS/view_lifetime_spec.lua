@@ -8,7 +8,8 @@
 return function(H)
   local images, board, zen = require("images"), require("images.board"), require("images.zen")
   local remote, terminal, config = require("images.remote"), require("images.terminal"), require("images.config")
-  local real = { fetch = remote.fetch, draw = terminal.draw, clear = terminal.clear, notify = vim.notify }
+  local real =
+    { fetch = remote.fetch, draw = terminal.draw, clear = terminal.clear, notify = vim.notify, can_draw = terminal.available }
   local asked, screen, said = {}, {}, {}
   remote.fetch = function(url, on_done)
     local call = { url = url, answer = on_done }
@@ -18,6 +19,9 @@ return function(H)
         call.cancelled = true
       end,
     }
+  end
+  terminal.available = function() -- nothing is really sent, so Neovim 0.11, which cannot, checks all of this too
+    return true
   end
   terminal.draw = function(path)
     screen[#screen + 1] = vim.fs.basename(path)
@@ -100,6 +104,7 @@ return function(H)
   board.close()
   zen.close()
   remote.fetch, terminal.draw, terminal.clear, vim.notify = real.fetch, real.draw, real.clear, real.notify
+  terminal.available = real.can_draw
   config.setup(nil)
   if not passed then error(failure, 0) end
 end
