@@ -108,7 +108,7 @@ M.MAX_DOC_BYTES = 16 * 1024 * 1024
 ---Files that hold nothing but lines of data, where a name is written out.
 ---@type table<string, true>
 M.PART_EXTENSIONS = {}
-for ext in ("log out csv tsv sql txt json jsonl ndjson geojson dat dump"):gmatch("%S+") do
+for ext in ("log csv tsv sql txt json jsonl ndjson geojson"):gmatch("%S+") do
   M.PART_EXTENSIONS[ext] = true
 end
 
@@ -199,6 +199,37 @@ function M.target_path(target, doc_dir, root)
 end
 
 local HTML_ENTITIES = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'", nbsp = "\194\160" }
+for names, char in pairs({
+  ["excl"] = "!",
+  ["num"] = "#",
+  ["dollar"] = "$",
+  ["percnt"] = "%",
+  ["lpar"] = "(",
+  ["rpar"] = ")",
+  ["ast midast"] = "*",
+  ["plus"] = "+",
+  ["comma"] = ",",
+  ["period"] = ".",
+  ["sol"] = "/",
+  ["colon"] = ":",
+  ["semi"] = ";",
+  ["equals"] = "=",
+  ["quest"] = "?",
+  ["commat"] = "@",
+  ["lsqb lbrack"] = "[",
+  ["bsol"] = "\\",
+  ["rsqb rbrack"] = "]",
+  ["Hat hat"] = "^",
+  ["lowbar UnderBar underbar"] = "_",
+  ["grave"] = "`",
+  ["lcub lbrace"] = "{",
+  ["verbar vert"] = "|",
+  ["rcub rbrace"] = "}",
+}) do
+  for name in names:gmatch("%a+") do
+    HTML_ENTITIES[name] = char
+  end
+end
 
 ---@param text string
 ---@return string
@@ -623,12 +654,23 @@ end
 ---How much of a file tells whether it is text.
 local BLOCK_BYTES = 8192
 
----Whether the first bytes of a file are no text: they hold a zero byte, and are not UTF-16, where every other one is.
+---Whether a file that begins like this is no text. A zero byte alone does not say so: one may stand in a log, and
+---UTF-16 is full of them, with or without a mark at its beginning, but on every second place only.
 ---@param block string
 ---@return boolean
 local function is_binary(block)
-  if not block:find("%z") then return false end
-  return not (block:find("^\255\254") or block:find("^\254\255") or block:find("^%Z%z%Z%z") or block:find("^%z%Z%z%Z"))
+  if not block:find("%z") or block:find("^\255\254") or block:find("^\254\255") then return false end
+  local even, odd = 0, 0
+  for at in block:gmatch("()%z") do
+    if at % 2 == 0 then
+      even = even + 1
+    else
+      odd = odd + 1
+    end
+  end
+  if math.min(even, odd) * 20 <= math.max(even, odd) then return false end
+  local _, controls = block:gsub("[\1-\8\14-\31]", "")
+  return even + odd > #block / 10 or controls > #block / 50
 end
 
 ---@param path string
@@ -877,6 +919,7 @@ local function spellings(name)
   return {
     lower,
     (lower:gsub(" ", "%%20")),
+    (lower:gsub(" ", "+")),
     vim.uri_encode(name):lower(),
     vim.uri_encode(lower):lower(),
     (lower:gsub("_", "\\_")),
@@ -923,6 +966,79 @@ local function tex_arguments(text, pause, add)
   end
 end
 
+---`text` without the ways to write a character in some other form (`\u{28}.png` counts as computed): `%28`, `\u0028`, `\x28`, `\050`, `&#40;`, `&lpar;`,
+---and a backslash before a mark (`\/`, `\(`). Also twice over, as in a link inside a JSON string.
+---@param text string lower case
+---@param pause fun()
+---@return string
+local function decoded(text, pause)
+  local function byte(base)
+    return function(digits)
+      return (string.char(tonumber(digits, base)):gsub("%z", ""))
+    end
+  end
+  local function char(digits)
+    local code = tonumber(digits, 16)
+    return code > 0 and code < 0x110000 and vim.fn.nr2char(code, true) or ""
+  end
+  for _ = 1, 3 do
+    local before = text
+    if text:find("\\", 1, true) then
+      text = text:gsub("\\u(d[89ab]%x%x)\\u(d[c-f]%x%x)", function(high, low)
+        return vim.fn.nr2char(0x10000 + (tonumber(high, 16) - 0xD800) * 0x400 + tonumber(low, 16) - 0xDC00, true)
+      end)
+      text = text:gsub("\\u(%x%x%x%x)", char)
+      pause()
+      text = text:gsub("\\x(%x%x)", byte(16)):gsub("\\([0-3][0-7][0-7])", byte(8)):gsub("\\(%p)", "%1")
+      pause()
+    end
+    if text:find("%", 1, true) then text = text:gsub("%%(%x%x)", byte(16)) end
+    if text:find("&", 1, true) then text = unescape_html(text) end
+    pause()
+    if text == before then break end
+  end
+  return text
+end
+
+---`text` with one mark in place of every run of characters outside ASCII: what is left of a name is the same then in
+---every encoding, composed or decomposed, upper or lower case.
+---@param text string
+---@return string
+local function skeleton(text)
+  return (
+    text
+      :gsub("[%z\1-\127]\204[\128-\191]", "\255") -- a letter and the accent that belongs to it (U+0300 to U+036F)
+      :gsub("[%z\1-\127]\205[\128-\175]", "\255")
+      :gsub("&%a%w*;", "\255") -- `&ouml;`
+      :gsub("[\128-\255]+", "\255")
+  )
+end
+
+---Whether `text` holds accents or parts of a syllable of their own, as the file names of macOS do.
+---@param text string
+---@return boolean
+local function is_decomposed(text)
+  return text:find("\204[\128-\191]") ~= nil
+    or text:find("\205[\128-\175]") ~= nil
+    or text:find("\227\130[\153\154]") ~= nil -- Japanese
+    or text:find("\225[\132-\135]") ~= nil -- Korean
+end
+
+---Whether `text` is no UTF-8.
+---@param text string
+---@param pause fun()
+---@return boolean
+local function is_foreign(text, pause)
+  if not text:find("[\128-\255]") then return false end
+  -- a character may be cut in two at either end
+  text = text:gsub("^[\128-\191][\128-\191]?[\128-\191]?", ""):gsub("[\194-\244][\128-\191]?[\128-\191]?$", "")
+  text = text:gsub("[\194-\223][\128-\191]", " ")
+  pause()
+  text = text:gsub("[\224-\239][\128-\191][\128-\191]", " "):gsub("[\240-\244][\128-\191][\128-\191][\128-\191]", " ")
+  pause()
+  return text:find("[\128-\255]") ~= nil
+end
+
 ---What a search found out about a name: true, or the files that each link with this name may mean (see `may_mean`).
 ---@alias Images.OrphanIndex.Hit true|string[][]
 
@@ -933,25 +1049,56 @@ end
 ---@param pause fun()
 ---@return fun(source: Images.OrphanIndex.Source, text: string|Images.OrphanIndex.LargeText): table<string, Images.OrphanIndex.Hit>|nil search  answers the names the text holds, nil when a part of it could not be read
 local function name_search(names, root, pause)
-  local by_spelling, by_stem, extensions, lengths, longest = {}, {}, { [".*"] = true, [".{"] = true }, {}, 0
+  ---@class Images.OrphanIndex.Spellings
+  ---@field names table<string, table<string, true>>  spelling -> the names it may mean
+  ---@field stems table<string, table<string, true>>  the same without the extension
+  ---@field lengths table<integer, true>
+  ---@return Images.OrphanIndex.Spellings
+  local function new_spellings()
+    return { names = {}, stems = {}, lengths = {} }
+  end
+  local longest = 0
+  ---@param to Images.OrphanIndex.Spellings
+  ---@param spelling string
+  ---@param name string
+  local function put(to, spelling, name)
+    to.names[spelling] = to.names[spelling] or {}
+    to.names[spelling][name] = true
+    to.lengths[#spelling] = true
+    longest = math.max(longest, #spelling)
+    local stem = spelling:gsub("%.[^.]*$", "")
+    to.stems[stem] = to.stems[stem] or {}
+    to.stems[stem][name] = true
+  end
+  -- as they are; without the characters outside ASCII; and what stands behind the last of these
+  local exact, rough, tails = new_spellings(), new_spellings(), new_spellings()
+  local extensions = { [".*"] = true, [".{"] = true }
+  local odd, decomposed = {}, {} ---@type table<string, true>, table<string, true>  names with characters outside ASCII
   for name in pairs(names) do
+    local lower = vim.fn.tolower(name)
     for _, spelling in ipairs(spellings(name)) do
-      by_spelling[spelling] = by_spelling[spelling] or {}
-      by_spelling[spelling][name] = true
-      lengths[#spelling] = true
-      longest = math.max(longest, #spelling)
-      local stem = spelling:gsub("%.[^.]*$", "")
-      by_stem[stem] = by_stem[stem] or {}
-      by_stem[stem][name] = true
+      put(exact, spelling, name)
     end
-    extensions[vim.fn.tolower(name:match("%.[^.]*$") or name)] = true
+    extensions[lower:match("%.[^.]*$") or lower] = true
+    -- `\u00f6` in a text that is encoded once more
+    longest = math.max(longest, 12 * #name)
+    if name:find("[\128-\255]") then
+      odd[name] = true
+      if is_decomposed(name) then decomposed[name] = true end
+      local bare = skeleton(lower)
+      put(rough, bare, name)
+      put(rough, (bare:gsub("%.[^.]*$", ".*")), name)
+      -- a letter that is not in Latin-1 may be any bytes, ASCII ones among them
+      if name:find("[\196-\244]") then put(tails, (lower:match("[^\128-\255]*$")), name) end
+    end
   end
   return function(source, text)
     local found, seen = {}, {} ---@type table<string, Images.OrphanIndex.Hit>, table<string, true>
     ---@param of table<string, true>|nil
-    local function hit(of)
+    ---@param only? table<string, true>
+    local function hit(of, only)
       for name in pairs(of or {}) do
-        found[name] = true
+        if not only or only[name] then found[name] = true end
       end
     end
     ---@param of table<string, true>
@@ -965,6 +1112,51 @@ local function name_search(names, root, pause)
         end
         seen[key] = true
       end
+    end
+    ---Every place in `part` where one of `spelled` stands.
+    ---@param part string
+    ---@param spelled Images.OrphanIndex.Spellings
+    ---@param visit fun(of: table<string, true>, stop: integer, length: integer)
+    local function each_name(part, spelled, visit)
+      for extension in pairs(extensions) do
+        local _, stop = part:find(extension, 1, true)
+        while stop do
+          for length in pairs(spelled.lengths) do
+            local here = length <= stop and spelled.names[part:sub(stop - length + 1, stop)]
+            if here then visit(here, stop, length) end
+          end
+          pause()
+          _, stop = part:find(extension, stop + 1, true)
+        end
+        pause()
+      end
+    end
+    ---What names an image without naming it in full: with a variable, or without its extension.
+    ---@param part string
+    ---@param spelled Images.OrphanIndex.Spellings
+    ---@param only? table<string, true>
+    local function indirect(part, spelled, only)
+      computed_names(part, image_extensions(), pause, function(ending)
+        local bare = only and ending:match("[^\128-\255]*$") or ending
+        for name in pairs(only or names) do
+          if vim.endswith(vim.fn.tolower(name), bare) then found[name] = true end
+        end
+      end)
+      if source.tex then
+        for stem, of in pairs(spelled.stems) do
+          if part:find(stem, 1, true) then hit(of, only) end
+          pause()
+        end
+      else
+        tex_arguments(part, pause, function(stem)
+          hit(spelled.stems[stem], only)
+        end)
+      end
+      -- Markdown in a notebook, in a string, in the field of a table
+      after_each(part, "](", pause, function(rest)
+        local stem = rest:match("^%s*<?[^%s)>]*"):gsub("\\", "/"):match("([^/<]+)$")
+        if stem then hit(spelled.stems[stem], only) end
+      end)
     end
     local from = 1
     local size = type(text) == "string" and #text or text.size
@@ -984,40 +1176,52 @@ local function name_search(names, root, pause)
       pause()
       -- a place in `part` is the same one in the text, which is needed for the case of a path
       local dir = #part == #written and source.dir or nil
-      for extension in pairs(extensions) do
-        local _, stop = part:find(extension, 1, true)
-        while stop do
-          for length in pairs(lengths) do
-            local here = length <= stop and by_spelling[part:sub(stop - length + 1, stop)]
-            if here then
-              local last = from + stop - 1
-              local files = dir and linked_files(text, last - length + 1, last, dir, root)
-              if files then
-                hit_link(here, files)
-              else
-                hit(here)
-              end
-            end
-          end
-          pause()
-          _, stop = part:find(extension, stop + 1, true)
+      local times = {} ---@type table<string, integer>
+      each_name(part, exact, function(here, stop, length)
+        for name in pairs(here) do
+          times[name] = (times[name] or 0) + 1
         end
-        pause()
-      end
-      computed_names(part, image_extensions(), pause, function(ending)
-        for name in pairs(names) do
-          if vim.endswith(vim.fn.tolower(name), ending) then found[name] = true end
+        local last = from + stop - 1
+        local files = dir and linked_files(text, last - length + 1, last, dir, root)
+        if files then
+          hit_link(here, files)
+        else
+          hit(here)
         end
       end)
-      if source.tex then
-        for stem, of in pairs(by_stem) do
-          if part:find(stem, 1, true) then hit(of) end
-          pause()
-        end
-      else
-        tex_arguments(part, pause, function(stem)
-          hit(by_stem[stem])
+      indirect(part, exact)
+
+      -- a zero byte: UTF-16. Asked before `tolower`, which writes a byte that is no UTF-8 as a character.
+      local foreign = next(odd) ~= nil and (written:find("%z") ~= nil or is_foreign(written, pause))
+      local plain = decoded(part, pause)
+      if plain ~= part then
+        foreign = foreign or next(odd) ~= nil and is_foreign(plain, pause)
+        plain = vim.fn.tolower(plain)
+        -- a name that stands there more often now was written in a form of its own somewhere
+        local again = {} ---@type table<string, integer>
+        each_name(plain, exact, function(here)
+          for name in pairs(here) do
+            again[name] = (again[name] or 0) + 1
+            if again[name] > (times[name] or 0) or name:find("[%%&\\]") then found[name] = true end
+          end
         end)
+        indirect(plain, exact)
+      end
+
+      if next(odd) then
+        local doubtful = foreign or is_decomposed(plain) or plain:find("&%a%w*;") ~= nil
+        local only = doubtful and odd or decomposed
+        if next(only) then
+          local bare = skeleton(plain)
+          pause()
+          each_name(bare, rough, function(here)
+            hit(here, only)
+          end)
+          indirect(bare, rough, only)
+        end
+        if foreign then each_name(plain, tails, function(here)
+          hit(here)
+        end) end
       end
       from = from + SEARCH_BYTES
       pause()
@@ -1208,7 +1412,7 @@ local function run(root, pause, opts)
           list[#list + 1] = path
           if ext == "svg" then sources[#sources + 1] = { path = path } end -- it may show another image
         elseif M.is_document(ext) then
-          sources[#sources + 1] = { path = path, any_kind = true, tex = M.TEX_EXTENSIONS[ext] }
+          sources[#sources + 1] = { path = path, any_kind = not M.PART_EXTENSIONS[ext], tex = M.TEX_EXTENSIONS[ext] }
         end
       elseif kind == "link" and resolve.is_image(name) then
         -- whoever shows the link needs the file behind it
@@ -1223,7 +1427,7 @@ local function run(root, pause, opts)
           docs[#docs + 1] = path
           real_docs[#real_docs + 1] = uv.fs_realpath(path)
         elseif there and M.is_document(ext) then
-          sources[#sources + 1] = { path = path, any_kind = true, tex = M.TEX_EXTENSIONS[ext] }
+          sources[#sources + 1] = { path = path, any_kind = not M.PART_EXTENSIONS[ext], tex = M.TEX_EXTENSIONS[ext] }
         end
       end
     end

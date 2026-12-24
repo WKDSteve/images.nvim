@@ -212,7 +212,7 @@ touched a lot of images, not on every save.
   changes and the open buffer, and **every other file that is text**, whatever
   its extension and without one (`Makefile`, `.canvas`, `.csv`, `.log`). Not opened are
   archives, fonts, audio, video, PDF and office files, programs; a file whose first
-  8 KiB hold a zero byte is no text (UTF-16 is). Folders `node_modules`, `target`,
+  8 KiB are full of zero and control bytes is no text (UTF-16 is). Folders `node_modules`, `target`,
   `dist`, `build` and those of version control and tools (`.git`, `.cache`, `.venv`, …)
   are not entered.
 - **The file name anywhere in the text is enough**, as it is or encoded
@@ -223,7 +223,10 @@ touched a lot of images, not on every save.
 - **One thing does not count:** a link in Markdown or HTML (`[](…)`, `[label]: …`, `src`,
   `href`, `poster`, `data`, a relative `import` or `require`) that leads to **another
   file of the same name**, which exists. In `.mdx`, `.qmd` and `.rmd` even that one counts.
-- **Data over 16 MiB** (`.log`, `.csv`, `.sql`, `.txt`, `.json` and the like) is searched in parts and never read as
+- **In every encoding and form:** UTF-8, UTF-16 with or without a mark at its beginning, Latin-1, accents composed or
+  decomposed (macOS), `%28`, `\u0028`, `&#40;`, `\/`. In a text that is no UTF-8 a name with characters outside ASCII
+  counts as soon as the rest of it fits.
+- **Data over 16 MiB** (`.log`, `.csv`, `.tsv`, `.sql`, `.txt`, `.json`, `.jsonl`, `.ndjson`, `.geojson`) is searched in parts and never read as
   a whole. With a document, a script or any other text of that size nothing is offered, and the message names it.
 - **A document that another one includes** (`{{< include part.md >}}`, `--8<-- "part.md"`) is searched for
   names too, its links start from the other folder.

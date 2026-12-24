@@ -231,7 +231,8 @@ return function(H)
   part = write("dist/part.inc", "![](assets/pic.png)\n")
   H.eq((found()), all, "fixture: that folder is not entered")
   keeps("page.qmd", "{{< include ../dist/part.inc >}}")
-  write("dist/part.inc", "x\0 pic.png\n")
+  local BINARY = ("\1\0\2\0\0\3"):rep(20)
+  write("dist/part.inc", BINARY .. " pic.png\n")
   keeps("page.qmd", "{{< include ../dist/part.inc >}}", all)
   vim.uv.fs_unlink(part)
   -- ── the other files a page is made of ─────────────────────────────────────
@@ -269,7 +270,11 @@ return function(H)
   -- ── any file that is text, whatever its name ──────────────────────────────
   for _, name in ipairs({ "Makefile", ".env", "data.csv", "run.log", "page.zz9", "page.c++", "README", "page.md~", "x.sql" }) do
     keeps(name, "x assets/pic.png")
-    keeps(name, "x\0y assets/pic.png", all) -- a binary file of an unknown kind
+    if name ~= "data.csv" and name ~= "run.log" and name ~= "x.sql" then
+      keeps(name, BINARY .. " assets/pic.png", all) -- a binary file of an unknown kind
+    end
+    keeps(name, "x\0y assets/pic.png") -- a text with a zero byte in it
+    keeps(name, "x\0yz\0 some words assets/pic.png") -- or two
     keeps(name, ("x"):rep(8200) .. "\0 pic.png") -- begins like a text
     keeps(name, "\\includegraphics{assets/pic}")
     keeps(name, "assets/pic", all)
@@ -287,7 +292,7 @@ return function(H)
   -- a binary one is not read as a whole, and only once
   local max = index.MAX_DOC_BYTES
   index.MAX_DOC_BYTES = 100
-  local blob = write("docs/big.data", "x\0y" .. ("x"):rep(200))
+  local blob = write("docs/big.data", BINARY .. ("x"):rep(200))
   H.eq((found()), all, "a large binary file does not end the search")
   local real_open, opened = vim.uv.fs_open, 0
   ---@diagnostic disable-next-line: duplicate-set-field
@@ -300,7 +305,7 @@ return function(H)
   vim.uv.fs_open = real_open
   vim.uv.fs_unlink(added)
   H.eq(opened, 0, "known from the scan before")
-  write("docs/big.data", ("x"):rep(203))
+  write("docs/big.data", ("x"):rep(#BINARY + 200))
   list, result = found()
   H.eq(list, "", "a large text may name anything")
   H.contains(result.reason or "", "file too large to be searched: " .. root .. "/docs/big.data")
