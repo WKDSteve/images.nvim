@@ -382,10 +382,10 @@ function run_magick(args, out, label, on_done, accept)
         if on_done then on_done(nil, nil) end
         return
       end
-      local renamed, rename_err = vim.uv.fs_rename(tmp, out)
-      if not renamed then
+      local moved, move_err = require("images.file_replace").move(tmp, out)
+      if not moved then
         discard_temp(tmp)
-        if on_done then on_done(nil, label .. " failed: " .. tostring(rename_err)) end
+        if on_done then on_done(nil, label .. " failed: " .. tostring(move_err)) end
         return
       end
       if on_done then on_done(out, nil) end

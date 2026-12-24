@@ -82,6 +82,28 @@ return function(H)
       H.ok(ok, "a good run succeeds")
       H.eq(read(path), "%PDF new", "...and replaces it")
       H.eq(#vim.fn.readdir(dir), 3, "no temporary file is left")
+
+      -- ── a target that is write-protected, or a link ───────────────────────
+      write(dir .. "/a.scaled.png", "protected")
+      vim.uv.fs_chmod(dir .. "/a.scaled.png", 292) -- 0444
+      outcome = { code = 0, body = "scaled" }
+      if not vim.uv.fs_access(dir .. "/a.scaled.png", "W") then -- root may write everything
+        local out, err = wait_for(function(cb)
+          convert.resize(dir .. "/a.png", "50%", cb)
+        end)
+        H.falsy(out, "a write-protected target is not replaced")
+        H.contains(err or "", "write-protected", "...and the message says so")
+        H.eq(read(dir .. "/a.scaled.png"), "protected", "...it is as it was")
+      end
+      vim.uv.fs_chmod(dir .. "/a.scaled.png", 420)
+      vim.uv.fs_unlink(dir .. "/a.scaled.png")
+      write(dir .. "/elsewhere.png", "old")
+      if vim.uv.fs_symlink(dir .. "/elsewhere.png", dir .. "/a.scaled.png") then
+        wait_for(function(cb)
+          convert.resize(dir .. "/a.png", "50%", cb)
+        end)
+        H.eq(read(dir .. "/elsewhere.png"), "scaled", "a linked target is written where the link points")
+      end
     end)
     vim.system, proc.has_magick = real_system, real_has
     if not passed then error(failure, 0) end
