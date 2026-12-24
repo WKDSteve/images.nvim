@@ -212,10 +212,12 @@ touched a lot of images, not on every save.
   changes and the open buffer: Markdown links and reference definitions, `src`,
   `srcset`, `href` and `poster` in HTML, `![[name.png]]`, escaped names
   (`my%20pic.png`), and any quoted path (`import x from "./a.png"`). Folders `node_modules`, `target`, `dist`, `build` and those of version
-  control and tools (`.git`, `.cache`, `.venv`, …) are not entered. Source code is not read.
+  control and tools (`.git`, `.cache`, `.venv`, …) are not entered. Other source code is not read.
 - **A name in the text is enough** in `.mdx`, `.qmd` and `.rmd` documents, whatever refers
   to it (`import`, `require`, a component, a shortcode, a code chunk, an alias such as `@/…`),
-  in style sheets (`.css`, `.scss`, `.sass`, `.less`),
+  in style sheets (`.css`, `.scss`, `.sass`, `.less`), components (`.astro`, `.vue`, `.svelte`, `.jsx`,
+  `.tsx`), templates, scripts (`.js`, `.ts`, `.r`, `.py`, `.jl`) and settings (`.yml`, `.toml`, `.json`)
+  of a site, other markup (`.org`, `.norg`, `.wiki`, `.txt`, `.typ`), `.svg`,
   `.rst`, `.adoc`, `.tex`, `.ipynb` and the front matter of a Markdown document: the
   file name as it is or encoded (`my%20pic.png`), in any case, in TeX also without its
   extension (`\includegraphics{plot}`). So is an address of the project's own
