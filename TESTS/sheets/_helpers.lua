@@ -394,7 +394,9 @@ local FIXTURES = vim.fs.normalize(vim.fn.getcwd()) .. "/TESTS/sheets/fixtures"
 function _G.tools(specs)
   local real, missing = {}, {}
   for name, spec in pairs(specs) do
-    real[name] = vim.fn.executable(name) == 1 and (spec.usable == nil or spec.usable() == true)
+    -- ImageMagick 6 has no `magick`: images.proc starts its `convert` and `identify` instead
+    local found = vim.fn.executable(name) == 1 or (name == "magick" and require("images.proc").has_magick())
+    real[name] = found and (spec.usable == nil or spec.usable() == true)
     if not real[name] then
       missing[name] = vim.tbl_extend("force", {}, spec)
       missing[name].usable = nil
@@ -406,6 +408,40 @@ function _G.tools(specs)
   end
   _G.real = real
   return real
+end
+
+---What the picture `path` is by its own bytes, not by its name: "PNG 160x48", "WEBP 80x24", "PDF"; `?` for the rest.
+---@param path string
+---@return string
+function _G.picture(path)
+  local fd = assert(io.open(path, "rb"))
+  local head = fd:read(12) or ""
+  fd:close()
+  if head:sub(1, 5) == "%PDF-" then return "PDF" end
+  local kind = head:sub(1, 4) == "\137PNG" and "PNG"
+    or head:sub(1, 3) == "GIF" and "GIF"
+    or head:sub(1, 2) == "\255\216" and "JPEG"
+    or head:sub(9, 12) == "WEBP" and "WEBP"
+    or "?"
+  local px = require("images.pixels").read(path) or {}
+  return ("%s %sx%s"):format(kind, px.width, px.height)
+end
+
+---Run the real ImageMagick with `argv` (without the program) for the sheet itself and hand back what it wrote.
+---@param argv string[]
+---@return string stdout
+function _G.magick(argv)
+  local proc = require("images.proc")
+  local res = vim.system(proc.magick(vim.list_extend({ "magick" }, argv)), { text = false }):wait(20000)
+  if res.code ~= 0 then error("magick: " .. tostring(res.stderr), 0) end
+  return res.stdout or ""
+end
+
+---The pixels of a picture, three bytes each (red, green, blue), row by row, see-through ones over white.
+---@param path string
+---@return string
+function _G.rgb(path)
+  return _G.magick({ path, "-background", "white", "-flatten", "-depth", "8", "rgb:-" })
 end
 
 ---The calls a stand-in of `_G.tools` recorded (`{ program, argv, cwd }`), none for a program that ran for real.
@@ -529,9 +565,16 @@ function _G.block_rows()
 end
 
 ---Count the pictures images.nvim sends to the terminal instead of sending them: the child has no terminal that draws
----them. `_G.sent` is the count.
+---them. `_G.sent` is the count, `_G.draws` says which file went to which cells (`{ file, row, col, cols, rows }`).
 function _G.count_pictures()
-  _G.sent = 0
+  _G.sent, _G.draws = 0, {}
+  local terminal = require("images.terminal")
+  local draw = terminal.draw
+  ---@diagnostic disable-next-line: duplicate-set-field
+  terminal.draw = function(file, row, col, cols, rows)
+    _G.draws[#_G.draws + 1] = { file = file, row = row, col = col, cols = cols, rows = rows }
+    return draw(file, row, col, cols, rows)
+  end
   require("lib.nvim.terminal.osc").send = function(seq)
     if seq:find("1337", 1, true) then _G.sent = _G.sent + 1 end
     return true
