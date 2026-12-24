@@ -38,12 +38,12 @@ local uv = vim.uv
 ---@type table<string, true>
 M.DOC_EXTENSIONS = { md = true, markdown = true, mdx = true, qmd = true, rmd = true, html = true, htm = true }
 
----Folders that are never entered, besides every folder whose name starts with a dot.
+---Folders that are never entered: what is installed or built there is no document of the project.
 ---@type table<string, true>
 M.SKIP_DIRS = { node_modules = true, target = true, dist = true, build = true }
 
----Folders that are not entered either when dot folders are (`Images.OrphanIndex.Opts.hidden`): what version
----control and tools keep there is no document of the project.
+---Dot folders that are not entered either: version control and tools keep their own things there. Any other
+---one is, `.github` holds documents.
 ---@type table<string, true>
 M.SKIP_HIDDEN = {
   [".git"] = true,
@@ -77,7 +77,7 @@ M.SLICE_MS = 8
 ---For a caller that asks about folders of its own (`:Image orphans`).
 ---@class Images.OrphanIndex.Opts
 ---@field dirs? string[]    Judge the images in these folders (normalized) instead of those in every paste folder. One the walk did not enter makes the result `partial`.
----@field hidden? boolean   Enter dot folders as well (see `SKIP_HIDDEN`), and read every document anew.
+---@field fresh? boolean    Read every document anew, whatever the scans before know of it.
 ---@field texts? { text: string, dir: string }[]  Documents besides those on disk: their text and folder.
 
 ---One spelling for a path, the one a tree view uses for its keys: `/`-separated, the drive letter in
@@ -510,9 +510,7 @@ local function run(root, pause, opts)
       end
       if kind == "directory" then
         -- a link to a folder is not followed: it may point back up
-        local hidden = name:sub(1, 1) == "."
-        local skip = M.SKIP_DIRS[name] or hidden and (not opts.hidden or M.SKIP_HIDDEN[name])
-        if not skip then queue[#queue + 1] = path end
+        if not M.SKIP_DIRS[name] and not M.SKIP_HIDDEN[name] then queue[#queue + 1] = path end
         if resource_names[name:lower()] then
           resources_in[dir] = resources_in[dir] or {}
           table.insert(resources_in[dir], path)
@@ -555,8 +553,8 @@ local function run(root, pause, opts)
     end
   end
 
-  local cache = not opts.hidden and caches[root] or {}
-  if not opts.hidden then caches[root] = cache end
+  local cache = not opts.fresh and caches[root] or {}
+  if not opts.fresh then caches[root] = cache end
   ---@type Images.OrphanIndex.DocLinks[]
   local all_links = {}
   local referenced, referenced_names, paste_dirs, read = {}, {}, {}, 0

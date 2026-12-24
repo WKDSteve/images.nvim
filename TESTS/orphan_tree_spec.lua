@@ -145,14 +145,21 @@ return function(H)
     vim.uv.fs_unlink(root .. "/dangling.md")
 
     -- the relative links of the file itself, which lies in a folder the walk does not enter
-    write(".vault/note.md", "![up](../assets/b.png)\n")
+    write(".venv/note.md", "![up](../assets/b.png)\n")
     vim.fn.mkdir(root .. "/sub/links", "p")
-    vim.uv.fs_symlink(root .. "/.vault/note.md", root .. "/sub/links/note.md")
+    vim.uv.fs_symlink(root .. "/.venv/note.md", root .. "/sub/links/note.md")
     H.eq(rels(index.scan_sync(root).orphans), "sub/assets/f.png", "read from the folder of the file as well")
     vim.fn.delete(root .. "/sub/links", "rf")
-    vim.fn.delete(root .. "/.vault", "rf")
+    vim.fn.delete(root .. "/.venv", "rf")
   end
   vim.fn.delete(outside, "rf")
+
+  -- a dot folder holds documents too, the ones of tools and version control do not
+  write(".github/README.md", "![b](../assets/b.png)\n")
+  write(".cache/copy.md", "![f](../sub/assets/f.png)\n")
+  H.eq(rels(index.scan_sync(root).orphans), "sub/assets/f.png", "a document in .github links the image")
+  vim.fn.delete(root .. "/.github", "rf")
+  vim.fn.delete(root .. "/.cache", "rf")
 
   -- a folder that cannot be read may hold the document that links an image: no verdict then
   local real_scandir = vim.uv.fs_scandir
@@ -557,6 +564,55 @@ return function(H)
     end, 5),
     "and the table is brought up to date"
   )
+
+  -- the same while the question is open
+  asked, said = {}, {}
+  local late_doc
+  vim.fn.confirm = function(question)
+    asked[#asked + 1] = question
+    late_doc = write("later.md", "![t](assets/third.png)\n")
+    return 1
+  end
+  delete.run({ { path = root .. "/assets/third.png" } })
+  vim.fn.confirm = function(question)
+    asked[#asked + 1] = question
+    return answer
+  end
+  H.eq(#asked, 1, "it asked")
+  H.ok(vim.uv.fs_stat(root .. "/assets/third.png"), "linked while the question was open: not deleted")
+  H.contains((said[1] or {}).message or "", "linked by now")
+  vim.uv.fs_unlink(late_doc)
+  tree.rescan()
+  H.ok(
+    vim.wait(5000, function()
+      return decorator.get(root .. "/assets/third.png") ~= nil
+    end, 5),
+    "fixture: unreferenced again"
+  )
+
+  -- the tree shows a folder of the project: a document above it links the image
+  local project = index.norm(vim.uv.fs_realpath(vim.fn.tempname():match("^(.*)[/\\]")) or "") .. "/project"
+  vim.fn.mkdir(project .. "/.git", "p")
+  vim.fn.mkdir(project .. "/docs/assets", "p")
+  H.write(project .. "/README.md", "![](docs/assets/top.png)")
+  H.write(project .. "/docs/doc.md", "x")
+  H.write(project .. "/docs/assets/top.png", "x")
+  shown = { root, project .. "/docs" }
+  roots_changed()
+  local top = project .. "/docs/assets/top.png"
+  H.ok(
+    vim.wait(5000, function()
+      return decorator.get(top) ~= nil
+    end, 5),
+    "fixture: nothing below the shown folder links it"
+  )
+  asked = {}
+  delete.run({ { path = top } })
+  H.eq(#asked, 0, "a document above the shown folder links it: nothing is asked")
+  H.ok(vim.uv.fs_stat(top), "and nothing deleted")
+  shown = { root }
+  roots_changed()
+  vim.fn.delete(project, "rf")
 
   -- with a tree that has a trash: the tree asks and deletes, images.nvim asks nothing
   asked, said = {}, {}
