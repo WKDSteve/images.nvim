@@ -221,6 +221,8 @@ touched a lot of images, not on every save.
   extension (`\includegraphics{plot}`). So is an address of the project's own
   repository at GitHub (`raw.githubusercontent.com/…`, `github.com/…/raw/…`); other
   web addresses are no files.
+- **A document that another one includes** (`{{< include part.md >}}`, `--8<-- "part.md"`) is searched for
+  names too, its links start from the other folder.
 - **In doubt an image is in use.** A name that is put together when the page is built
   (`${name}-dark.png`, `import.meta.glob("./*.png")`) counts for every image it may be. A link that leads to no file counts for every
   image of that name, and `/assets/a.png` for every `…/assets/a.png`: the top of the site may be
