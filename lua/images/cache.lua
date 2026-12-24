@@ -82,6 +82,13 @@ function M.touch(path)
   pcall(vim.uv.fs_utime, path, now, now)
 end
 
+---An unfinished download: `<entry>.part`, or `<entry>.part-<pid>-<n>` as `images.remote` names it.
+---@param path string
+---@return boolean
+local function is_part(path)
+  return path:match("%.part$") ~= nil or path:match("%.part%-%d+%-%d+$") ~= nil
+end
+
 ---Delete the files of every cache that are too old, then the oldest ones until each cache fits.
 ---@param opts? { now?: integer, max_age_days?: number, max_size_mb?: number }
 ---@return { removed: integer, freed: integer }
@@ -104,7 +111,7 @@ function M.sweep(opts)
   for _, name in ipairs(M.NAMES) do
     local keep, total = {}, 0
     for _, f in ipairs(M.files(name)) do
-      local young_part = f.path:match("%.part$") and (now - f.mtime) < PART_GRACE_S
+      local young_part = is_part(f.path) and (now - f.mtime) < PART_GRACE_S
       if not young_part and (now - f.mtime) > max_age then
         if not drop(f) then
           keep[#keep + 1], total = f, total + f.size
@@ -119,7 +126,7 @@ function M.sweep(opts)
       end)
       for _, f in ipairs(keep) do
         if total <= max_bytes then break end
-        if not f.path:match("%.part$") and drop(f) then total = total - f.size end
+        if not (is_part(f.path) and (now - f.mtime) < PART_GRACE_S) and drop(f) then total = total - f.size end
       end
     end
   end

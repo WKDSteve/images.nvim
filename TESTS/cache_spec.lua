@@ -59,6 +59,14 @@ return function(H)
     H.ok(exists(part), "a fresh .part survives")
     H.ok(not exists(stale_part), "a stale .part is removed")
 
+    -- the name images.remote really gives a running download, over the size limit
+    local running = put("remote", "dl.png.part-123-456", 0, 4096)
+    local left_over = put("remote", "left.png.part-7-8", 1, 4096)
+    cache.sweep({ max_age_days = 30, max_size_mb = 0.001 })
+    H.ok(exists(running), "a running download survives")
+    H.ok(not exists(left_over), "one that was left over does not")
+    vim.uv.fs_unlink(running)
+
     -- size: over the limit the oldest go first, per cache
     local mb = 1024 * 1024
     local a = put("pdf", "a.png", 3, mb)
