@@ -97,6 +97,7 @@ lua require("images").setup()
 ```
 
 `:Image check` re-runs the terminal detection specifically: it re-reads the
-environment variables and reports what the heuristic concludes. It does not
-send anything to the terminal — OSC 1337 has no capability query, so whether
-images really get through only shows when one is drawn.
+environment variables and reports what decided. If the terminal's name query
+(XTVERSION) went unanswered, it is sent again (`display.terminal_probe = false`
+switches the query off). OSC 1337 has no capability query, so whether images
+really get through only shows when one is drawn.
