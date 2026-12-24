@@ -1,0 +1,124 @@
+-- TESTS/orphans_import_spec.lua — images that a document uses by way of an import, a component, a shortcode or code.
+-- An image that is in use must never be offered for deletion: what cannot be told counts as used.
+
+---@param H table harness from TESTS/harness.lua
+return function(H)
+  local index = require("images.orphan_index")
+  local orphans = require("images.orphans")
+  require("images.config").setup(nil) -- paste.dir = "assets"
+
+  local base = vim.fn.tempname()
+  vim.fn.mkdir(base, "p")
+  local root = index.norm(vim.uv.fs_realpath(base) or base)
+  local function write(rel, text)
+    local path = root .. "/" .. rel
+    vim.fn.mkdir(vim.fs.dirname(path), "p")
+    local fd = assert(io.open(path, "wb"))
+    fd:write(text or "x")
+    fd:close()
+    return path
+  end
+  write(".git/config", '[remote "origin"]\n\turl = git@github.com:someone/my-site.git\n')
+  write("docs/doc.md", "nothing\n")
+  for _, name in ipairs({ "pic.png", "it's.png", "left.png" }) do
+    write("docs/assets/" .. name)
+  end
+  -- of the same name: a path that leads there says nothing about the one in docs
+  write("other/assets/pic.png")
+
+  ---@return string list
+  ---@return Images.OrphanIndex.Result result
+  local function found()
+    local result = index.scan_sync(root)
+    local out = {}
+    for path in pairs(result.orphans) do
+      out[#out + 1] = vim.fs.basename(path)
+    end
+    table.sort(out)
+    return table.concat(out, "|"), result
+  end
+  local all, rest = "it's.png|left.png|pic.png", "it's.png|left.png"
+  H.eq((found()), all, "fixture: nothing is linked")
+
+  ---@param file string
+  ---@param text string
+  ---@param expected? string
+  local function keeps(file, text, expected)
+    local path = write("docs/" .. file, text .. "\n")
+    H.eq((found()), expected or rest, file .. ": " .. text)
+    vim.uv.fs_unlink(path)
+  end
+
+  -- ── MDX, Quarto, R Markdown: the name anywhere in the text ────────────────
+  for _, text in ipairs({
+    'import pic from "./assets/pic.png"',
+    "import './assets/pic.png'",
+    'import pic from "./assets/pic.png?url"',
+    'import pic from "./assets/pic.png?raw"',
+    'const pic = await import("./assets/pic.png")',
+    "<Figure img={require('./assets/pic.png')} />",
+    'export { default as pic } from "./assets/pic.png"',
+    '<Figure src="./assets/pic.png" />',
+    "<Figure src={`./assets/pic.png`} />",
+    '<img srcSet="./assets/pic.png 2x" />',
+    '<Card cover="./assets/pic.png" />',
+    'import pic from "@/assets/pic.png"',
+    '<Card cover="/assets/pic.png" />',
+    'import pic from "../other/assets/pic.png"',
+  }) do
+    keeps("page.mdx", text)
+  end
+  for _, text in ipairs({
+    "{{< video assets/pic.png >}}",
+    '{{< lightbox "assets/pic.png" >}}',
+    "---\nimage: assets/pic.png\n---",
+    "text\n\n---\ncover: assets/pic.png\n---",
+    '## Slide {background-image="assets/pic.png"}',
+    "```{=html}\n<object data='assets/pic.png'></object>\n```",
+    '```{r}\nknitr::include_graphics("assets/pic.png")\n```',
+  }) do
+    keeps("page.qmd", text)
+  end
+  keeps("page.Rmd", '```{r}\nknitr::include_graphics("assets/pic.png")\n```')
+  keeps("page.mdx", "import pic from './assets/it\\'s.png'", "left.png|pic.png")
+
+  -- one that is open with changes, and the one the command starts from
+  local page = write("docs/page.mdx", "nothing\n")
+  local buf = vim.fn.bufadd(page)
+  vim.fn.bufload(buf)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { 'import pic from "@/assets/pic.png"' })
+  H.eq((found()), rest, "not written yet")
+  vim.bo[buf].modified = false
+  local offered = vim.tbl_map(function(o)
+    return o.rel
+  end, (orphans.find(buf)))
+  table.sort(offered)
+  H.eq(table.concat(offered, "|"), rest, "only the open buffer imports it")
+  vim.api.nvim_buf_delete(buf, { force = true })
+
+  -- kept by the size and time of the file, for the links and for the names
+  write("docs/page.mdx", 'import pic from "@/assets/pic.png"\n')
+  H.eq((found()), rest)
+  local read_before = index.stats.docs_read
+  H.eq((found()), rest, "the same answer from the cache")
+  H.eq(index.stats.docs_read, read_before, "without reading")
+  write("docs/page.mdx", "nothing any more\n")
+  H.eq((found()), all, "a changed document is read again")
+
+  -- one that cannot be read
+  write("docs/page.mdx", "changed once more, and longer\n")
+  local open = vim.uv.fs_open
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.uv.fs_open = function(path, ...)
+    if vim.endswith(path, "/page.mdx") then return nil, "EACCES", "EACCES" end
+    return open(path, ...)
+  end
+  local list, result = found()
+  vim.uv.fs_open = open
+  H.eq(list, "", "nothing is marked while a document is not readable")
+  H.contains(result.reason or "", "/page.mdx")
+  vim.uv.fs_unlink(page)
+  -- end of the MDX part
+
+  vim.fn.delete(root, "rf")
+end
