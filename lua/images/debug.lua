@@ -348,11 +348,14 @@ function M.float(cols, rows, path)
     mark(fpos[1] + 1, fpos[2] + 1)
   end)
 
+  local host_buf = vim.api.nvim_win_get_buf(host)
   vim.keymap.set("n", "q", function()
+    -- The key sits on the user's own document: gone with the float, or `q` records no macro there any more.
+    pcall(vim.keymap.del, "n", "q", { buffer = host_buf })
     pcall(require("images.terminal").clear)
     if vim.api.nvim_win_is_valid(win) then pcall(vim.api.nvim_win_close, win, true) end
     if not path then pcall(os.remove, card) end
-  end, { buffer = vim.api.nvim_win_get_buf(host), nowait = true, desc = "images.debug: clear" })
+  end, { buffer = host_buf, nowait = true, desc = "images.debug: clear" })
 
   vim.defer_fn(function()
     notify().info(
