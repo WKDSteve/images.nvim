@@ -16,8 +16,8 @@
 ---    relative to the document, absolute, or from the root (`/docs/a.png`); or embeds it the Obsidian way,
 ---    `![[name.png]]`, which names a file wherever it lies. Remote targets are no files, except
 ---    addresses of the project's own repository at GitHub
----  - and when its name stands anywhere in a style sheet, a reStructuredText, AsciiDoc or TeX document, a
----    notebook (`TEXT_EXTENSIONS`), an MDX, Quarto or R Markdown document (`CODE_DOCUMENTS`) or the front matter of a Markdown document, plain or encoded, in any case
+---  - and when its name stands anywhere in a style sheet, another kind of document, a component, a template, a script or
+---    a settings file (`TEXT_EXTENSIONS`), an MDX, Quarto or R Markdown document (`CODE_DOCUMENTS`) or the front matter of a Markdown document, plain or encoded, in any case
 ---
 --- A link that leads to no file (`$WIKI/a.png`, a path of the published site, a folder that was moved) says
 --- nothing about which file it means: an image of the same name counts as linked then.
@@ -61,7 +61,20 @@ M.TEXT_EXTENSIONS = {
   tex = true,
   latex = true,
   ltx = true,
+  rnw = true,
 }
+
+-- Other markup, and what a page is made of: components, templates, scripts and the settings of a site.
+for ext in
+  (
+    "mdown mkd mkdn mdwn mdc markdoc xhtml shtml xml asc rest txt org norg wiki typ textile "
+    .. "astro vue svelte njk liquid hbs handlebars mustache ejs pug jade haml slim erb php twig jinja jinja2 j2 tmpl "
+    .. "js mjs cjs jsx ts mts cts tsx coffee styl pcss postcss r py jl "
+    .. "json jsonc json5 webmanifest yml yaml toml"
+  ):gmatch("%S+")
+do
+  M.TEXT_EXTENSIONS[ext] = false
+end
 
 ---Whether a file with this extension can refer to an image.
 ---@param ext string lower case, without the dot
@@ -927,7 +940,7 @@ local function drop_named(orphans, sources, cache, pause)
     for name, images in pairs(by_name) do
       if hits[name] then
         for _, image in ipairs(images) do
-          orphans[image] = nil
+          if image ~= source.path then orphans[image] = nil end -- an SVG may hold its own name
         end
       end
     end
@@ -1035,6 +1048,7 @@ local function run(root, pause, opts)
           local list = images_in[dir] or {}
           images_in[dir] = list
           list[#list + 1] = path
+          if ext == "svg" then sources[#sources + 1] = { path = path } end -- it may show another image
         end
       elseif kind == "link" and M.is_document((name:match("%.([%w]+)$") or ""):lower()) then
         -- a linked document is read where the link lies and where the file lies: its relative links may
