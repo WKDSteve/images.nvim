@@ -42,6 +42,18 @@ function M.check()
   notify().warn(table.concat({ cap.reason or "this terminal probably cannot show images", cap.hint }, "\n"))
 end
 
+--- The guard of a view that shows pictures only, without block graphics to fall back on: says so every time it is
+--- opened, not once per session, since the window it stands in front of stays empty. Drawn anyway, as ever.
+---@param what string the command, e.g. ":Image compare"
+---@return nil
+function M.pictures_only(what)
+  local cap = require("images.terminal").capability(require("images.config").get().display.assume_supported)
+  if cap.ok then return M.check() end
+  warned = true
+  local text = ("`%s` needs a terminal that can draw pictures, it has no block graphics"):format(what)
+  notify().warn(table.concat({ text, cap.reason or "this terminal probably cannot show images", cap.hint }, "\n"))
+end
+
 --- Reset the `warned` flag. For `images.recheck()` (after a configuration
 --- change) and for tests.
 ---@return nil

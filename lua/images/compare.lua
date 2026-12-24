@@ -87,7 +87,7 @@ function M.open(scope, arg)
     return
   end
 
-  require("images.guard").check()
+  require("images.guard").pictures_only(":Image compare")
 
   ---@param item string absolute path
   ---@return string

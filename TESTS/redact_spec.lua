@@ -40,7 +40,7 @@ return function(H)
       return { ok = capable }
     end,
   }
-  package.loaded["images.guard"] = { check = function() end }
+  package.loaded["images.guard"] = { check = function() end, pictures_only = function() end }
   -- `info.collect` runs a blocking `magick identify`: a PNG's header has the size without it.
   local collected = 0
   package.loaded["images.info"] = {
