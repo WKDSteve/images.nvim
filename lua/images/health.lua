@@ -113,8 +113,9 @@ local function check_screenshot()
   end
 end
 
+--- Which ImageMagick is used, or what stays off without one. Exported for the spec.
 ---@return nil
-local function check_imagemagick()
+function M.check_imagemagick()
   local bin = require("images.proc").magick_bin()
   if bin then
     vim.health.ok(
@@ -276,7 +277,7 @@ end
 ---@return nil
 ---Points to `:Lib deps show images.nvim`. Not a per-tool report: magick,
 ---tesseract and pdftoppm -- the whole of docs/install.json -- are already
----covered above by check_imagemagick()/check_ocr()/check_pdf(), with
+---covered above by M.check_imagemagick()/check_ocr()/check_pdf(), with
 ---section-specific messages a generic loop would only restate in plainer
 ---wording. Does nothing when lib.nvim.deps is absent (an older lib.nvim).
 local function check_lib_deps()
@@ -373,7 +374,7 @@ function M.check()
   M.check_terminal()
   check_clipboard()
   check_screenshot()
-  check_imagemagick()
+  M.check_imagemagick()
   check_mouse()
   check_blocks()
   check_ocr()

@@ -68,7 +68,30 @@ return function(H)
   H.falsy(proc.has_magick(), "a convert without identify is something else")
   installed = {}
   H.falsy(proc.has_magick(), "neither: not installed")
+
+  -- :checkhealth names the program that is used.
+  local real_health, said = vim.health, nil
+  local function say(msg)
+    said = msg
+  end
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.health = { ok = say, info = say, warn = say, error = say }
+  local function health_with(programs)
+    installed, said = programs, nil
+    require("images.health").check_imagemagick()
+    return said or ""
+  end
+  local ok_h, h_err = pcall(function()
+    H.contains(health_with({ magick = true, convert = true, identify = true }), "`magick` found", "health: version 7")
+    if vim.fn.has("win32") == 0 then
+      local six = health_with({ convert = true, identify = true })
+      H.contains(six, "`convert` and `identify` (ImageMagick 6) found", "health: version 6")
+    end
+    H.contains(health_with({}), "`magick` not found", "health: neither")
+  end)
+  vim.health = real_health
   executable.exists = real_exists
+  if not ok_h then error(h_err, 0) end
 
   -- Only magick argv are touched.
   H.eq(proc.magick({ "tesseract", "a.png" })[1], "tesseract", "another program's argv is returned as it is")
