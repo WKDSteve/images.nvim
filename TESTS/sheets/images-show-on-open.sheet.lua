@@ -41,7 +41,17 @@ return {
     },
     { expect = [[table.concat(_G.lines(), "\n"):find("1x1 px", 1, true) ~= nil]], note = "it says what the file is" },
     { expect = [[table.concat(_G.lines(), "\n"):find("PNG", 1, true) == nil]], note = "and holds no bytes" },
-    { lua = [[pcall(vim.cmd, "write!")]], note = ":w! is refused" },
+    {
+      expect = [[(function()
+        for _, cmd in ipairs({ "write", "write!" }) do
+          local ok, err = pcall(vim.cmd, cmd)
+          if ok then error(":" .. cmd .. " went through", 0) end
+          if not tostring(err):find("E382", 1, true) then error(tostring(err), 0) end
+        end
+        return true
+      end)()]],
+      note = ":w and :w! are refused (E382: the buffer has no file to write)",
+    },
     {
       expect = [[(function()
         local f = assert(io.open(_G.png, "rb"))
@@ -71,7 +81,4 @@ return {
     },
   },
   judge = { "the description text of the picture buffer reads well in the editor" },
-  manual = {
-    "WezTerm with show_on_open and lazy = false: nvim pic.png shows the picture (jpg, gif, webp too); in a split, on a tab change, on a resize and after closing a notification the picture stays or comes back, with nothing left in the neighbouring buffer",
-  },
 }
