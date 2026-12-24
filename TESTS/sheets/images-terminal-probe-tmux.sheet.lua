@@ -8,7 +8,10 @@ return {
   id = "images.terminal-probe-tmux",
   title = "images.nvim: in a real tmux :Image check names the terminal outside",
   engine = "pty",
-  requires = { { lua = [[vim.fn.has("win32") == 0]], reason = "there is no tmux on Windows" } },
+  requires = {
+    { lua = [[vim.fn.has("win32") == 0]], reason = "there is no tmux on Windows" },
+    { lua = [[vim.api.nvim_ui_send ~= nil]], reason = "Neovim 0.11 asks no terminal its name (nvim_ui_send came with 0.12)" },
+  },
   tmux = { allow_passthrough = true },
   sizes = { { rows = 30, cols = 100 } },
   steps = {

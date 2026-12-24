@@ -10,6 +10,7 @@ return {
   task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: :Image pickers cwd lists the images below the working directory and shows the one picked",
   engine = "rpc",
+  requires = { { lua = [[vim.api.nvim_ui_send ~= nil]], reason = "Neovim 0.11 draws no pictures (nvim_ui_send came with 0.12)" } },
   sizes = { { rows = 24, cols = 100 } },
   steps = {
     {

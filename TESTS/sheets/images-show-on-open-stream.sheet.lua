@@ -7,7 +7,10 @@ return {
   id = "images.show-on-open-stream",
   title = "images.nvim: an opened picture is cleared off the terminal with its window and sent again when it is back",
   engine = "pty",
-  requires = { { lua = [[vim.fn.has("win32") == 0]], reason = "ConPTY clears the screen in its own way" } },
+  requires = {
+    { lua = [[vim.fn.has("win32") == 0]], reason = "ConPTY clears the screen in its own way" },
+    { lua = [[vim.api.nvim_ui_send ~= nil]], reason = "Neovim 0.11 draws no pictures (nvim_ui_send came with 0.12)" },
+  },
   sizes = { { rows = 30, cols = 100 } },
   steps = {
     {

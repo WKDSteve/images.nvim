@@ -20,6 +20,11 @@ return function(H)
     return
   end
 
+  if not vim.api.nvim_ui_send then
+    print("n/a  Neovim 0.11 draws no pictures (nvim_ui_send came with 0.12)")
+    return
+  end
+
   local ESC, BEL = string.char(27), string.char(7)
 
   ---Windows path -> the path WSL sees (`E:\x` -> `/mnt/e/x`); Linux paths stay.

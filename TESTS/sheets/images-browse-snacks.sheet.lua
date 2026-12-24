@@ -7,7 +7,10 @@ return {
   id = "images.browse-snacks",
   title = "images.nvim: :Image pickers with snacks.nvim shows each image while the cursor moves through the list",
   engine = "rpc",
-  requires = { { lua = [[type(vim.g.images_snacks_dir) == "string"]], reason = "snacks.nvim is not installed" } },
+  requires = {
+    { lua = [[type(vim.g.images_snacks_dir) == "string"]], reason = "snacks.nvim is not installed" },
+    { lua = [[vim.api.nvim_ui_send ~= nil]], reason = "Neovim 0.11 draws no pictures (nvim_ui_send came with 0.12)" },
+  },
   sizes = { { rows = 40, cols = 140 } },
   steps = {
     {

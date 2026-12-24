@@ -9,6 +9,7 @@ return {
   feature = "images.display",
   title = "images.nvim: an image is drawn as OSC 1337 in the cell it was positioned at",
   engine = "pty",
+  requires = { { lua = [[vim.api.nvim_ui_send ~= nil]], reason = "Neovim 0.11 draws no pictures (nvim_ui_send came with 0.12)" } },
   sizes = { { rows = 30, cols = 100 } },
   steps = {
     {

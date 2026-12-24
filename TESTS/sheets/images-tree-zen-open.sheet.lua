@@ -15,6 +15,7 @@ return {
   engine = "rpc",
   sizes = { { rows = 30, cols = 120 } },
   requires = {
+    { lua = [[vim.api.nvim_ui_send ~= nil]], reason = "Neovim 0.11 draws no pictures (nvim_ui_send came with 0.12)" },
     {
       lua = [[dofile(vim.fn.getcwd() .. "/TESTS/sheets/_helpers.lua").add_deps()]],
       reason = "filetree.nvim or ui.nvim is not beside this repository",
