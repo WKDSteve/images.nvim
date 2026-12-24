@@ -102,7 +102,9 @@ return function(H)
     held = {}
     images.orphans()
     H.eq(#lists, 0, "the command does not wait for the search")
-    turn()
+    vim.wait(5000, function()
+      return #said > 0
+    end, 5)
     H.eq(#said, 1, "a search that takes a while says so")
     H.contains(said[1], "looking for orphaned images")
     H.contains(said[1], "`:Image orphans cancel` stops it")
