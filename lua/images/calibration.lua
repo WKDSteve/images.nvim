@@ -91,10 +91,22 @@ function M.save(values)
   local ok_enc, encoded = pcall(vim.json.encode, merged)
   if not ok_enc then return false, "not serializable: " .. tostring(encoded) end
 
-  local f, ferr = io.open(M.path(), "w")
+  -- Into a temporary file first: a full disk is reported by `write`/`close` only,
+  -- and the earlier measurement must survive it.
+  local tmp = ("%s.%d.tmp"):format(M.path(), vim.uv.os_getpid())
+  local f, ferr = io.open(tmp, "wb")
   if not f then return false, tostring(ferr) end
-  f:write(encoded)
-  f:close()
+  local written, write_err = f:write(encoded)
+  local closed, close_err = f:close()
+  if not (written and closed) then
+    pcall(vim.uv.fs_unlink, tmp)
+    return false, tostring(write_err or close_err)
+  end
+  local moved, move_err = require("images.file_replace").move(tmp, M.path())
+  if not moved then
+    pcall(vim.uv.fs_unlink, tmp)
+    return false, tostring(move_err)
+  end
 
   cached, loaded = merged, true
   return true
