@@ -49,5 +49,5 @@ more. How to use the command is in [commands.md](commands.md).
 | **tesseract** | The OCR engine behind `:Image ocr`; language data is installed separately. | [FEATURES/CAPTURE.md](FEATURES/CAPTURE.md#ocr--read-the-text-out-of-an-image) |
 | **pdfport.nvim** | Optional: `:Image export` then goes through it. | [pdfport.nvim](https://github.com/WKDSteve/pdfport.nvim) |
 | **lib.nvim** | Shared base of the plugins of this family: command layer, notifications, file writes, progress. | [lib.nvim](https://github.com/WKDSteve/lib.nvim) |
-| **ui.nvim** | Optional here: its `ui.kit` draws the picker of `:Image list` (else `vim.ui.select`), and `:Image compare` does not run without it. | [ui.nvim](https://github.com/WKDSteve/ui.nvim) |
+| **ui.nvim** | Optional here: it draws the plugin's pickers, prompts and image info window and shows its context menu entries; `:Image compare` does not run without it. | [ui.nvim](https://github.com/WKDSteve/ui.nvim) |
 | **testing.nvim** | Test runner of this family; runs the specs headless. | [testing.nvim](https://github.com/WKDSteve/testing.nvim) |
