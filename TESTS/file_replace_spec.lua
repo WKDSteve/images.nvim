@@ -49,6 +49,35 @@ return function(H)
       H.eq(read(dir .. "/two.png"), "new", "...under both")
     end
 
+    -- ── the disk is full while a file with two names is written ───────────────
+    write(dir .. "/full.png", "old picture")
+    if uv.fs_link(dir .. "/full.png", dir .. "/full2.png") then
+      write(src, "new")
+      local real_write, real_copy, writes = uv.fs_write, uv.fs_copyfile, 0
+      ---@diagnostic disable-next-line: duplicate-set-field
+      uv.fs_write = function(fd, data, offset)
+        writes = writes + 1
+        if writes == 1 then return real_write(fd, data:sub(1, 2), offset) end
+        if writes == 2 then return nil, "ENOSPC: no space left on device", "ENOSPC" end
+        return real_write(fd, data, offset)
+      end
+      -- as libuv does it: a copy that fails takes the target with it
+      ---@diagnostic disable-next-line: duplicate-set-field
+      uv.fs_copyfile = function(_, to)
+        uv.fs_unlink(to)
+        return nil, "ENOSPC: no space left on device", "ENOSPC"
+      end
+      local called_full, moved, err = pcall(move, src, dir .. "/full.png")
+      uv.fs_write, uv.fs_copyfile = real_write, real_copy
+      H.ok(called_full and not moved, "a full disk is a failure")
+      H.contains(tostring(err), "ENOSPC", "...with its reason")
+      H.ok(uv.fs_stat(dir .. "/full.png"), "...the picture is still there")
+      H.eq(read(dir .. "/full.png"), "old picture", "...and as it was")
+      H.eq(read(dir .. "/full2.png"), "old picture", "...under both names")
+      H.ok(uv.fs_stat(src), "...and so is the new one")
+      uv.fs_unlink(src)
+    end
+
     -- ── a symbolic link ──────────────────────────────────────────────────────
     write(dir .. "/real.png", "old")
     if uv.fs_symlink(dir .. "/real.png", dir .. "/link.png") then
