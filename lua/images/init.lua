@@ -59,7 +59,10 @@ local function arm_clear()
   if pinned then return end
   local events = cfg().display.clear_events
   if not events or #events == 0 then return end
-  require("lib.nvim.bindings.autocmd").create(events, function()
+  require("lib.nvim.bindings.autocmd").create(events, function(ev)
+    -- The float of block characters takes the shape of its picture once ImageMagick has said the size (an SVG, a
+    -- TIFF), and `WinScrolled` reports a new size too: that one is no reason to close it.
+    if ev.event == "WinScrolled" and require("images.ascii").only_one_changed(vim.v.event) then return arm_clear() end
     if require("images.hover_float").is_open() then
       require("images.hover_float").close()
     elseif require("images.ascii").is_open() then

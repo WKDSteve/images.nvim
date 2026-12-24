@@ -1,7 +1,8 @@
 -- Feature images.ascii (TESTS/sheets/features.lua): what `:Image` does in a terminal without pictures while ImageMagick
 -- is still at work, as it is for a second or more on a large photo. The sheet holds its answers back until it has
 -- looked (`_G.let_go`), so nothing here depends on how fast the machine is: the float is there with "drawing…" before
--- the answer, the editor takes keys, and a cursor that moves on takes the float with it. On a runner without magick the stand-in answers without pixels: the
+-- the answer, the editor takes keys, a cursor that moves on takes the float with it, and an SVG, whose size only
+-- ImageMagick knows, gets its shape afterwards. On a runner without magick the stand-in answers without pixels: the
 -- float then closes and the failure is said.
 return {
   id = "images.ascii-waiting",
@@ -14,7 +15,10 @@ return {
     {
       lua = [[dofile(vim.fn.getcwd() .. "/TESTS/sheets/_helpers.lua")
         _G.tools({ magick = {} })
+        local svg = vim.fn.getcwd() .. "/TESTS/sheets/fixtures/half.svg"
         _G.desk()
+        assert(vim.uv.fs_copyfile(svg, _G.desk_root .. "/assets/half.svg"))
+        vim.api.nvim_buf_set_lines(0, -1, -1, false, { "", "![half](assets/half.svg)" })
         _G.held = {}
         local system = vim.system
         vim.system = function(argv, opts, on_exit)
@@ -38,7 +42,7 @@ return {
           return vim.api.nvim_win_get_width(float.win) .. "x" .. vim.api.nvim_win_get_height(float.win), table.concat(text)
         end
         function _G.drawing() return select(2, _G.float()):find("drawing…", 1, true) ~= nil end]],
-      note = "a note that links two images; what magick answers waits for the sheet",
+      note = "a note that links a png and an svg; what magick answers waits for the sheet",
     },
     { lua = [[_G.cursor_on("hello.png")]], note = "the cursor on the link to hello.png" },
     { keys = ":Image<CR>", note = ":Image" },
@@ -84,6 +88,34 @@ return {
       expect = [[_G.eq(_G.loud(), "") and _G.eq(vim.v.errmsg, "") and _G.eq(#_G.floats(), 0)]],
       note = "no message, no error, no float",
     },
+
+    { lua = [[_G.cursor_on("half.svg")]], note = "the cursor on the link to the svg (80x24)" },
+    { keys = ":Image<CR>", note = ":Image" },
+    {
+      expect = [[_G.drawing() and _G.eq((_G.float()), "60x25")]],
+      note = "drawing…, in the largest box: nobody has said the size yet",
+    },
+    { wait = [[#_G.held > 0]], timeout = 15000, note = "magick knows the size" },
+    { lua = [[_G.let_go()]], note = "the answer arrives" },
+    {
+      wait = [[(_G.real.magick and _G.float() == "60x9") or (not _G.real.magick and #_G.stand_in_calls("magick") >= 3)]],
+      timeout = 5000,
+      note = "the float has the shape of the svg",
+    },
+    { expect = [[not _G.real.magick or _G.drawing()]], note = "and still says drawing…" },
+    { wait = [[#_G.held > 0]], timeout = 15000, note = "magick has the pixels" },
+    { lua = [[_G.let_go()]], note = "the answer arrives" },
+    {
+      wait = [[require("images.ascii").is_drawn() or _G.loud() ~= ""]],
+      timeout = 5000,
+      note = "the picture, or the failure is said",
+    },
+    {
+      expect = [[not _G.real.magick or _G.eq(_G.loud(), "") and _G.eq((_G.float()), "60x9") and not _G.drawing()]],
+      note = "the svg is drawn in that shape",
+    },
+    { keys = "<C-e>", note = "the text scrolls, the cursor stays on its line" },
+    { wait = [[#_G.floats() == 0]], timeout = 3000, note = "the float goes: that it was given its shape did not end this" },
   },
   manual = {
     "In a terminal without image support, a photo of 10 megapixels or more: drawing… is there without a delay you notice",
