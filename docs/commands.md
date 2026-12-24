@@ -212,14 +212,17 @@ touched a lot of images, not on every save.
   changes and the open buffer, and **every other file that is text**, whatever
   its extension and without one (`Makefile`, `.canvas`, `.csv`, `.log`). Not opened are
   archives, fonts, audio, video, PDF and office files, programs; a file whose first
-  8 KiB are full of zero and control bytes is no text (UTF-16 is). Folders `node_modules`, `target`,
-  `dist`, `build` and those of version control and tools (`.git`, `.cache`, `.venv`, …)
-  are not entered.
+  8 KiB are full of zero and control bytes is no text (UTF-16 is). Folders of
+  version control and tools (`.git`, `.cache`, `.venv`, …) are not entered.
+- **`build`, `dist` and `target`** are read when git does not ignore them, and skipped when it does or the project is no git
+  repository. Images in there are never offered. `node_modules` is always skipped; when git does not ignore
+  it nothing is offered, and the message names it. Git is asked once in a search, for all of them. When it gives no clear answer
+  nothing is offered either.
 - **A linked folder** (symbolic link, junction) is not followed. When it leads out of the project or into a folder that is not
   entered, documents behind it may use an image: nothing is offered, and the message names the link and its target. One that
   leads to a folder of the project is no obstacle: a link in a document there that goes up (`../assets/a.png`) counts from
   the folder of the document and from that of every link that leads to it (with more than 64 of them nothing is offered).
-  Neither is a link inside of a folder that is not entered, one named like such a folder, or one that leads nowhere. A
+  Neither is a link inside of a folder that is not entered, one named `build` or `node_modules` that git ignores, or one that leads nowhere. A
   linked file is read like any other.
 - **The file name anywhere in the text is enough**, as it is or encoded
   (`my%20pic.png`), in any case: in a link, an `import`, a component, a shortcode, a

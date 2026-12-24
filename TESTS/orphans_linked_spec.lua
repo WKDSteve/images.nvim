@@ -3,6 +3,7 @@
 
 ---@param H table harness from TESTS/harness.lua
 return function(H)
+  H.git_ignores()
   local index = require("images.orphan_index")
   require("images.config").setup(nil) -- paste.dir = "assets"
 
