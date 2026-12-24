@@ -65,6 +65,7 @@ return function(H)
   finds("docs/assets/pic.png", "only what it links")
   write("common/note.md", "![](../common/../assets/pic.png)\n")
   finds("", "a way down and up again on the way")
+  vim.env.IMAGES_LINKED_DOCS = "pic"
   for _, text in ipairs({
     "![](%2e%2e/assets/pic.png)",
     "[![x](<../assets/pic.png> 'title')](../doc.md)",
@@ -77,12 +78,14 @@ return function(H)
     "<img src='&#46;&#46;/assets/pic.png'>",
     '<video poster="../assets/pic.png"></video><object data="../assets/pic.png">',
     'import pic from "../assets/pic.png"',
+    "![](../assets/$IMAGES_LINKED_DOCS.png)",
     "const p = require('../assets/pic.png')",
     "<p style='background: url(../assets/pic.png)'>",
   }) do
     write("common/note.md", text .. "\n")
     finds("", text)
   end
+  vim.env.IMAGES_LINKED_DOCS = nil
   write("common/note.md", "{{< include ../node_modules/part.inc >}}\n")
   write("docs/node_modules/part.inc", "pic.png\n")
   finds("", "a file that it takes in")
