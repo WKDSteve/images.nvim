@@ -140,6 +140,49 @@ return function(H)
   vim.fn.delete(base, "rf")
   if not ok then error(err, 0) end
 
+  -- ── folders and files really named `$NAME` while the variable is set ─────
+  H.tmpdir(function(dir)
+    dir = vim.fs.normalize(vim.uv.fs_realpath(dir) or dir, { expand_env = false })
+    for _, name in ipairs({
+      "$IMAGES_SPEC_SET/$IMAGES_SPEC_SET.png",
+      "$IMAGES_SPEC_SET/val.png",
+      "val/other.png",
+      "xIMAGES_SPEC_SET/x.png",
+    }) do
+      vim.fn.mkdir(vim.fs.dirname(dir .. "/" .. name), "p")
+      H.write(dir .. "/" .. name, "x")
+    end
+    vim.env.IMAGES_SPEC_SET = "val"
+    local good, why = pcall(function()
+      ---@param spec string
+      ---@return string
+      local function found(spec)
+        return table.concat(
+          vim.tbl_map(function(path)
+            return path:sub(#dir + 2)
+          end, set.collect(spec)),
+          "|"
+        )
+      end
+      local literal = "$IMAGES_SPEC_SET/$IMAGES_SPEC_SET.png|$IMAGES_SPEC_SET/val.png"
+      H.eq(found(dir .. "/$IMAGES_SPEC_SET"), literal, "the images of the folder itself, by their own names")
+      H.eq(found(dir .. "/$IMAGES_SPEC_SET/*.png"), literal, "...by a glob as well")
+      H.falsy(set.is_set(dir .. "/$IMAGES_SPEC_SET/$IMAGES_SPEC_SET.png"), "an image is one image")
+      H.write(dir .. "/$IMAGES_SPEC_SET/a[1].png", "x")
+      H.falsy(set.is_set(dir .. "/$IMAGES_SPEC_SET/a[1].png"), "...also one that looks like a glob")
+      vim.uv.fs_unlink(dir .. "/$IMAGES_SPEC_SET/$IMAGES_SPEC_SET.png")
+      vim.fn.mkdir(dir .. "/$IMAGES_SPEC_SET/$IMAGES_SPEC_SET.png")
+      H.ok(set.is_set(dir .. "/$IMAGES_SPEC_SET/$IMAGES_SPEC_SET.png"), "and a folder a folder")
+      -- typed by the user: expanded
+      vim.env.IMAGES_SPEC_ROOT = dir
+      H.eq(found("$IMAGES_SPEC_ROOT/$IMAGES_SPEC_SET"), "val/other.png", "a typed variable is expanded")
+      H.eq(found("$IMAGES_SPEC_ROOT/$IMAGES_SPEC_SET/*.png"), "val/other.png", "...in a glob as well")
+      H.ok(set.is_set("$IMAGES_SPEC_ROOT/$IMAGES_SPEC_SET"))
+    end)
+    vim.env.IMAGES_SPEC_SET, vim.env.IMAGES_SPEC_ROOT = nil, nil
+    if not good then error(why, 0) end
+  end)
+
   -- ── 'wildignore' is about completion, not about which pictures exist ─────
   H.tmpdir(function(dir)
     for _, name in ipairs({ "one.png", "two.png" }) do
