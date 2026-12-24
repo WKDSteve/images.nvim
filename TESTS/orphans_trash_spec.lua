@@ -203,6 +203,7 @@ return function(H)
       vim.uv.fs_stat = function(path, ...)
         if path == lies_at:gsub("\\", "/") then return { dev = 1, type = "file" } end
         if volumes[path] then return volumes[path] end
+        if path:find("^%a:/$") or path:find("^%a:/%$Recycle%.Bin$") then return nil end -- not a drive of this machine
         return stat(path, ...)
       end
       local drive, folder = { dev = 1, type = "directory" }, { dev = 1, type = "directory" }

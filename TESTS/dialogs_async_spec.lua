@@ -30,6 +30,8 @@ return function(H)
     local answers = {}
     local asked = {}
     local kit_before = package.loaded["ui.kit"]
+    local bin_before = package.loaded["lib.nvim.fs.trash.recycle_bin"]
+    package.loaded["lib.nvim.fs.trash.recycle_bin"] = {} -- the double loses nothing, on Windows neither
     package.loaded["ui.kit"] = {
       select = function(o)
         o.on_select(o.items[1])
@@ -64,6 +66,7 @@ return function(H)
       end)
     end)
     package.loaded["ui.kit"] = kit_before
+    package.loaded["lib.nvim.fs.trash.recycle_bin"] = bin_before
   end
 
   -- ── 2. :Image calibrate — the save question ──────────────────────────────

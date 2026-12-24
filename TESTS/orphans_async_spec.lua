@@ -236,6 +236,7 @@ return function(H)
 
     -- a document or a folder that gets another name while the project is read: read again from the start
     index.SLICE_MS = 0
+    job.NOTE_MS = 60000 -- a slice each millisecond takes a while on Windows, and only a reason to give up may be said
     for what, hook in pairs({
       document = function(rename)
         vim.uv.fs_stat = function(path, ...)
@@ -269,6 +270,7 @@ return function(H)
       vim.fn.delete(root .. "/docs/aaa", "rf")
     end
     index.SLICE_MS = before.slice
+    job.NOTE_MS = 1000
 
     -- ── the last look before the file goes ──────────────────────────────────
     ---Pick pic.png, say yes, and wait for the end.

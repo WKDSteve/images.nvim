@@ -329,7 +329,7 @@ return function(H)
   if vim.uv.fs_symlink(behind, root .. "/docs/shown") then -- Windows: with a privilege
     H.eq((found()), rest, "a link to a text file")
     vim.uv.fs_unlink(root .. "/docs/shown")
-    vim.uv.fs_symlink(root .. "/dist", root .. "/docs/folder")
+    vim.uv.fs_symlink(root .. "/dist", root .. "/docs/folder", { dir = true })
     vim.uv.fs_symlink(root .. "/nowhere", root .. "/docs/lost")
     list, result = found()
     H.eq(list, all, "a link to a folder or to nowhere holds no text")
