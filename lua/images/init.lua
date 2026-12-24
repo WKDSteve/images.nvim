@@ -626,7 +626,8 @@ function M.ocr(path, opts)
       return
     end
 
-    local name = vim.fn.fnamemodify(file, ":t")
+    -- the whole path: `a/shot.png` and `b/shot.png` are two images
+    local name = vim.fn.fnamemodify(file, ":p:~"):gsub("\\", "/")
     require("lib.nvim.window.open_named_scratch")("images://ocr/" .. name, ocr.to_lines(text), {
       filetype = "markdown",
       split = "below",
