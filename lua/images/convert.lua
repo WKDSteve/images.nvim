@@ -59,6 +59,14 @@ local M = {}
 ---@type fun(args: string[], out: string, label: string, on_done: fun(out_path: string|nil, err: string|nil)|nil, accept?: fun(size: integer): boolean)
 local run_magick
 
+--- The name a cache entry is written under until it is complete: its own per run, since a second
+--- Neovim may be making the same entry. What a killed Neovim leaves behind is swept with the cache.
+---@param out string the cache entry, a .png
+---@return string
+local function unfinished(out)
+  return ("%s.tmp-%d-%d.png"):format(out, vim.uv.os_getpid(), vim.uv.hrtime() % 1e9)
+end
+
 ---@param path string
 ---@return boolean
 function M.is_svg(path)
@@ -95,16 +103,23 @@ function M.to_png(path)
 
   -- -background none: a transparent background rather than a guessed
   -- white/black that would look wrong on a coloured terminal background.
-  local result, timed_out = require("images.proc").sync({ "magick", path, "-background", "none", out }, { text = true })
+  -- Into a temp name first: an entry that exists is served for good, so it must
+  -- not appear before it is complete.
+  local tmp = unfinished(out)
+  local result, timed_out = require("images.proc").sync({ "magick", path, "-background", "none", tmp }, { text = true })
   if timed_out then
-    pcall(vim.uv.fs_unlink, out)
+    pcall(vim.uv.fs_unlink, tmp)
     return nil, "conversion timed out (process.timeout_ms)"
   end
   if result.code ~= 0 then
-    pcall(vim.uv.fs_unlink, out)
+    pcall(vim.uv.fs_unlink, tmp)
     return nil, "conversion failed: " .. vim.trim(result.stderr or "")
   end
-  if not vim.uv.fs_stat(out) then return nil, "conversion produced no file" end
+  if not vim.uv.fs_stat(tmp) then return nil, "conversion produced no file" end
+  if not vim.uv.fs_rename(tmp, out) then
+    pcall(vim.uv.fs_unlink, tmp)
+    return nil, "could not store the converted picture"
+  end
   return out
 end
 
@@ -130,7 +145,7 @@ function M.shrink(path, px)
     return out
   end
 
-  local tmp = out .. ".tmp.png"
+  local tmp = unfinished(out)
   local geometry = ("%dx%d>"):format(px, px)
   local result, timed_out = require("images.proc").sync({ "magick", path .. "[0]", "-resize", geometry, tmp }, { text = true })
   if timed_out or result.code ~= 0 or not vim.uv.fs_stat(tmp) then
