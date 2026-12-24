@@ -65,10 +65,14 @@ local function read_bytes(buf, path)
   views[buf] = nil
   vim.bo[buf].buftype = ""
   vim.bo[buf].modifiable = true
+  -- Reading a file is nothing `u` can take back: it would leave the empty buffer, one `:w` from an empty file.
+  local undolevels = vim.bo[buf].undolevels
+  vim.bo[buf].undolevels = -1
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, {})
   vim.cmd(("silent noautocmd keepalt read ++edit %s %s"):format(vim.v.cmdarg, vim.fn.fnameescape(path)))
   -- `:read` adds below the empty line a fresh buffer starts with.
   vim.api.nvim_buf_set_lines(buf, 0, 1, false, {})
+  vim.bo[buf].undolevels = undolevels
   vim.bo[buf].modified = false
   vim.api.nvim_exec_autocmds("BufReadPost", { buffer = buf, modeline = false })
 end
