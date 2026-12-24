@@ -429,18 +429,13 @@ function _G.stand_in_named(name, needle)
   return false
 end
 
----Windows: `vim.system` gets the bare program name for `powershell.exe` and `explorer.exe`. A stand-in of `fakes`
----is a `.cmd` file there and only the bare name reaches it (testing.nvim task
----fakes-unter-windows-exe-namen-explorer-exe-rundll32-exe-und); elsewhere nothing changes.
+---Windows: a start of powershell, explorer or rundll32 goes to its stand-in of `fakes`, also by a full path, and
+---without one it is an error (fixtures/windows_stand_in_argv.lua); elsewhere nothing changes.
 function _G.bare_exe_names()
   if vim.fn.has("win32") ~= 1 then return end
-  local system = vim.system
-  vim.system = function(argv, ...)
-    if type(argv) == "table" and type(argv[1]) == "string" then
-      argv = vim.list_extend({ (argv[1]:gsub("%.exe$", "")) }, argv, 2)
-    end
-    return system(argv, ...)
-  end
+  local path = vim.fn.getcwd() .. "/TESTS/sheets/fixtures/windows_stand_in_argv.lua"
+  local chunk = assert(load(table.concat(vim.fn.readfile(path), "\n"), "=windows stand-in argv"))
+  chunk({ "powershell", "explorer", "rundll32" })
 end
 
 ---The calls of the `fakes` stand-ins of the sheet to `program`.
