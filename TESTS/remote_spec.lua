@@ -334,6 +334,30 @@ return function(H)
       H.contains(err or "", "download failed", "...and is reported")
       H.falsy(vim.uv.fs_stat(calls[1].out), "...with nothing left behind")
 
+      -- A login or error page with status 200 is no picture, and is asked for again.
+      local taken = {}
+      for name, body in pairs({
+        doctype = "<!DOCTYPE html>\n<html><body>Sign in</body></html>",
+        tag = '\r\n<HTML lang="en"><body>Not found</body></HTML>',
+        bom = "\239\187\191<!doctype html><title>x</title>",
+        comment = "<!-- cached -->\n<!doctype html>",
+        xhtml = '<?xml version="1.0"?>\n<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0//EN">',
+      }) do
+        install()
+        behave = respond("200\n", body)
+        local page_url = "https://img.example.com/images-nvim-page-" .. name .. ".png"
+        local page, page_err = fetch(page_url)
+        if page then taken[#taken + 1] = name end
+        if not page then H.contains(page_err or "", "web page", "the reason is named") end
+        behave = respond("200\n", "\137PNG")
+        if not fetch(page_url) or #calls ~= 2 then taken[#taken + 1] = name .. " again" end
+      end
+      table.sort(taken)
+      H.eq(table.concat(taken, ", "), "", "no web page is taken for a picture")
+      install()
+      behave = respond("200\n", '<?xml version="1.0"?>\n<!-- made by hand -->\n<!DOCTYPE svg><svg><html/></svg>')
+      H.ok(fetch("https://img.example.com/images-nvim-real.svg"), "an SVG that starts alike is one")
+
       -- A public-looking name that resolves to a private address.
       install()
       resolver = function()

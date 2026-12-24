@@ -442,6 +442,25 @@ local function run(cmd, out, max_bytes, timeout_s, on_exit)
   end)
 end
 
+--- Whether the file at `path` is a web page. A server answers an address that
+--- wants a login, or no longer exists, with a page and status 200. An SVG may
+--- start with the same `<?xml …?>` and comments, so those are skipped, not judged.
+---@param path string
+---@return boolean
+local function is_web_page(path)
+  local fd = io.open(path, "rb")
+  if not fd then return false end
+  local head = (fd:read(4096) or ""):gsub("^\239\187\191", "")
+  fd:close()
+  local rest, skipped = head
+  repeat
+    skipped = rest
+    rest = rest:gsub("^%s+", ""):gsub("^<%?xml.-%?>", ""):gsub("^<!%-%-.-%-%->", "")
+  until rest == skipped
+  rest = rest:lower()
+  return rest:match("^<!doctype%s+html") ~= nil or rest:match("^<html[%s>]") ~= nil or rest:match("^<head[%s>]") ~= nil
+end
+
 ---@param status integer|nil
 ---@return boolean
 local function is_redirect(status)
@@ -547,6 +566,7 @@ function M.fetch(url, on_done)
           local stat = vim.uv.fs_stat(part)
           if not stat or stat.size == 0 then return fail("download produced no file") end
           if stat.size > max_bytes then return fail(limit_err) end
+          if is_web_page(part) then return fail("the server answered with a web page, not with an image") end
 
           local renamed, rename_err = vim.uv.fs_rename(part, out)
           if not renamed then return fail("could not store the download: " .. tostring(rename_err)) end
