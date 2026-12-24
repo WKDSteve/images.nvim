@@ -144,6 +144,16 @@ the query off. This is still a name, not a capability: a listed name that draws
 nothing is possible, and only an image appearing proves the protocol gets
 through.
 
+Under tmux an image also needs its place on the *outer* terminal: tmux hands a
+passthrough sequence on at that terminal's cursor, not at the pane's. So the
+cursor move goes into the envelope with the image, in the terminal's cells, and
+the cursor is saved and restored in there. `images.tmux_origin` asks tmux for the
+pane's offset (its top and left, a status line above, the scroll of a window
+larger than its client), keeps it, and asks again after a resize, a focus change
+or, in the background, when it is older than 5 s. It is wrong for one draw after
+a change that moves the pane and keeps its size without a focus event (equal
+panes swapped, `status-position` changed).
+
 `:Image check` re-runs the detection, re-sends the query if it went unanswered,
 and says which source decided — and warns when the environment and the reply
 name different terminals.

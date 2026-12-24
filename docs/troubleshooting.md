@@ -45,6 +45,11 @@ cannot help. If `imgcat` works but Neovim draws nothing, run
 A multiplexer is the other common cause — tmux needs
 `set -g allow-passthrough on`.
 
+If the image appears in tmux but beside its place, draw it again: the plugin
+keeps the pane's offset for a few seconds, and a change that moves the pane
+without resizing it (two equal panes swapped, `status-position` changed) reaches
+it late. `set -g focus-events on` makes it notice more of these at once.
+
 ## A coloured block grid appears instead of the real image
 
 That is the ASCII fallback, not a bug: the terminal was not detected as
