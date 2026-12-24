@@ -32,17 +32,18 @@ end
 --- directory, not a tree.
 ---@param dir string already normalised (see `target_dir`)
 ---@return string[]
+---@return boolean readable
 local function list_images(dir)
   local out = {}
   local resolve = require("images.resolve")
   local handle = vim.uv.fs_scandir(dir)
-  if not handle then return out end
+  if not handle then return out, false end
   while true do
     local name, kind = vim.uv.fs_scandir_next(handle)
     if not name then break end
     if kind == "file" and resolve.is_image(name) then out[#out + 1] = dir .. "/" .. name end
   end
-  return out
+  return out, true
 end
 
 --- What the buffer links: files (`keys`) and the names it embeds the Obsidian way
@@ -79,6 +80,7 @@ end
 --- link in the buffer.
 ---@param buf integer|nil default: current buffer
 ---@return Images.Orphan[]
+---@return string|nil unreadable the target directory, when it could not be read
 function M.find(buf)
   buf = buf or vim.api.nvim_get_current_buf()
   local dir = target_dir(buf)
@@ -87,8 +89,10 @@ function M.find(buf)
   local file_key = require("images.orphan_index").file_key
   local referenced, names = referenced_in(buf)
 
+  local images, readable = list_images(dir)
+  if not readable then return {}, dir end
   local orphans = {}
-  for _, path in ipairs(list_images(dir)) do
+  for _, path in ipairs(images) do
     local rel = path:sub(#dir + 2)
     if not referenced[file_key(path)] and not names[rel:lower()] then orphans[#orphans + 1] = { path = path, rel = rel } end
   end

@@ -49,6 +49,36 @@ return function(H)
   found = orphans.find(other_buf)
   H.eq(#found, 0, "a missing target directory yields an empty list, not an error")
 
+  -- ── A target directory that cannot be read is named, not taken for empty ──
+  local real_scandir = vim.uv.fs_scandir
+  local said = {}
+  ---@diagnostic disable: duplicate-set-field
+  vim.uv.fs_scandir = function(dir)
+    if vim.endswith(dir, "/assets") then return nil, "EACCES: " .. dir, "EACCES" end
+    return real_scandir(dir)
+  end
+  local notifier = require("lib.nvim.notify")
+  local real_create = notifier.create
+  notifier.create = function()
+    return setmetatable({}, {
+      __index = function(_, level)
+        return function(message)
+          said[#said + 1] = level .. " " .. message
+        end
+      end,
+    })
+  end
+  ---@diagnostic enable: duplicate-set-field
+  local before = vim.api.nvim_get_current_buf()
+  vim.api.nvim_set_current_buf(buf)
+  local ran, run_err = pcall(require("images").orphans)
+  vim.api.nvim_set_current_buf(before)
+  vim.uv.fs_scandir, notifier.create = real_scandir, real_create
+  H.ok(ran, tostring(run_err))
+  H.eq(#said, 1, "one message")
+  H.contains(said[1] or "", "warn cannot look for orphaned images, folder not readable: ")
+  H.contains(vim.fs.normalize(said[1] or ""), "/assets")
+
   -- ── Non-image files are not counted ──────────────────────────────────────
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, {})
   found = orphans.find(buf)
