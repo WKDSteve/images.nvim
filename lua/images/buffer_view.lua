@@ -7,7 +7,8 @@
 ---
 --- **The file is never at risk.** The buffer is `nofile` and not modifiable, so `:w` and `:w!` are refused; it
 --- does not hold the bytes, so it could not write the image back anyway. `:w other.png` is refused too
---- (`refuse_writes`): Neovim would write the description into that file. `:edit ++bin` (and `nvim -b`) reads
+--- (`refuse_writes`): Neovim would write the description into that file. So is `:saveas`, after which the
+--- buffer has its name back. `:edit ++bin` (and `nvim -b`) reads
 --- the bytes into a normal buffer instead.
 ---
 --- A terminal picture lives in cells Neovim does not know about, so it is drawn again after the events that
@@ -20,6 +21,9 @@ local TEXT_FORMATS = { svg = true }
 
 ---@type table<integer, string> buffers showing a picture, and the file each shows
 local views = {}
+--- What a picture buffer was called before its last renaming, and the buffers that were listed then.
+---@type table<integer, { name: string, listed: table<integer, true> }>
+local renamed = {}
 --- What was drawn last, to skip a redraw that would only flicker.
 ---@type string|nil
 local drawn = nil
@@ -61,7 +65,29 @@ end
 --- Its own group: it stays with a buffer that shows a picture, also when `register` runs again.
 local WRITE_GROUP = "images.buffer_view.write"
 
---- Refuse `:w <other file>`, `:1,2w <file>` and `:w >> <file>` from a picture buffer. 'buftype' refuses only
+--- Take back what `:saveas` did before it writes: it swaps the names of this buffer and of the one it finds
+--- or makes for the new file. Afterwards things are as after a refused `:w <other file>`.
+---@param ev { buf: integer, match: string }
+---@return nil
+local function undo_saveas(ev)
+  local before = renamed[ev.buf]
+  local name = vim.api.nvim_buf_get_name(ev.buf)
+  -- only `:saveas` writes a `nofile` buffer under its own name; `:w other.png` has renamed nothing
+  if not before or name == before.name or vim.fs.normalize(ev.match) ~= vim.fs.normalize(name) then return end
+  local was_listed = false
+  for _, other in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_get_name(other) == before.name then was_listed = before.listed[other] == true end
+  end
+  -- wipes the buffer that holds the old name (never a loaded one: `:saveas` refuses that itself) and leaves
+  -- one for the new name, unlisted
+  vim.api.nvim_buf_set_name(ev.buf, before.name)
+  if not was_listed then return end
+  for _, other in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_get_name(other) == name then vim.bo[other].buflisted = true end
+  end
+end
+
+--- Refuse `:w <other file>`, `:1,2w <file>` and `:w >> <file>` and `:saveas <file>` from a picture buffer. 'buftype' refuses only
 --- `:w` to the buffer's own name; under another one the description would be written, over a picture with `!`.
 --- An Ex command, not a Lua callback, so that the message comes without a traceback.
 ---@param buf integer
@@ -69,6 +95,26 @@ local WRITE_GROUP = "images.buffer_view.write"
 local function refuse_writes(buf)
   local group = vim.api.nvim_create_augroup(WRITE_GROUP, { clear = false })
   vim.api.nvim_clear_autocmds({ group = group, buffer = buf })
+  vim.api.nvim_create_autocmd("BufFilePre", {
+    group = group,
+    buffer = buf,
+    callback = function()
+      local listed = {}
+      for _, other in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.bo[other].buflisted then listed[other] = true end
+      end
+      renamed[buf] = { name = vim.api.nvim_buf_get_name(buf), listed = listed }
+    end,
+    desc = "images: remember the name of a picture buffer",
+  })
+  -- before the refusal below; nested, so that who heard of the new name hears of the old one again
+  vim.api.nvim_create_autocmd("BufWriteCmd", {
+    group = group,
+    buffer = buf,
+    nested = true,
+    callback = undo_saveas,
+    desc = "images: a picture buffer keeps its name",
+  })
   vim.api.nvim_create_autocmd({ "BufWriteCmd", "FileWriteCmd", "FileAppendCmd" }, {
     group = group,
     buffer = buf,
@@ -82,7 +128,7 @@ end
 ---@param path string
 ---@return nil
 local function read_bytes(buf, path)
-  views[buf] = nil
+  views[buf], renamed[buf] = nil, nil
   vim.api.nvim_clear_autocmds({ group = vim.api.nvim_create_augroup(WRITE_GROUP, { clear = false }), buffer = buf })
   vim.bo[buf].buftype = ""
   vim.bo[buf].modifiable = true
@@ -254,7 +300,7 @@ function M.register(cfg)
   autocmd.create({ "BufWipeout", "BufDelete", "BufUnload" }, function(ev)
     if views[ev.buf] then
       failed[views[ev.buf]] = nil
-      views[ev.buf] = nil
+      views[ev.buf], renamed[ev.buf] = nil, nil
       M.refresh(false)
     end
   end, { group = group, desc = "images: forget a closed picture buffer" })

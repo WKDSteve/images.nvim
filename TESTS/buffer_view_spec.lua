@@ -158,6 +158,61 @@ return function(H)
     H.eq(table.concat(damaged, ", "), "", "another picture is not overwritten with the description")
     H.eq(real(view.file_of(0)), real(file), "still the picture buffer")
 
+    -- ── :saveas <other file>: refused as well, and the buffer keeps its name ──
+    local picture = vim.api.nvim_get_current_buf()
+    local before = vim.api.nvim_buf_get_name(picture)
+    ---@return table<string, boolean>  the buffers by name, and whether each is listed
+    local function buffers()
+      local out = {}
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        out[vim.api.nvim_buf_get_name(b)] = vim.bo[b].buflisted
+      end
+      return out
+    end
+    local fresh, waiting = dir .. "/fresh.png", dir .. "/waiting.png"
+    write(other, PNG)
+    write(waiting, PNG)
+    vim.cmd("badd " .. vim.fn.fnameescape(waiting)) -- a listed buffer nobody has loaded yet
+    local listed_before = vim.tbl_count(vim.tbl_filter(function(l)
+      return l
+    end, buffers()))
+    for _, case in ipairs({ { "saveas", fresh }, { "saveas!", other }, { "saveas!", waiting }, { "keepalt saveas", fresh } }) do
+      local label = case[1] .. " " .. vim.fn.fnamemodify(case[2], ":t")
+      local saved_as, saveas_err = pcall(vim.cmd, case[1] .. " " .. vim.fn.fnameescape(case[2]))
+      H.falsy(saved_as, label .. " is refused")
+      H.contains(tostring(saveas_err), "++bin", label .. ": the message says what to do")
+      H.eq(vim.api.nvim_get_current_buf(), picture, label .. ": the same buffer")
+      H.eq(vim.api.nvim_buf_get_name(picture), before, label .. ": under its old name")
+      H.eq(real(view.file_of(0)), real(file), label .. ": still showing the picture")
+      H.eq(vim.bo.buftype, "nofile")
+      H.eq(
+        vim.tbl_count(vim.tbl_filter(function(l)
+          return l
+        end, buffers())),
+        listed_before,
+        label .. ": no buffer more or less in the list"
+      )
+    end
+    -- typed, not called: there an error does not end the command
+    vim.api.nvim_feedkeys(vim.keycode(":silent! saveas " .. vim.fn.fnameescape(fresh) .. "<CR>"), "xt", false)
+    H.eq(vim.api.nvim_buf_get_name(picture), before, "typed: under its old name")
+    H.eq(vim.uv.fs_stat(fresh), nil, "no file came into being")
+    H.eq(read(other), PNG, "an existing file is not overwritten")
+    H.eq(read(waiting), PNG, "nor the one of a listed buffer")
+    H.eq(read(file), PNG, "nor the picture itself")
+    draws = {}
+    vim.api.nvim_exec_autocmds("VimResized", {})
+    settle()
+    H.eq(#draws, 1, "the picture is still drawn")
+    H.falsy(pcall(vim.cmd, "write"), ":w is refused as before")
+    -- a buffer renamed on purpose is left alone
+    vim.cmd("file " .. vim.fn.fnameescape(fresh))
+    H.falsy(pcall(vim.cmd, "write! " .. vim.fn.fnameescape(other)))
+    H.eq(vim.fn.fnamemodify(vim.api.nvim_buf_get_name(picture), ":t"), "fresh.png", ":file keeps its effect")
+    H.falsy(pcall(vim.cmd, "saveas! " .. vim.fn.fnameescape(other)))
+    H.eq(vim.fn.fnamemodify(vim.api.nvim_buf_get_name(picture), ":t"), "fresh.png", "...after a refused :saveas too")
+    vim.cmd("file " .. vim.fn.fnameescape(before))
+
     vim.cmd("edit ++bin")
     H.contains(text(), "IHDR", "++bin reads the bytes")
     H.eq(vim.bo.buftype, "", "an ordinary buffer again")
