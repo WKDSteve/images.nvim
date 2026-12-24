@@ -204,6 +204,26 @@ function M.clear_cache(root)
   end
 end
 
+---What some lines link.
+---@param lines fun(): string|nil  an iterator over the lines
+---@param doc_dir string
+---@param root string
+---@return Images.OrphanIndex.DocLinks links  without the size and time of a file
+local function text_links(lines, doc_dir, root)
+  local links = { paths = {}, names = {} }
+  for line in lines do
+    for _, target in ipairs(M.targets_in_line(line)) do
+      for _, file in ipairs(M.target_files(target, doc_dir, root)) do
+        links.paths[#links.paths + 1] = M.file_key(file)
+      end
+    end
+    for _, name in ipairs(M.wiki_names_in_line(line)) do
+      links.names[#links.names + 1] = name:lower()
+    end
+  end
+  return links
+end
+
 ---The links of the document at `path`, from the cache when the file is as large and as old as it was.
 ---@param path string
 ---@param doc_dir string
@@ -221,20 +241,29 @@ local function doc_links(path, doc_dir, root, cache)
   uv.fs_close(fd)
   if type(text) ~= "string" then return nil end
   M.stats.docs_read = M.stats.docs_read + 1
-  ---@type Images.OrphanIndex.DocLinks
-  local links = { size = st.size, sec = st.mtime.sec, nsec = st.mtime.nsec, paths = {}, names = {} }
-  for line in text:gmatch("[^\r\n]+") do
-    for _, target in ipairs(M.targets_in_line(line)) do
-      for _, file in ipairs(M.target_files(target, doc_dir, root)) do
-        links.paths[#links.paths + 1] = M.file_key(file)
-      end
-    end
-    for _, name in ipairs(M.wiki_names_in_line(line)) do
-      links.names[#links.names + 1] = name:lower()
-    end
-  end
+  local links = text_links(text:gmatch("[^\r\n]+"), doc_dir, root)
+  links.size, links.sec, links.nsec = st.size, st.mtime.sec, st.mtime.nsec
   cache[path] = links
   return links
+end
+
+---The links in documents that are open with unsaved changes: an image pasted a moment ago is linked
+---there and not on disk yet. They count in addition to what the file on disk links.
+---@param root string normalized
+---@return Images.OrphanIndex.DocLinks[]
+local function unsaved_links(root)
+  local out = {}
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].modified and vim.bo[buf].buftype == "" then
+      local path = M.norm(vim.api.nvim_buf_get_name(buf))
+      local ext = (path:match("%.([%w]+)$") or ""):lower()
+      if M.DOC_EXTENSIONS[ext] and vim.startswith(M.file_key(path), M.file_key(root):gsub("/*$", "/")) then
+        local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+        out[#out + 1] = text_links(vim.iter(lines), path:match("^(.*)/[^/]+$") or root, root)
+      end
+    end
+  end
+  return out
 end
 
 ---The scan as a coroutine body: `pause()` is called between steps and may yield.
@@ -311,6 +340,15 @@ local function run(root, pause)
     -- documents that are gone leave the cache
     for doc in pairs(cache) do
       if not seen[doc] then cache[doc] = nil end
+    end
+  end
+
+  for _, links in ipairs(unsaved_links(root)) do
+    for _, path in ipairs(links.paths) do
+      referenced[path] = true
+    end
+    for _, name in ipairs(links.names) do
+      referenced_names[name] = true
     end
   end
 
