@@ -536,7 +536,7 @@ end
 ---@class ImagesNvim.PasteTarget
 ---@field buf integer the document
 ---@field win integer the window it was shown in
----@field release fun(): integer[]|nil where the cursor of the start is by now (`images.hold`)
+---@field release fun(): integer[]|nil where the cursor of the start is by now (`lib.nvim.buffer.hold`)
 ---@field sel ImagesNvim.PasteSelection|nil the selection the link replaces, tracked
 
 --- Where a paste goes: settled when it is asked for, before the first prompt. The prompts stay open while another
@@ -549,7 +549,7 @@ local function target_here(sel)
   return {
     buf = buf,
     win = win,
-    release = require("images.hold")(buf, { pos[1] - 1, pos[2] }),
+    release = require("lib.nvim.buffer.hold")(buf, { pos[1] - 1, pos[2] }),
     sel = sel and track_selection(buf, sel),
   }
 end

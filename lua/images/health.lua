@@ -270,6 +270,11 @@ end
 local function check_deps()
   if pcall(require, "lib.nvim.bindings.usercmd.composer") then
     vim.health.ok("`lib.nvim` found")
+    if not pcall(require, "lib.nvim.buffer.hold") then
+      vim.health.error("`lib.nvim` is too old: `lib.nvim.buffer.hold` is missing, pasting an image will fail", {
+        "update WKDSteve/lib.nvim",
+      })
+    end
   else
     vim.health.error("`lib.nvim` is missing", { "add WKDSteve/lib.nvim as a dependency" })
   end
