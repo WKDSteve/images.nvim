@@ -123,6 +123,32 @@ return function(H)
     H.falsy(conf3.display.remote.enabled, "the default stands: a stray file cannot flip remote.enabled on")
   end
 
+  -- ── a full disk: reported, and the earlier measurement survives ──────────
+  do
+    H.ok(calibration.save({ terminal_padding = { row = 2, col = 0 } }), "a first measurement is stored")
+    local real_open = io.open
+    ---@diagnostic disable-next-line: duplicate-set-field
+    io.open = function(path, mode)
+      local fd, open_err = real_open(path, mode)
+      if not fd or not (mode or "r"):find("w", 1, true) then return fd, open_err end
+      return {
+        write = function()
+          return nil, "No space left on device"
+        end,
+        close = function()
+          return fd:close()
+        end,
+      }
+    end
+    local saved, save_err = calibration.save({ cell_aspect = 0.5 })
+    io.open = real_open
+    H.falsy(saved, "a write the disk refused is a failure")
+    H.contains(save_err or "", "No space left", "...with the reason")
+    local kept = calibration.load(true).terminal_padding
+    H.eq(kept and kept.row, 2, "...and the stored measurement is still there")
+    H.eq(#vim.fn.glob(sandbox .. ".*tmp", true, true), 0, "no temporary file is left")
+  end
+
   -- ── clear ─────────────────────────────────────────────────────────────────
   calibration.save({ terminal_padding = { row = -3 } })
   calibration.clear()
