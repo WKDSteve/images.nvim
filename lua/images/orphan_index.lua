@@ -206,6 +206,12 @@ function M.target_files(target, doc_dir, root)
   -- `my\_pic.png`, `a&amp;b.png`: the escapes of Markdown and HTML
   if target:find("\\%p") then add((target:gsub("\\(%p)", "%1"))) end
   if target:find("&[#%w]+;") then add(unescape_html(target)) end
+  -- `$NAME.png` displays the file the variable leads to when there is none of that name. A variable in a
+  -- folder needs nothing: the name counts wherever the link leads.
+  if target:find("[$%%][^/\\]*$") then
+    local expanded = require("lib.nvim.cross.fs.expand_path")(target)
+    if expanded ~= target then add(expanded) end
+  end
   return out
 end
 

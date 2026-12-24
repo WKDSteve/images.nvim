@@ -77,6 +77,15 @@ return function(H)
     vim.uv.fs_unlink(path)
   end
 
+  -- a variable in the file name: the link displays that file while there is none of the literal name
+  vim.env.IMAGES_SPEC_ORPHAN = "pic"
+  local variable = write("docs/variable.md", "![](assets/$IMAGES_SPEC_ORPHAN.png)\n")
+  local with_variable = found()
+  vim.env.IMAGES_SPEC_ORPHAN = nil
+  H.falsy(with_variable:find("|pic.png", 1, true), "displayed by a variable")
+  H.contains(with_variable, "left.png")
+  vim.uv.fs_unlink(variable)
+
   -- a repository that does not say what it is called: any may be meant
   local foreign = write("own.md", "![](" .. raw .. "other/main/pic.png)\n")
   write(".git/config", "[core]\n")
