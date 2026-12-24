@@ -202,6 +202,7 @@ function M.to_pdf_multi(paths, out, on_done)
   if not require("images.proc").has_magick() then return fail("PDF export requires ImageMagick (`magick` not found)") end
   local argv = { "magick" }
   vim.list_extend(argv, paths)
+  argv[#argv + 1] = "-auto-orient"
   argv[#argv + 1] = out
   run_magick(argv, out, "export", function(written, err)
     if on_done then on_done(written ~= nil, written or err or "export failed") end
@@ -260,7 +261,7 @@ function M.to_pdf(path, on_done)
   -- Asynchronous, exactly like the pdfport branch above: `on_done` is the route
   -- to the result in *both* paths. Through a temp file (`run_magick`): a failed
   -- export leaves an existing PDF as it was.
-  run_magick({ "magick", path, out }, out, "export", function(written, err)
+  run_magick({ "magick", path, "-auto-orient", out }, out, "export", function(written, err)
     if on_done then on_done(written ~= nil, written or err or "export failed") end
   end)
 
@@ -295,6 +296,7 @@ function M.redact(path, boxes, on_done, out)
   local stat = vim.uv.fs_stat(path)
   if not stat then return done(nil, "file not found: " .. path) end
 
+  local preview = out ~= nil
   if not out then
     local ext = vim.fn.fnamemodify(path, ":e")
     out = vim.fn.fnamemodify(path, ":r") .. ".redacted." .. (ext ~= "" and ext or "png")
@@ -309,11 +311,16 @@ function M.redact(path, boxes, on_done, out)
   -- the box landed beside the area on every later frame and left it readable
   -- (measured, ImageMagick 7.1.2). Coalesced, each frame is the full canvas.
   -- A no-op for a single-frame image.
-  local args = { "magick", path, "-coalesce", "-strip", "-fill", "black" }
+  local args = { "magick", path, "-coalesce", "-fill", "black" }
   for _, box in ipairs(boxes) do
     table.insert(args, "-draw")
     table.insert(args, ("rectangle %d,%d %d,%d"):format(box.x1, box.y1, box.x2, box.y2))
   end
+  -- The boxes are pixels of the file as it is stored, so the photo is turned
+  -- upright after them, and before `-strip` takes the tag that says how. Not the
+  -- preview: more boxes are marked on it, in the same pixels.
+  if not preview then table.insert(args, "-auto-orient") end
+  table.insert(args, "-strip")
   table.insert(args, out)
 
   run_magick(args, out, "redaction", on_done)
@@ -591,7 +598,9 @@ function M.optimise(path, opts, on_done)
   local ext = vim.fn.fnamemodify(path, ":e"):lower()
   local out = vim.fn.fnamemodify(path, ":r") .. ".optimised." .. (ext ~= "" and ext or "png")
 
-  local args = { "magick", path, "-strip" }
+  -- `-auto-orient` first: `-strip` also removes the EXIF tag that says how a
+  -- phone photo is to be turned, and the copy would lie on its side.
+  local args = { "magick", path, "-auto-orient", "-strip" }
   if ext == "png" then
     -- The one format-specific setting worth carrying: PNG's compression level
     -- is lossless by definition, so turning it to maximum costs nothing but
@@ -657,7 +666,8 @@ function M.to_format(path, format, on_done)
     return done(nil, ("%s is already %s"):format(vim.fn.fnamemodify(path, ":t"), format))
   end
 
-  run_magick({ "magick", path, out }, out, "conversion", on_done)
+  -- Not every format can carry the EXIF orientation of a photo, so the pixels are turned.
+  run_magick({ "magick", path, "-auto-orient", out }, out, "conversion", on_done)
 end
 
 return M
