@@ -20,7 +20,7 @@
 ---
 --- The walk reads folders and documents with the synchronous calls, in slices: after `SLICE_MS` it
 --- hands the editor back and goes on a moment later, so a large project costs many short steps and no
---- long one. A walk that hits `MAX_ENTRIES` did not see every document and therefore names no orphan
+--- long one. A walk that hits `MAX_ENTRIES` or a folder it may not read did not see every document and therefore names no orphan
 --- at all (`partial`), because a link it did not read would make an image look unlinked. What a
 --- document links is kept by its size and time, so the scan after one written document reads that
 --- one document and asks the others only whether they changed.
@@ -283,7 +283,9 @@ local function run(root, pause)
   while queue[head] do
     local dir = queue[head]
     head = head + 1
-    local handle = uv.fs_scandir(dir)
+    local handle, _, why = uv.fs_scandir(dir)
+    -- A folder that may not be read can hold the document that links an image. One that is gone cannot.
+    if not handle and why ~= "ENOENT" and why ~= "ENOTDIR" then partial = true end
     while handle do
       local name, kind = uv.fs_scandir_next(handle)
       if not name then break end
