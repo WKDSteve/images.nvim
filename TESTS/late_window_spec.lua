@@ -87,7 +87,7 @@ return function(H)
   local function marks()
     if not api.nvim_buf_is_valid(a.buf) then return 0 end
     local n = 0
-    for _, name in ipairs({ "images.hold", "images.paste.selection" }) do
+    for _, name in ipairs({ "lib.nvim.buffer.hold", "images.paste.selection" }) do
       n = n + #api.nvim_buf_get_extmarks(a.buf, api.nvim_create_namespace(name), 0, -1, {})
     end
     return n
