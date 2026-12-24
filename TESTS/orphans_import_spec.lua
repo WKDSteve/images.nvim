@@ -118,7 +118,20 @@ return function(H)
   H.eq(list, "", "nothing is marked while a document is not readable")
   H.contains(result.reason or "", "/page.mdx")
   vim.uv.fs_unlink(page)
-  -- end of the MDX part
+
+  -- ── Markdown and HTML: a quoted path, wherever it stands ──────────────────
+  for _, case in ipairs({
+    { "page.md", 'import pic from "./assets/pic.png"' },
+    { "page.md", "import './assets/pic.png?url'" },
+    { "page.md", "<Figure img={require('./assets/pic.png')} />" },
+    { "page.md", '<Card cover="@/assets/pic.png" />' },
+    { "page.html", '<meta property="og:image" content="assets/pic.png">' },
+    { "page.html", "<script>it = 'x'; load('assets/pic.png')</script>" },
+  }) do
+    keeps(case[1], case[2])
+  end
+  keeps("page.md", 'import pic from "../other/assets/pic.png"', all) -- leads to another file
+  keeps("page.md", "pic.png in the text is no link", all)
 
   vim.fn.delete(root, "rf")
 end
