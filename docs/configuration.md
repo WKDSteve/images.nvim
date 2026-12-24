@@ -303,7 +303,7 @@ because the cost was never in writing text.
 | `dir` | `"assets"` | Target directory relative to the document. `""` writes next to it |
 | `existing_dir_names` | `{ "Resources", "Ressourcen" }` | If the document's directory already holds a folder with one of these names (case-insensitive), that one is used instead of creating `dir` alongside it. `{}` disables the detection |
 | `name_template` | `"%s-%d.png"` | `%s` = document stem, `%d` = timestamp |
-| `link_template` | `"![](%s)"` | Inserted text without alt text; `%s` = relative path |
+| `link_template` | `"![](%s)"` | Inserted text without alt text; `%s` = relative path, spaces written `%20` in a Markdown or HTML link |
 | `ask_alt_text` | `false` | `true` prompts for alt text first, producing `![alt](path)`. Cancelling still inserts the plain link — the file is already on disk by then, and a lost link would be the worse surprise |
 | `alt_link_template` | `"![%s](%s)"` | Inserted text with alt text; `%s %s` = alt text, relative path |
 | `ask_filename` | `false` | `true` prompts for a name, prefilled with what `name_template` would produce. Any path component is dropped and the extension is forced to `.png`. Cancelling here writes nothing at all — unlike the alt-text prompt, the clipboard has not been read yet |

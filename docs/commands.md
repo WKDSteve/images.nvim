@@ -136,7 +136,10 @@ The mode can be given as a bare first word — `:Image paste env`, `:Image paste
 (`:Image paste env shot`); a first word that is not one of these is the file
 name, as before. `path=...` (which wins when both are given) picks how the
 inserted *link* spells out the image's location —
-never where the file itself is written, only the link text:
+never where the file itself is written, only the link text. A space in the path
+is written `%20` (`![](assets/my%20notes-1.png)`), since a bare one ends the
+target of a Markdown link; a template that takes no URL (`![[%s]]`) gets the path
+as it is.
 
 - `path=relative` (default) — relative to the document, unchanged from before this argument existed
 - `path=absolute` — the full filesystem path (short word: `abs`)
