@@ -131,6 +131,11 @@ return function(H)
   write("style.css", "pic.png and new.png\n")
   H.eq((found()), (all:gsub("|pic.png", "")), "a changed file is read again")
 
+  -- a link that names a zero byte is one to nothing, and no reason to give up the search
+  local zero = write("zero.md", "![](docs/assets/a%00b) ![](docs/assets/pi\0c)")
+  H.eq((found()), "Größe.png|My Pic.png|a_b.png|left.png|Öl Bild.png", "a zero byte in a link without an extension")
+  vim.fn.delete(zero)
+
   -- one that cannot be read: nothing is called unused
   ---@param label string
   local function refuses(label, why)

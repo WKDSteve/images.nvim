@@ -705,7 +705,8 @@ local function text_links(text, doc_dir, root, pause)
   -- `![](assets/plot)`: Pandoc and Quarto add the extension (`default-image-extension`)
   after_each(text, "](", pause, function(rest)
     local stem = rest:match("^%s*<?[^%s)>]*"):gsub("\\", "/"):match("([^/<]+)$")
-    if stem and not stem:find("[.#?]") then links.stems[vim.fn.tolower((vim.uri_decode(stem)))] = true end
+    -- without zero bytes (`%00`), which `tolower` refuses and no name holds
+    if stem and not stem:find("[.#?]") then links.stems[vim.fn.tolower((vim.uri_decode(stem):gsub("%z", "")))] = true end
   end)
   -- `{{< include part.md >}}`, `<!--@include: ./part.md-->`, `--8<-- "part.md"`, a `child` of R Markdown: the
   -- links in there are relative to this document then
