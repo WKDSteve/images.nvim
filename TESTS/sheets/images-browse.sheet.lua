@@ -46,7 +46,4 @@ return {
     { expect = [[_G.eq(_G.loud(), "")]], note = "nothing was said at warning level" },
     { lua = [[require("lib.nvim.fs.helper").stop()]], note = "the file helper ends with the editor" },
   },
-  manual = {
-    "With snacks.nvim installed: :Image pickers shows the live preview of each image while moving through the list",
-  },
 }

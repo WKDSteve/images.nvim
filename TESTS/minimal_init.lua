@@ -14,17 +14,17 @@
 local this = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p")
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.normalize(this)))
 
-local DEPS = { "testing.nvim", "lib.nvim", "ui.nvim", "filetree.nvim", "gopath.nvim" }
+local DEPS = { "testing.nvim", "lib.nvim", "ui.nvim", "filetree.nvim", "gopath.nvim", "snacks.nvim" }
 
 -- Named above so the runner hands them to the child editors as $<NAME>_DIR (`ci commit` runs in a worktree, where
 -- they are no siblings). They are neither required nor put on the runtimepath of the specs: only the test sheets
 -- use them (the real tree of filetree.nvim and the menus and dialogs of ui.nvim), and a sheet adds them in its own child
 -- (TESTS/sheets/_helpers.lua reads `vim.g.images_sheets_deps`, set below); without one it is a reported skip.
 ---@type table<string, true>
-local SHEETS_ONLY = { ["ui.nvim"] = true, ["filetree.nvim"] = true, ["gopath.nvim"] = true }
+local SHEETS_ONLY = { ["ui.nvim"] = true, ["filetree.nvim"] = true, ["gopath.nvim"] = true, ["snacks.nvim"] = true }
 
 ---@type table<string, string>
-local MARKERS = { ["lib.nvim"] = "lua/lib/nvim", ["testing.nvim"] = "lua/testing" }
+local MARKERS = { ["lib.nvim"] = "lua/lib/nvim", ["testing.nvim"] = "lua/testing", ["snacks.nvim"] = "lua/snacks" }
 
 ---@param name string
 ---@return string
@@ -88,6 +88,8 @@ vim.g.images_sheets_deps = { ["ui.nvim"] = found["ui.nvim"], ["filetree.nvim"] =
 -- gopath.nvim is not a sheet dependency but has the same shape (optional, off the runtimepath): resolve_spec.lua
 -- appends it in its own editor, so no other spec sees a real gopath.nvim.
 vim.g.images_gopath_dir = found["gopath.nvim"]
+-- snacks.nvim likewise: only the sheet of its picker appends it (TESTS/sheets/images-browse-snacks.sheet.lua).
+vim.g.images_snacks_dir = found["snacks.nvim"]
 
 -- No spec may read (or write) the developer's real calibration state: `images.config.setup` merges
 -- whatever `:Image calibrate` stored under stdpath("data"), so the sandbox lives here.
