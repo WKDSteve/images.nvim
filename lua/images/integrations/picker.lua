@@ -96,11 +96,13 @@ end
 
 --- Whether a path names an image, judged by the configured `extensions` alone
 --- (no file read, no mime lookup) — cheap enough for a host to call once per
---- entry while the selection moves.
+--- entry while the selection moves. No for the address of a picture on the
+--- net: a preview must not download anything, so it stays the host's.
 ---@param path string|nil
 ---@return boolean
 function M.is_image(path)
   if type(path) ~= "string" or path == "" then return false end
+  if require("images.remote").is_remote(path) then return false end
   return require("images.resolve").is_image(path)
 end
 
@@ -284,6 +286,9 @@ function M.preview(winid, file, opts)
   -- because "not an image" would send a host looking at its extension list.
   if require("images.pdf").is_pdf(file) then return false, "a PDF page needs pdfport.nvim and poppler's pdftoppm" end
 
+  if type(file) == "string" and require("images.remote").is_remote(file) then
+    return false, "a picture from the net is not loaded for a preview: " .. require("images.remote").label(file)
+  end
   return false, "not an image: " .. tostring(file)
 end
 
