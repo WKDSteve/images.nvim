@@ -289,8 +289,9 @@ roots, one below the other, an image carries the badge only when every scan that
 the wider one may know a document the narrower one never saw. A filetree.nvim that does not say which
 roots it shows (before `User FiletreeRoots`) stands for the working directory, scanned again after
 `:cd`. Folders whose name starts with a dot, `node_modules`, `target`, `dist` and `build` are not
-entered, and the home folder or the top of a drive is not scanned at all. A walk that is cut short (more than 50,000 entries, or a document over 2 MiB) names **no** orphan
-at all: a link it did not read would make an image look unlinked.
+entered, and the home folder or the top of a drive is not scanned at all. A walk that is cut short (more than 50,000 entries, a document over 2 MiB, or a folder that cannot be read) names **no** orphan
+at all: a link it did not read would make an image look unlinked. An unreadable folder is named in one message,
+not again after every written document; "Look for unreferenced images again" repeats it.
 
 **Two actions** come with the badge, in the menu of the tree (and on a key, when `tree.keys` names one):
 

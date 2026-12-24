@@ -150,6 +150,8 @@ return function(H)
   vim.uv.fs_scandir = real_scandir
   H.eq(rels(denied.orphans), "", "an unreadable folder: no image is called unused")
   H.eq(denied.partial, true, "...and the scan says it is not complete")
+  H.eq(denied.unreadable, root .. "/wiki", "...and names the folder")
+  H.eq(gone.unreadable, nil)
   H.eq(gone.partial, false, "a folder that vanished during the walk is no reason")
 
   -- a link that is typed but not written yet counts: the image was pasted a moment ago
@@ -592,6 +594,56 @@ return function(H)
   )
   H.contains(said[1].message, "1 unreferenced image")
   H.ok(decorator.get(root .. "/assets/fourth.png"), "and the new one has its badge")
+
+  -- a folder that cannot be read: nothing is marked, and one line says why, however many images there are
+  local readable_scandir = vim.uv.fs_scandir
+  local locked = true
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.uv.fs_scandir = function(dir)
+    if locked and vim.endswith(dir, "/wiki") then return nil, "EACCES: " .. dir, "EACCES" end
+    return readable_scandir(dir)
+  end
+  -- waits for the scan of every root shown, started by `go`
+  local function through(go)
+    local olds = {}
+    for _, r in ipairs(shown) do
+      olds[r] = tree.last_scan(r) or false
+    end
+    go()
+    H.ok(
+      vim.wait(5000, function()
+        for _, r in ipairs(shown) do
+          if (tree.last_scan(r) or false) == olds[r] then return false end
+        end
+        return true
+      end, 5),
+      "fixture: the scans are through"
+    )
+  end
+  local not_readable = root .. "/wiki"
+  write("assets/fifth.png")
+  said = {}
+  through(tree.rescan)
+  H.eq(keys_of(decorator.all()), "", "nothing counts as unused")
+  H.eq(#said, 1, "one message for the search, not one per image")
+  H.contains((said[1] or {}).message or "", "not readable: " .. not_readable)
+  H.eq((said[1] or {}).level, vim.log.levels.WARN)
+  through(tree.rescan)
+  H.eq(#said, 1, "the scan after the next written document does not repeat it")
+  said = {}
+  through(function()
+    again.run({ { path = root } })
+  end)
+  H.eq(#said, 1, "asked for, the search says it again")
+  H.contains((said[1] or {}).message or "", "not readable", "...instead of 'no unreferenced image'")
+  locked = false
+  through(tree.rescan)
+  H.ok(decorator.get(root .. "/assets/fifth.png"), "readable again: the badges are back")
+  locked, said = true, {}
+  through(tree.rescan)
+  H.eq(#said, 1, "a folder that is locked once more is named once more")
+  vim.uv.fs_scandir = readable_scandir
+
   unsubscribe5()
   said = {}
   again.run({})

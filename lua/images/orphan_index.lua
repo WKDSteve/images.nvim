@@ -51,6 +51,7 @@ M.SLICE_MS = 8
 ---@field root string                 The folder that was scanned (normalized).
 ---@field orphans table<string, true> The unreferenced images, by path (`/`, drive letter upper case).
 ---@field partial boolean             The walk was cut short: `orphans` is empty on purpose.
+---@field unreadable? string           The folder that could not be read, when that is why (`partial`).
 ---@field images integer              Images in paste folders that were judged.
 ---@field docs integer                Documents whose links were taken (from disk or from the cache).
 
@@ -283,13 +284,16 @@ local function run(root, pause)
   ---@type table<string, string[]>  folder -> the images directly in it
   local images_in = {}
   local docs, real_docs, entries, partial = {}, {}, 0, false
+  local unreadable ---@type string|nil
   local queue, head = { root }, 1
   while queue[head] do
     local dir = queue[head]
     head = head + 1
     local handle, _, why = uv.fs_scandir(dir)
     -- A folder that may not be read can hold the document that links an image. One that is gone cannot.
-    if not handle and why ~= "ENOENT" and why ~= "ENOTDIR" then partial = true end
+    if not handle and why ~= "ENOENT" and why ~= "ENOTDIR" then
+      partial, unreadable = true, dir
+    end
     while handle do
       local name, kind = uv.fs_scandir_next(handle)
       if not name then break end
@@ -388,7 +392,7 @@ local function run(root, pause)
       end
     end
   end
-  return { root = root, orphans = orphans, partial = partial, images = judged, docs = read }
+  return { root = root, orphans = orphans, partial = partial, unreadable = unreadable, images = judged, docs = read }
 end
 
 ---Scan `root` in one go (specs, and a caller that waits anyway).

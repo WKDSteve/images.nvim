@@ -87,6 +87,10 @@ local badge_text = "orphan"
 local last = nil
 ---Set by the action "look again": the next time no scan is on its way, say what was found.
 local announce = false
+---Folders that could not be read and were named already. The scans run again after every written document:
+---the reason is said once, and again after a scan got through or when "look again" asks.
+---@type table<string, true>
+local named = {}
 
 ---@param message string
 ---@param level? integer
@@ -158,9 +162,26 @@ local function scanning()
   return false
 end
 
+---Say why the scan of `root` marks nothing, when a folder it could not read is the reason.
+---@param root string
+---@param result Images.OrphanIndex.Result
+local function explain(root, result)
+  local dir = result.unreadable
+  if dir then
+    if named[dir] then return end
+    named[dir] = true
+    say("unused images are not marked, folder not readable: " .. dir, vim.log.levels.WARN)
+  elseif not result.partial then
+    for known in pairs(named) do
+      if known == root or below(known, root) then named[known] = nil end
+    end
+  end
+end
+
 ---Say how many images carry the badge.
 local function report()
   local n = vim.tbl_count(badges)
+  if n == 0 and next(named) then return end -- not "none": `explain` said why nothing is known
   say(n == 0 and "no unreferenced image" or ("%d unreferenced image%s"):format(n, n == 1 and "" or "s"))
 end
 
@@ -174,6 +195,7 @@ local function adopt(root, result)
   scan.result = result
   last = result
   rebuild()
+  explain(root, result)
   if announce and not scanning() then
     announce = false
     report()
@@ -364,6 +386,7 @@ local function stop_listening()
   end
   scans = {}
   announce = false
+  named = {}
 end
 
 ---What the last scan that ended found, or with `root` what the scan of that root found; nil before
@@ -509,6 +532,7 @@ function M.look_again()
   -- not before the scans are started: a root that is not walked at all (too wide) answers while the
   -- others have not begun, and the line would count what the old scans found
   announce = false
+  named = {}
   M.rescan()
   if scanning() then
     announce = true

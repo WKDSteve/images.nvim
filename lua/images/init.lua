@@ -668,7 +668,11 @@ end
 --- run twice by accident.
 ---@return nil
 function M.orphans()
-  local orphans = require("images.orphans").find()
+  local orphans, unreadable = require("images.orphans").find()
+  if unreadable then
+    notify().warn("cannot look for orphaned images, folder not readable: " .. unreadable)
+    return
+  end
   if #orphans == 0 then
     notify().info("no orphaned images found")
     return
