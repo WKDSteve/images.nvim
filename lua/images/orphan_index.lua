@@ -320,7 +320,7 @@ function M.wiki_names_in_line(line)
     local target = inner:gsub("|.*$", ""):gsub("\\$", "") -- `\|` in a table
     add((target:gsub("#.*$", "")))
     if target:find("#.*%.%w+$") then add(target) end -- `C#.png`
-    add(vim.uri_decode((target:gsub("#.*$", ""))))
+    add(require("lib.nvim.uri").decode((target:gsub("#.*$", ""))))
   end
   return out
 end
@@ -706,7 +706,9 @@ local function text_links(text, doc_dir, root, pause)
   after_each(text, "](", pause, function(rest)
     local stem = rest:match("^%s*<?[^%s)>]*"):gsub("\\", "/"):match("([^/<]+)$")
     -- without zero bytes (`%00`), which `tolower` refuses and no name holds
-    if stem and not stem:find("[.#?]") then links.stems[vim.fn.tolower((vim.uri_decode(stem):gsub("%z", "")))] = true end
+    if stem and not stem:find("[.#?]") then
+      links.stems[vim.fn.tolower((require("lib.nvim.uri").decode(stem):gsub("%z", "")))] = true
+    end
   end)
   -- `{{< include part.md >}}`, `<!--@include: ./part.md-->`, `--8<-- "part.md"`, a `child` of R Markdown: the
   -- links in there are relative to this document then
@@ -1138,8 +1140,8 @@ local function spellings(name)
     lower,
     (lower:gsub(" ", "%%20")),
     (lower:gsub(" ", "+")),
-    vim.uri_encode(name):lower(),
-    vim.uri_encode(lower):lower(),
+    require("lib.nvim.uri").encode(name):lower(),
+    require("lib.nvim.uri").encode(lower):lower(),
     (lower:gsub("_", "\\_")),
     (lower:gsub("&", "&amp;")),
     (lower:gsub("'", "\\'")),

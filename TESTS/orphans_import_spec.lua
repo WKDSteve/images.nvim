@@ -354,18 +354,19 @@ return function(H)
   vim.uv.fs_unlink(behind)
 
   -- what is asked of the names is put together once, not for every file
-  local real_encode, encoded, many = vim.uri_encode, 0, {}
+  local uri = require("lib.nvim.uri")
+  local real_encode, encoded, many = uri.encode, 0, {}
   for i = 1, 20 do
     many[i] = write(("docs/many/%d.lua"):format(i), "return 1\n")
   end
   ---@diagnostic disable-next-line: duplicate-set-field
-  vim.uri_encode = function(...)
+  uri.encode = function(...)
     encoded = encoded + 1
     return real_encode(...)
   end
   index.clear_cache(root)
   list = found()
-  vim.uri_encode = real_encode
+  uri.encode = real_encode
   H.eq(list, all)
   H.ok(encoded > 0 and encoded < #many, "names encoded: " .. encoded)
   vim.fn.delete(root .. "/docs/many", "rf")
