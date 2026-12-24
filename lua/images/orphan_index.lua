@@ -15,8 +15,8 @@
 ---    `[text](target)`, a reference definition `[label]: target`, `<img src="target">`, `srcset="target 1x, …"`,
 ---    relative to the document, absolute, or from the root (`/docs/a.png`); or embeds it the Obsidian way,
 ---    `![[name.png]]`, which names a file wherever it lies
----  - and when its name stands anywhere in the text of a document or of a file of `TEXT_EXTENSIONS`, plain or
----    encoded, in any case; as the argument of a TeX command also without its extension
+---  - and when its name stands anywhere in the text of a document or of any other file that is no binary
+---    one (`BINARY_EXTENSIONS`, `is_binary`), plain or encoded, in any case; as the argument of a TeX command also without its extension
 ---
 --- One thing is no reference: a link in Markdown or HTML that leads to another file of the same name, which exists.
 --- A link that leads to no file (`$WIKI/a.png`, a path of the published site, a folder that was moved) says
@@ -46,44 +46,37 @@ M.DOC_EXTENSIONS = { md = true, markdown = true, mdx = true, qmd = true, rmd = t
 ---@type table<string, true>
 M.CODE_DOCUMENTS = { mdx = true, qmd = true, rmd = true }
 
----Files whose text is searched for the name of an image, since how each of them links one is not read. True for
----TeX, where the name stands without its extension as well (`\includegraphics{plot}`).
----@type table<string, boolean>
-M.TEXT_EXTENSIONS = {
-  css = false,
-  scss = false,
-  sass = false,
-  less = false,
-  rst = false,
-  adoc = false,
-  asciidoc = false,
-  ipynb = false,
-  tex = true,
-  latex = true,
-  ltx = true,
-  rnw = true,
-}
+---TeX: the name of an image stands without its extension anywhere (`\newcommand{\fig}{plot}`). In any other file that
+---counts as the argument of a command only.
+---@type table<string, true>
+M.TEX_EXTENSIONS = {}
+for ext in ("tex latex ltx rnw snw rtex sty cls dtx tikz pgf ctx mkiv mkxl"):gmatch("%S+") do
+  M.TEX_EXTENSIONS[ext] = true
+end
 
--- Other markup, and what a page is made of: components, templates, scripts and the settings of a site.
+---Files that are not opened. Any other file is searched for the names of images, whatever its extension, unless its
+---first bytes show that it is no text (`is_binary`): an extension is missing here at the price of one short read, and
+---nothing that might name an image is missed.
+---@type table<string, true>
+M.BINARY_EXTENSIONS = {}
 for ext in
   (
-    "mdown mkd mkdn mdwn mdc markdoc xhtml shtml xml asc rest txt org norg wiki typ textile "
-    .. "astro vue svelte njk liquid hbs handlebars mustache ejs pug jade haml slim erb php twig jinja jinja2 j2 tmpl "
-    .. "js mjs cjs jsx ts mts cts tsx coffee styl pcss postcss r py jl "
-    -- a program beside its README loads `assets/icon.png` too
-    .. "lua vim rs go c h cc cpp cxx hpp hh m mm cs java kt kts swift dart rb pl pm sh bash zsh fish ps1 bat cmd "
-    .. "gd tscn tres ex exs hs ml clj scala zig nim nix qml ui qrc glsl cmake gradle ini cfg conf desktop iss nsi plist "
-    .. "json jsonc json5 webmanifest yml yaml toml canvas excalidraw"
+    "zip gz tgz bz2 tbz2 xz txz zst lz4 7z rar tar jar war apk deb rpm dmg iso "
+    .. "ttf otf ttc woff woff2 eot "
+    .. "mp3 wav ogg oga opus flac m4a aac mp4 m4v mkv webm mov avi wmv flv "
+    .. "pdf docx xlsx pptx odt ods odp epub mobi "
+    .. "png jpg jpeg jpe jfif gif webp avif heic heif bmp ico icns tif tiff psd xcf jxl jp2 "
+    .. "exe dll so dylib pyc pyo class wasm sqlite sqlite3"
   ):gmatch("%S+")
 do
-  M.TEXT_EXTENSIONS[ext] = false
+  M.BINARY_EXTENSIONS[ext] = true
 end
 
 ---Whether a file with this extension can refer to an image.
----@param ext string lower case, without the dot
+---@param ext string lower case, without the dot; "" for none
 ---@return boolean
 function M.is_document(ext)
-  return M.DOC_EXTENSIONS[ext] == true or M.TEXT_EXTENSIONS[ext] ~= nil
+  return not M.BINARY_EXTENSIONS[ext]
 end
 
 ---Folders that are never entered: what is installed or built there is no document of the project.
@@ -516,6 +509,7 @@ end
 ---@field size integer
 ---@field sec integer
 ---@field nsec integer
+---@field binary? boolean  it is no text
 ---@field hits table<string, Images.OrphanIndex.Hit|false>  by file name: whether the text holds it
 
 ---Per scanned root: a link from the root (`/docs/a.png`) is resolved against it, so the links of one
@@ -611,15 +605,31 @@ local function text_links(text, doc_dir, root, pause)
   return links
 end
 
+---How much of a file tells whether it is text.
+local BLOCK_BYTES = 8192
+
+---Whether the first bytes of a file are no text: they hold a zero byte, and are not UTF-16, where every other one is.
+---@param block string
+---@return boolean
+local function is_binary(block)
+  if not block:find("%z") then return false end
+  return not (block:find("^\255\254") or block:find("^\254\255") or block:find("^%Z%z%Z%z") or block:find("^%z%Z%z%Z"))
+end
+
 ---@param path string
 ---@param size integer
+---@param any_kind? boolean  it may be a binary file
 ---@return string|nil text  nil: too large, unreadable, or read in part
-local function read_text(path, size)
-  if size > M.MAX_DOC_BYTES then return nil end
+---@return boolean|nil binary  nil as well, but nothing to read
+local function read_text(path, size, any_kind)
+  if size > M.MAX_DOC_BYTES and not any_kind then return nil end
   local fd = uv.fs_open(path, "r", 292)
   if not fd then return nil end
-  local text = uv.fs_read(fd, size, 0)
+  local block = any_kind and uv.fs_read(fd, math.min(size, BLOCK_BYTES), 0)
+  local binary = type(block) == "string" and is_binary(block)
+  local text = not binary and size <= M.MAX_DOC_BYTES and uv.fs_read(fd, size, 0)
   uv.fs_close(fd)
+  if binary then return nil, true end
   if type(text) ~= "string" or #text < size then return nil end
   M.stats.docs_read = M.stats.docs_read + 1
   return text
@@ -670,7 +680,7 @@ local function unsaved_links(root, pause)
         local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
         local dir = path:match("^(.*)/[^/]+$") or root
         if M.DOC_EXTENSIONS[ext] then out[#out + 1] = text_links(text, dir, root, pause) end
-        texts[#texts + 1] = { text = text, tex = M.TEXT_EXTENSIONS[ext], dir = link_dir(path, dir) }
+        texts[#texts + 1] = { text = text, tex = M.TEX_EXTENSIONS[ext], dir = link_dir(path, dir) }
       end
     end
   end
@@ -746,6 +756,7 @@ end
 ---@class Images.OrphanIndex.Source
 ---@field path? string  the file it is in ...
 ---@field text? string  ... or the text itself
+---@field any_kind? boolean  the file may be a binary one
 ---@field tex? boolean  search for the name without its extension too
 ---@field dir? string  the folder its links start from: a link to another file of the same name is no hit then
 
@@ -941,7 +952,7 @@ local function included(docs, all_links, root)
   local out, seen = {}, {}
   ---@param path string
   local function add(path)
-    if not seen[path] then out[#out + 1] = { path = path } end
+    if not seen[path] then out[#out + 1] = { path = path, any_kind = true } end
     seen[path] = true
   end
   for i, links in ipairs(all_links) do
@@ -960,7 +971,7 @@ local function included(docs, all_links, root)
       local doc_dir = docs[i] and docs[i]:match("^(.*)/[^/]+$") or root
       for _, path in ipairs(M.target_files(target, doc_dir, root)) do
         local st = uv.fs_stat(path)
-        if st and st.type == "file" then add(path) end
+        if st and st.type == "file" and M.is_document((path:match("%.(%w+)$") or ""):lower()) then add(path) end
       end
     end
   end
@@ -991,8 +1002,9 @@ local function drop_named(orphans, sources, root, cache, pause)
   for _, source in ipairs(sources) do
     local hits
     if source.path then
-      local st = uv.fs_stat(source.path)
-      if not st or st.size > M.MAX_DOC_BYTES then return source.path end
+      local st, _, lost = uv.fs_stat(source.path)
+      if not st and lost ~= "ENOENT" then return source.path end
+      st = st or { size = 0, mtime = { sec = 0, nsec = 0 } } -- gone since the walk: it names nothing
       local key = names_key(source.path, source.dir)
       local known = cache[key]
       if not known or known.size ~= st.size or known.sec ~= st.mtime.sec or known.nsec ~= st.mtime.nsec then
@@ -1002,10 +1014,11 @@ local function drop_named(orphans, sources, root, cache, pause)
       for name in pairs(all) do
         if known.hits[name] == nil then new[name] = true end
       end
-      if next(new) then
-        local text = read_text(source.path, st.size)
-        if not text then return source.path end
-        local found = name_search(new, root, pause)(source, text)
+      if next(new) and not known.binary and not lost then
+        local text, binary = read_text(source.path, st.size, source.any_kind)
+        if not text and not binary then return source.path end
+        known.binary = binary
+        local found = text and name_search(new, root, pause)(source, text) or {}
         for name in pairs(new) do
           known.hits[name] = found[name] or false
         end
@@ -1080,29 +1093,29 @@ local function run(root, pause, opts)
         local ext = (name:match("%.([%w]+)$") or ""):lower()
         if M.DOC_EXTENSIONS[ext] then
           docs[#docs + 1] = path
-        elseif M.TEXT_EXTENSIONS[ext] ~= nil then
-          sources[#sources + 1] = { path = path, tex = M.TEXT_EXTENSIONS[ext] }
         elseif resolve.is_image(name) then
           local list = images_in[dir] or {}
           images_in[dir] = list
           list[#list + 1] = path
           if ext == "svg" then sources[#sources + 1] = { path = path } end -- it may show another image
-        end
-      elseif kind == "link" and M.is_document((name:match("%.([%w]+)$") or ""):lower()) then
-        -- a linked document is read where the link lies and where the file lies: its relative links may
-        -- mean either. A link that leads nowhere holds no links.
-        local _, _, lost = uv.fs_stat(path)
-        local tex = M.TEXT_EXTENSIONS[(name:match("%.([%w]+)$") or ""):lower()]
-        local there = lost ~= "ENOENT" and lost ~= "ELOOP"
-        if there and tex ~= nil then
-          sources[#sources + 1] = { path = path, tex = tex }
-        elseif there then
-          docs[#docs + 1] = path
-          real_docs[#real_docs + 1] = uv.fs_realpath(path)
+        elseif M.is_document(ext) then
+          sources[#sources + 1] = { path = path, any_kind = true, tex = M.TEX_EXTENSIONS[ext] }
         end
       elseif kind == "link" and resolve.is_image(name) then
         -- whoever shows the link needs the file behind it
         linked_images[#linked_images + 1] = uv.fs_realpath(path)
+      elseif kind == "link" then
+        local ext = (name:match("%.([%w]+)$") or ""):lower()
+        local st, _, lost = uv.fs_stat(path)
+        -- one that leads nowhere or to a folder holds no text
+        local there = st and st.type == "file" or not st and lost ~= "ENOENT" and lost ~= "ELOOP" and lost ~= "ENOTDIR"
+        if there and M.DOC_EXTENSIONS[ext] then
+          -- a linked document is read where the link lies and where the file lies: its relative links may mean either
+          docs[#docs + 1] = path
+          real_docs[#real_docs + 1] = uv.fs_realpath(path)
+        elseif there and M.is_document(ext) then
+          sources[#sources + 1] = { path = path, any_kind = true, tex = M.TEX_EXTENSIONS[ext] }
+        end
       end
     end
     if partial then break end
@@ -1165,7 +1178,7 @@ local function run(root, pause, opts)
   vim.list_extend(sources, unsaved_texts)
   for _, extra in ipairs(opts.texts or {}) do
     local ext = extra.ext or ""
-    sources[#sources + 1] = { text = extra.text, tex = M.TEXT_EXTENSIONS[ext], dir = link_dir("." .. ext, extra.dir) }
+    sources[#sources + 1] = { text = extra.text, tex = M.TEX_EXTENSIONS[ext], dir = link_dir("." .. ext, extra.dir) }
     all_links[#all_links + 1] = text_links(extra.text, extra.dir, root, pause)
   end
   for _, path in ipairs(linked_images) do

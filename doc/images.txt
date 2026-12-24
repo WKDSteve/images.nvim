@@ -333,7 +333,7 @@ Calling |images.setup()| is optional when using `opts`.
                         `paste.dir`, not those in a "Resources" folder
                         (`paste.existing_dir_names`). In doubt an image is in use: its name
                         anywhere in the text of a document, a style sheet, a
-                        script or another text file of the project is enough
+                        script or any other text file is enough
                         (unless a link leads to another file of that name,
                         which exists), and when the
                         project cannot be read to the end, nothing is offered

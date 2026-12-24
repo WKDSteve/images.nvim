@@ -315,19 +315,19 @@ return function(H)
   end, 5)
   H.eq(#emitted, 1, "two writes close together are one scan")
 
-  -- a file that is neither a document nor an image starts nothing
+  -- a file that can name no image starts nothing
   local scans = tree.last_scan()
-  vim.api.nvim_exec_autocmds("BufWritePost", { pattern = root .. "/run.log" })
+  vim.api.nvim_exec_autocmds("BufWritePost", { pattern = root .. "/run.zip" })
   vim.wait(100, function()
     return tree.last_scan() ~= scans
   end, 5)
-  H.ok(tree.last_scan() == scans, "a log file is no reason to scan")
-  vim.api.nvim_exec_autocmds("BufWritePost", { pattern = root .. "/style.css" })
+  H.ok(tree.last_scan() == scans, "an archive is no reason to scan")
+  vim.api.nvim_exec_autocmds("BufWritePost", { pattern = root .. "/Makefile" })
   H.ok(
     vim.wait(5000, function()
       return tree.last_scan() ~= scans
     end, 5),
-    "a style sheet is: it can name an image"
+    "a file without an extension is: it can name an image"
   )
 
   -- a file operation of a tree: the orphan is deleted
