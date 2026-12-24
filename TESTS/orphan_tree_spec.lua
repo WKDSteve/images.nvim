@@ -110,6 +110,31 @@ return function(H)
   H.eq(rels(index.scan_sync(odd).orphans), "odd/assets/left.png", "brackets with a title, #, % and parentheses")
   vim.fn.delete(odd, "rf")
 
+  -- a document that is a symbolic link: its links count, read from the link's folder and from its own
+  local outside = vim.fn.tempname()
+  vim.fn.mkdir(outside .. "/deep", "p")
+  local fd = assert(io.open(outside .. "/deep/shared.md", "wb"))
+  fd:write("![by the link](assets/b.png)\n![by the file](" .. root .. "/sub/assets/f.png)\n")
+  fd:close()
+  local linked = vim.uv.fs_symlink(outside .. "/deep/shared.md", root .. "/shared.md")
+  if linked then -- Windows allows it only with a privilege
+    vim.uv.fs_symlink(outside .. "/nowhere.md", root .. "/dangling.md")
+    local with_link = index.scan_sync(root)
+    H.eq(rels(with_link.orphans), "", "images a linked document links are used")
+    H.eq(with_link.partial, false, "a link that leads nowhere does not stop the verdict")
+    vim.uv.fs_unlink(root .. "/shared.md")
+    vim.uv.fs_unlink(root .. "/dangling.md")
+
+    -- the relative links of the file itself, which lies in a folder the walk does not enter
+    write(".vault/note.md", "![up](../assets/b.png)\n")
+    vim.fn.mkdir(root .. "/sub/links", "p")
+    vim.uv.fs_symlink(root .. "/.vault/note.md", root .. "/sub/links/note.md")
+    H.eq(rels(index.scan_sync(root).orphans), "sub/assets/f.png", "read from the folder of the file as well")
+    vim.fn.delete(root .. "/sub/links", "rf")
+    vim.fn.delete(root .. "/.vault", "rf")
+  end
+  vim.fn.delete(outside, "rf")
+
   -- a folder that cannot be read may hold the document that links an image: no verdict then
   local real_scandir = vim.uv.fs_scandir
   local reason

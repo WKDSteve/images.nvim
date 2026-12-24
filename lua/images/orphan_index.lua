@@ -278,7 +278,7 @@ local function run(root, pause)
 
   ---@type table<string, string[]>  folder -> the images directly in it
   local images_in = {}
-  local docs, entries, partial = {}, 0, false
+  local docs, real_docs, entries, partial = {}, {}, 0, false
   local queue, head = { root }, 1
   while queue[head] do
     local dir = queue[head]
@@ -307,10 +307,30 @@ local function run(root, pause)
           images_in[dir] = list
           list[#list + 1] = path
         end
+      elseif kind == "link" and M.DOC_EXTENSIONS[(name:match("%.([%w]+)$") or ""):lower()] then
+        -- a linked document is read where the link lies and where the file lies: its relative links may
+        -- mean either. A link that leads nowhere holds no links.
+        local _, _, lost = uv.fs_stat(path)
+        if lost ~= "ENOENT" and lost ~= "ELOOP" then
+          docs[#docs + 1] = path
+          real_docs[#real_docs + 1] = uv.fs_realpath(path)
+        end
       end
     end
     if partial then break end
     pause()
+  end
+
+  local listed = {}
+  for _, doc in ipairs(docs) do
+    listed[doc] = true
+  end
+  for _, real in ipairs(real_docs) do
+    real = M.norm(real)
+    if not listed[real] then
+      listed[real] = true
+      docs[#docs + 1] = real
+    end
   end
 
   local cache = caches[root] or {}
