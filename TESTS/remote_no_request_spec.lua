@@ -155,6 +155,89 @@ return function(H)
     press("l<CR>")
     one("the gallery, the load key")
     press("q")
+
+    -- ── :Image pickers, without and with snacks ────────────────────────────
+    vim.cmd.cd(vim.fn.fnameescape(dir))
+    local snacks = package.loaded["snacks.picker"]
+    package.loaded["ui.kit"] = {}
+    offered = nil
+    images.browse("cwd")
+    none(":Image pickers, the plain list")
+    H.eq(#offered.items, 4, "two files and two addresses are offered")
+    offered.choose(offered.items[3])
+    one(":Image pickers, choosing the address")
+
+    local spec
+    package.loaded["snacks.picker"] = {
+      pick = function(opts)
+        spec = opts
+      end,
+    }
+    images.browse("cwd")
+    local buf = vim.api.nvim_create_buf(false, true)
+    local win = vim.api.nvim_open_win(buf, false, { relative = "editor", row = 1, col = 1, width = 40, height = 10 })
+    local preview = {
+      reset = function() end,
+      notify = function() end,
+      set_lines = function(_, lines)
+        vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+      end,
+    }
+    for _ = 1, 3 do
+      for _, item in ipairs(spec.items) do
+        spec.preview({ item = item, win = win, buf = buf, preview = preview })
+      end
+    end
+    local function choose(...)
+      local items = { ... }
+      spec.confirm({
+        selected = function()
+          return items
+        end,
+        close = function() end,
+      }, items[1])
+    end
+    choose(unpack(spec.items))
+    H.ok(require("images.board").is_open(), "several marked: the gallery")
+    none(":Image pickers, the previews and a gallery of all")
+    require("images.board").close()
+    choose(spec.items[4])
+    one(":Image pickers, <CR> on an address")
+    vim.api.nvim_win_close(win, true)
+    package.loaded["snacks.picker"] = snacks
+
+    -- ── :Image compare ─────────────────────────────────────────────────────
+    local handle
+    package.loaded["ui.kit"] = {
+      compare = function(opts)
+        handle = require("lib.nvim.ui.kit.compare").open(opts)
+        return handle
+      end,
+    }
+    images.compare("cwd")
+    for _ = 1, 9 do
+      handle.move(1)
+    end
+    handle.move(1) -- 11 steps on from the first of 4: the first address is marked
+    handle.mark()
+    for _ = 1, 9 do
+      handle.move(1)
+    end
+    none(":Image compare, looking for two pictures")
+    while handle.slots().results do
+      -- a file as the second one: only the marked address is left to ask for
+      local cursor = vim.api.nvim_win_get_cursor(handle.slots().results.winid)[1]
+      if cursor <= 2 then
+        handle.confirm()
+      else
+        handle.move(1)
+      end
+    end
+    one(":Image compare, the second choice")
+    handle.close()
+    vim.cmd.stopinsert()
+    package.loaded["ui.kit"] = kit
+    vim.cmd.cd("-")
   end)
   require("images.zen").close()
   images.clear()
