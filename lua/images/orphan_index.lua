@@ -408,6 +408,28 @@ local function markdown_targets(text, add, pause)
   end
 end
 
+---Every quoted text that ends like the name of a file: `import x from "./a.png"` and `require('./a.png')`, which the
+---Markdown of some site generators allows, `<meta content="a.png">`, `load("a.png")` in a script. Between which two
+---quotes a name stands is not asked: both sides of each are looked at.
+---@param text string
+---@param add fun(target: string)
+---@param pause fun()
+local function quoted_targets(text, add, pause)
+  for _, quote in ipairs({ '"', "'" }) do
+    local from = text:find(quote, 1, true)
+    while from do
+      local to = text:find(quote, from + 1, true)
+      if not to then break end
+      local tail = text:sub(math.max(from + 1, to - 64), to - 1)
+      if to - from <= MAX_TARGET_BYTES and (tail:find("%.%w+$") or tail:find("%.%w+[?#]")) then
+        add(text:sub(from + 1, to - 1))
+      end
+      from = to
+      pause()
+    end
+  end
+end
+
 ---What a document links, kept between scans: a scan after one written document then reads that one
 ---document again and only asks the others for their size and time.
 ---@class Images.OrphanIndex.DocLinks
@@ -509,6 +531,7 @@ local function text_links(text, doc_dir, root, pause)
   end
   html_targets(text, add, pause)
   markdown_targets(text, add, pause)
+  quoted_targets(text, add, pause)
   after_each(text, "url(", pause, function(rest) -- CSS in a `style`
     add((rest:match("^[^)\r\n]*"):gsub("^%s*[\"']?", ""):gsub("[\"']?%s*$", "")))
   end)
