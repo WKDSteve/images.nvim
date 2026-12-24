@@ -173,9 +173,10 @@ end
 ---@param winid integer
 ---@param file string
 ---@param opts Images.Picker.PreviewOpts
+---@param ticket integer the request this draw belongs to
 ---@return boolean ok
 ---@return string|nil err
-local function draw(winid, file, opts)
+local function draw(winid, file, opts, ticket)
   -- `images.draw` rather than `images.anchor.draw`: the public entry point
   -- carries the capability guard and the error notification, which a foreign
   -- host would otherwise have to reimplement. Its "resolve the path, or fall
@@ -186,6 +187,11 @@ local function draw(winid, file, opts)
     inset = opts.inset,
     defer = opts.defer ~= false,
     on_done = opts.on_done,
+    -- The draw runs a tick later. A selection that has moved on by then (to a
+    -- text entry: `M.clear`) must not find this picture over its own preview.
+    skip_if = function()
+      return ticket ~= generation
+    end,
   })
 
   -- Only once something is actually on its way to the screen: a cleanup armed
@@ -255,7 +261,7 @@ function M.preview(winid, file, opts)
 
   if M.is_image(file) then
     if opts.on_ready then opts.on_ready() end
-    return draw(winid, file, opts)
+    return draw(winid, file, opts, ticket)
   end
 
   if M.is_pdf(file) then
@@ -269,7 +275,7 @@ function M.preview(winid, file, opts)
         return
       end
       if opts.on_ready then opts.on_ready() end
-      draw(winid, png, opts)
+      draw(winid, png, opts, ticket)
     end)
     return true
   end
