@@ -34,7 +34,4 @@ return {
     { wait = [[_G.noted("WezTerm")]], timeout = 5000, note = "the check names WezTerm" },
     { expect = [[_G.eq(#_G.tmux:calls("tmux"), 1)]], note = "the answer was kept: tmux was not asked again" },
   },
-  manual = {
-    "In WezTerm inside tmux 3.3+: :Image check names WezTerm, and :Image shows the picture",
-  },
 }
