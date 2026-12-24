@@ -186,7 +186,7 @@ return function(H)
     if vim.endswith(path, "/deep.md") then return nil, "EACCES", "EACCES" end
     return open(path, ...)
   end
-  refuses("a document that cannot be opened", "document too large or not readable: " .. root .. "/sub/deep.md")
+  refuses("a document that cannot be opened", "document not readable: " .. root .. "/sub/deep.md")
   vim.uv.fs_open = open
   vim.uv.fs_read = function(fd, size, at)
     return read(fd, math.max(0, size - 1), at)

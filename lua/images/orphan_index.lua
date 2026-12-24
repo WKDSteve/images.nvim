@@ -100,8 +100,17 @@ M.SKIP_HIDDEN = {
 ---A walk stops (and reports `partial`) after this many directory entries.
 M.MAX_ENTRIES = 50000
 
----A document larger than this is not read; the scan is `partial` then.
+---A file larger than this is not read as a whole. Data (`PART_EXTENSIONS`) is searched for names in parts. Any other
+---text of that size ends the search and nothing is an orphan: its links, includes and variables cannot be told from
+---parts.
 M.MAX_DOC_BYTES = 16 * 1024 * 1024
+
+---Files that hold nothing but lines of data, where a name is written out.
+---@type table<string, true>
+M.PART_EXTENSIONS = {}
+for ext in ("log out csv tsv sql txt json jsonl ndjson geojson dat dump"):gmatch("%S+") do
+  M.PART_EXTENSIONS[ext] = true
+end
 
 ---How long one slice of a background scan may run, in milliseconds.
 M.SLICE_MS = 8
@@ -619,20 +628,46 @@ end
 ---@param path string
 ---@param size integer
 ---@param any_kind? boolean  it may be a binary file
----@return string|nil text  nil: too large, unreadable, or read in part
+---@return string|nil text  nil: unreadable, or read in part
 ---@return boolean|nil binary  nil as well, but nothing to read
 local function read_text(path, size, any_kind)
-  if size > M.MAX_DOC_BYTES and not any_kind then return nil end
   local fd = uv.fs_open(path, "r", 292)
   if not fd then return nil end
   local block = any_kind and uv.fs_read(fd, math.min(size, BLOCK_BYTES), 0)
   local binary = type(block) == "string" and is_binary(block)
-  local text = not binary and size <= M.MAX_DOC_BYTES and uv.fs_read(fd, size, 0)
+  local text = not binary and uv.fs_read(fd, size, 0)
   uv.fs_close(fd)
   if binary then return nil, true end
   if type(text) ~= "string" or #text < size then return nil end
   M.stats.docs_read = M.stats.docs_read + 1
   return text
+end
+
+---A file that is too large for the memory, read in parts.
+---@class Images.OrphanIndex.LargeText
+---@field size integer
+---@field read fun(from: integer, length: integer): string|nil  nil: not readable, or not to the end of the part
+
+---Read a file in parts. Every part opens it anew: a scan that is cancelled between two leaves nothing open.
+---@param path string
+---@param size integer
+---@param any_kind? boolean  it may be a binary file
+---@return Images.OrphanIndex.LargeText|nil text  nil: unreadable
+---@return boolean|nil binary  nil as well, but nothing to read
+local function open_large(path, size, any_kind)
+  local function read(from, length)
+    length = math.min(length, size - from + 1)
+    local fd = uv.fs_open(path, "r", 292)
+    if not fd then return nil end
+    local part = uv.fs_read(fd, length, from - 1)
+    uv.fs_close(fd)
+    if type(part) == "string" and #part == length then return part end
+  end
+  local block = read(1, BLOCK_BYTES)
+  if not block then return nil end
+  if any_kind and is_binary(block) then return nil, true end
+  M.stats.docs_read = M.stats.docs_read + 1
+  return { size = size, read = read }
 end
 
 ---The links of the document at `path`, from the cache when the file is as large and as old as it was.
@@ -641,10 +676,12 @@ end
 ---@param root string
 ---@param cache table<string, Images.OrphanIndex.DocLinks>  the documents of this root
 ---@param pause fun()
----@return Images.OrphanIndex.DocLinks|nil links  nil: too large or unreadable
+---@return Images.OrphanIndex.DocLinks|nil links  nil: unreadable
+---@return boolean|nil large  nil as well: too large to be read
 local function doc_links(path, doc_dir, root, cache, pause)
   local st = uv.fs_stat(path)
-  if not st or st.size > M.MAX_DOC_BYTES then return nil end
+  if not st then return nil end
+  if st.size > M.MAX_DOC_BYTES then return nil, true end
   local known = cache[path]
   if known and known.size == st.size and known.sec == st.mtime.sec and known.nsec == st.mtime.nsec then return known end
   local text = read_text(path, st.size)
@@ -758,7 +795,7 @@ end
 ---@field text? string  ... or the text itself
 ---@field any_kind? boolean  the file may be a binary one
 ---@field tex? boolean  search for the name without its extension too
----@field dir? string  the folder its links start from: a link to another file of the same name is no hit then
+---@field dir? string  (never for a `LargeText`) the folder its links start from: a link to another file of the same name is no hit then
 
 ---How much of a text is searched in one step.
 local SEARCH_BYTES = 256 * 1024
@@ -833,14 +870,20 @@ local function tex_arguments(text, pause, add)
       add_path(part)
     end
   end
-  after_each(text, "\\", pause, function(rest)
-    if not rest:find("^%a") or not rest:find("[%]}]") then return end
+  pause()
+  -- a command and the bracket that closes an argument, with no other command between them
+  local at, close = text:find("\\%a[^\\]-[%]}]")
+  while at do
+    local stop = math.min((text:find("\\", close, true) or #text + 1) - 1, at + MAX_TARGET_BYTES)
+    local rest = text:sub(at + 1, stop)
     local behind = rest:match("^%a+([^%[%]{}]*)[%]}]") -- `{\figures/plot}`
     if behind then add_argument(behind) end
     for argument in rest:gmatch("[%[{]([^%[%]{}]*)[%]}]") do
       add_argument(argument)
     end
-  end)
+    pause()
+    at, close = text:find("\\%a[^\\]-[%]}]", stop + 1)
+  end
 end
 
 ---What a search found out about a name: true, or the files that each link with this name may mean (see `may_mean`).
@@ -851,7 +894,7 @@ end
 ---@param names table<string, true>
 ---@param root string
 ---@param pause fun()
----@return fun(source: Images.OrphanIndex.Source, text: string): table<string, Images.OrphanIndex.Hit> search  answers the names the text holds
+---@return fun(source: Images.OrphanIndex.Source, text: string|Images.OrphanIndex.LargeText): table<string, Images.OrphanIndex.Hit>|nil search  answers the names the text holds, nil when a part of it could not be read
 local function name_search(names, root, pause)
   local by_spelling, by_stem, extensions, lengths, longest = {}, {}, { [".*"] = true, [".{"] = true }, {}, 0
   for name in pairs(names) do
@@ -887,10 +930,21 @@ local function name_search(names, root, pause)
       end
     end
     local from = 1
-    while from <= #text do
-      -- the parts overlap by the longest name and what `computed` looks at; without the zero bytes of UTF-16, which `tolower` refuses
-      local written = text:sub(from, from + SEARCH_BYTES + 2 * longest + 256)
+    local size = type(text) == "string" and #text or text.size
+    while from <= size do
+      -- the parts overlap by the longest name and what one place in the text is looked at for (`after_each`), twice
+      -- for UTF-16; its zero bytes go, `tolower` refuses them
+      local span = SEARCH_BYTES + 2 * (longest + MAX_TARGET_BYTES)
+      local written
+      if type(text) == "string" then
+        written = text:sub(from, from + span - 1)
+      else
+        written = text.read(from, span)
+        if not written then return nil end
+      end
+      pause()
       local part = vim.fn.tolower((written:gsub("%z", "")))
+      pause()
       -- a place in `part` is the same one in the text, which is needed for the case of a path
       local dir = #part == #written and source.dir or nil
       for extension in pairs(extensions) do
@@ -911,6 +965,7 @@ local function name_search(names, root, pause)
           pause()
           _, stop = part:find(extension, stop + 1, true)
         end
+        pause()
       end
       computed_names(part, image_extensions(), pause, function(ending)
         for name in pairs(names) do
@@ -985,6 +1040,7 @@ end
 ---@param cache table<string, Images.OrphanIndex.TextFile>  by path
 ---@param pause fun()
 ---@return string|nil unread  a file that could not be read: nothing is known then
+---@return string|nil why
 local function drop_named(orphans, sources, root, cache, pause)
   ---@type table<string, string[]>  file name -> the images of that name
   local by_name = {}
@@ -1003,8 +1059,8 @@ local function drop_named(orphans, sources, root, cache, pause)
     local hits
     if source.path then
       local st, _, lost = uv.fs_stat(source.path)
-      if not st and lost ~= "ENOENT" then return source.path end
-      st = st or { size = 0, mtime = { sec = 0, nsec = 0 } } -- gone since the walk: it names nothing
+      -- gone since the walk: it may be on its way to another name, below a folder that was read already
+      if not st then return source.path, lost == "ENOENT" and "file gone during the search" or nil end
       local key = names_key(source.path, source.dir)
       local known = cache[key]
       if not known or known.size ~= st.size or known.sec ~= st.mtime.sec or known.nsec ~= st.mtime.nsec then
@@ -1014,11 +1070,16 @@ local function drop_named(orphans, sources, root, cache, pause)
       for name in pairs(all) do
         if known.hits[name] == nil then new[name] = true end
       end
-      if next(new) and not known.binary and not lost then
-        local text, binary = read_text(source.path, st.size, source.any_kind)
-        if not text and not binary then return source.path end
+      if next(new) and not known.binary then
+        local large = st.size > M.MAX_DOC_BYTES
+        local text, binary = (large and open_large or read_text)(source.path, st.size, source.any_kind)
+        -- also a document that has grown since its links were read
+        if large and text and not M.PART_EXTENSIONS[(source.path:match("%.(%w+)$") or ""):lower()] then
+          return source.path, "file too large to be searched"
+        end
+        local found = text and name_search(new, root, pause)(source, text) or binary and {}
+        if not found then return source.path end
         known.binary = binary
-        local found = text and name_search(new, root, pause)(source, text) or {}
         for name in pairs(new) do
           known.hits[name] = found[name] or false
         end
@@ -1149,10 +1210,10 @@ local function run(root, pause, opts)
     for _, doc in ipairs(docs) do
       local doc_dir = doc:match("^(.*)/[^/]+$") or root
       paste_dirs[sub ~= "" and M.collapse(doc_dir .. "/" .. sub) or doc_dir] = true
-      local links = doc_links(doc, doc_dir, root, cache, pause)
+      local links, large = doc_links(doc, doc_dir, root, cache, pause)
       if not links then
-        -- too large or unreadable: its links are unknown
-        partial, reason = true, "document too large or not readable: " .. doc
+        -- its links are unknown
+        partial, reason = true, (large and "document too large to be read: " or "document not readable: ") .. doc
         break
       end
       seen[doc] = true
@@ -1221,9 +1282,9 @@ local function run(root, pause, opts)
     drop_stems(orphans, all_links)
     if next(orphans) then
       vim.list_extend(sources, included(docs, all_links, root))
-      local unread = drop_named(orphans, sources, root, cache, pause)
+      local unread, why = drop_named(orphans, sources, root, cache, pause)
       if unread then
-        orphans, partial, reason = {}, true, "document too large or not readable: " .. unread
+        orphans, partial, reason = {}, true, ("%s: %s"):format(why or "file not readable", unread)
       end
     end
   end
