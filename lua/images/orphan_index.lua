@@ -16,7 +16,7 @@
 ---    `![[name.png]]`, which names a file wherever it lies. Remote targets are no files, except
 ---    addresses of the project's own repository at GitHub
 ---  - and when its name stands anywhere in a style sheet, a reStructuredText, AsciiDoc or TeX document, a
----    notebook (`TEXT_EXTENSIONS`) or the front matter of a Markdown document, plain or encoded, in any case
+---    notebook (`TEXT_EXTENSIONS`), an MDX, Quarto or R Markdown document (`CODE_DOCUMENTS`) or the front matter of a Markdown document, plain or encoded, in any case
 ---
 --- A link that leads to no file (`$WIKI/a.png`, a path of the published site, a folder that was moved) says
 --- nothing about which file it means: an image of the same name counts as linked then.
@@ -39,6 +39,11 @@ local uv = vim.uv
 
 ---@type table<string, true>
 M.DOC_EXTENSIONS = { md = true, markdown = true, mdx = true, qmd = true, rmd = true, html = true, htm = true }
+
+---Documents whose text is searched for the name of an image besides: what they link goes through imports, components,
+---shortcodes and code chunks as well (`import x from "@/a.png"`, `{{< video a.png >}}`), and those can mean any path.
+---@type table<string, true>
+M.CODE_DOCUMENTS = { mdx = true, qmd = true, rmd = true }
 
 ---Files whose text is searched for the name of an image, since how each of them links one is not read. True for
 ---TeX, where the name stands without its extension as well (`\includegraphics{plot}`).
@@ -573,9 +578,8 @@ local function unsaved_links(root, pause)
       local ext = (path:match("%.([%w]+)$") or ""):lower()
       if M.is_document(ext) and vim.startswith(M.file_key(path), M.file_key(root):gsub("/*$", "/")) then
         local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-        if M.DOC_EXTENSIONS[ext] then
-          out[#out + 1] = text_links(text, path:match("^(.*)/[^/]+$") or root, root, pause)
-        else
+        if M.DOC_EXTENSIONS[ext] then out[#out + 1] = text_links(text, path:match("^(.*)/[^/]+$") or root, root, pause) end
+        if not M.DOC_EXTENSIONS[ext] or M.CODE_DOCUMENTS[ext] then
           texts[#texts + 1] = { text = text, tex = M.TEXT_EXTENSIONS[ext] }
         end
       end
@@ -646,6 +650,7 @@ local function spellings(name)
     vim.uri_encode(lower):lower(),
     (lower:gsub("_", "\\_")),
     (lower:gsub("&", "&amp;")),
+    (lower:gsub("'", "\\'")),
   }
 end
 
@@ -699,6 +704,13 @@ local function name_search(names, pause)
   end
 end
 
+---Where the cache keeps the names found in a file; its links are under the path itself.
+---@param path string
+---@return string
+local function names_key(path)
+  return path .. "\0names"
+end
+
 ---Take out of `orphans` every image whose name one of `sources` holds.
 ---@param orphans table<string, true>
 ---@param sources Images.OrphanIndex.Source[]
@@ -724,7 +736,8 @@ local function drop_named(orphans, sources, cache, pause)
     if source.path then
       local st = uv.fs_stat(source.path)
       if not st or st.size > M.MAX_DOC_BYTES then return source.path end
-      local known = cache[source.path]
+      local key = names_key(source.path)
+      local known = cache[key]
       if not known or known.size ~= st.size or known.sec ~= st.mtime.sec or known.nsec ~= st.mtime.nsec then
         known = { size = st.size, sec = st.mtime.sec, nsec = st.mtime.nsec, hits = {} }
       end
@@ -739,7 +752,7 @@ local function drop_named(orphans, sources, cache, pause)
         for name in pairs(new) do
           known.hits[name] = found[name] == true
         end
-        cache[source.path] = known
+        cache[key] = known
       end
       hits = known.hits
     else
@@ -913,6 +926,7 @@ local function run(root, pause, opts)
       end
       seen[doc] = true
       read = read + 1
+      if M.CODE_DOCUMENTS[(doc:match("%.([%w]+)$") or ""):lower()] then sources[#sources + 1] = { path = doc } end
       all_links[#all_links + 1] = links
       pause()
     end
@@ -920,7 +934,7 @@ local function run(root, pause, opts)
   if not partial then
     -- documents that are gone leave the cache
     for _, source in ipairs(sources) do
-      seen[source.path] = true
+      seen[names_key(source.path)] = true
     end
     for doc in pairs(cache) do
       if not seen[doc] then cache[doc] = nil end
@@ -932,7 +946,7 @@ local function run(root, pause, opts)
   vim.list_extend(sources, unsaved_texts)
   for _, extra in ipairs(opts.texts or {}) do
     local tex = M.TEXT_EXTENSIONS[extra.ext or ""]
-    if tex ~= nil then sources[#sources + 1] = { text = extra.text, tex = tex } end
+    if tex ~= nil or M.CODE_DOCUMENTS[extra.ext or ""] then sources[#sources + 1] = { text = extra.text, tex = tex } end
     all_links[#all_links + 1] = text_links(extra.text, extra.dir, root, pause)
   end
   for _, path in ipairs(linked_images) do
