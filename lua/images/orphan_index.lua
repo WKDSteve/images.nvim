@@ -97,10 +97,9 @@ end
 ---@return string|nil path
 ---@return string|nil from_root
 function M.target_path(target, doc_dir, root)
-  target = vim.trim(target)
-  -- `<path with spaces>` and `path "title"`
-  target = target:match("^<(.*)>$") or target
-  target = target:gsub("%s+[\"'].*$", "")
+  -- `<path with spaces>` and `path "title"`, also both
+  target = require("images.resolve").link_destination(target)
+  target = target:gsub("(%.%w+)%s+[\"'].*$", "%1")
   if target == "" or target:match("^%a[%w+.-]*:[^/\\]") or target:match("^%a[%w+.-]+://") or target:sub(1, 1) == "#" then
     -- `scheme:rest` (data:, mailto:) and `scheme://`; a drive letter is one letter followed by a slash
     return nil
@@ -115,6 +114,26 @@ function M.target_path(target, doc_dir, root)
   if target:sub(1, 1) == "/" then return M.collapse(target), M.collapse(root .. target) end
   if target:sub(1, 1) == "~" then return nil end
   return M.collapse(doc_dir .. "/" .. target)
+end
+
+---Every file a link target may mean: what `target_path` reads, and the same target taken literally
+---when it holds a `#`, `?` or `%xx`. `![](C#.png)` displays the file of that name, so the image is used.
+---@param target string  as written in the document
+---@param doc_dir string normalized
+---@param root string    normalized
+---@return string[]
+function M.target_files(target, doc_dir, root)
+  local out = {}
+  local function add(text)
+    local path, from_root = M.target_path(text, doc_dir, root)
+    if path then out[#out + 1] = path end
+    if from_root then out[#out + 1] = from_root end
+  end
+  add(target)
+  if target:find("[?#%%]") then add((target:gsub("[?#%%]", function(char)
+    return ("%%%02X"):format(char:byte())
+  end))) end
+  return out
 end
 
 ---The file names a line embeds the Obsidian way (`![[name.png]]`, `[[folder/name.png|alias]]`): the
@@ -206,9 +225,9 @@ local function doc_links(path, doc_dir, root, cache)
   local links = { size = st.size, sec = st.mtime.sec, nsec = st.mtime.nsec, paths = {}, names = {} }
   for line in text:gmatch("[^\r\n]+") do
     for _, target in ipairs(M.targets_in_line(line)) do
-      local file, from_root = M.target_path(target, doc_dir, root)
-      if file then links.paths[#links.paths + 1] = same_file_key(file) end
-      if from_root then links.paths[#links.paths + 1] = same_file_key(from_root) end
+      for _, file in ipairs(M.target_files(target, doc_dir, root)) do
+        links.paths[#links.paths + 1] = same_file_key(file)
+      end
     end
     for _, name in ipairs(M.wiki_names_in_line(line)) do
       links.names[#links.names + 1] = name:lower()
