@@ -76,6 +76,18 @@ function M.is_drawn()
   return M.is_open() and pending == nil
 end
 
+--- Whether the open float is the only window a `WinScrolled` is about.
+---@param event table `v:event` of it: what changed, by window id, and a sum under "all"
+---@return boolean
+function M.only_one_changed(event)
+  if not M.is_open() then return false end
+  local own = event[tostring(winid)] ~= nil
+  for win in pairs(event) do
+    if win ~= "all" and win ~= tostring(winid) then return false end
+  end
+  return own
+end
+
 --- Close the window (a no-op when none is open), and drop an answer still on
 --- its way.
 ---@return nil
