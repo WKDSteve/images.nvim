@@ -423,6 +423,14 @@ function M.run()
   })
 
   set_keymaps(buf)
+  -- `:q`, `:close`, `<C-w>c`: the window can go without any of its keys.
+  local autocmd = require("lib.nvim.bindings.autocmd")
+  autocmd.create("WinClosed", teardown, {
+    group = autocmd.group("images.calibrate", true),
+    pattern = tostring(state.win),
+    once = true,
+    desc = "images.calibrate: end the calibration with its window",
+  })
   redraw()
 
   return true
