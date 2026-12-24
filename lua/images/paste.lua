@@ -833,7 +833,8 @@ M.resolve_path_mode = resolve_path_mode
 local function after_char(buf, row, col)
   local line = vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1] or ""
   if col >= #line then return #line end
-  return col + #vim.fn.strcharpart(line:sub(col + 1), 0, 1)
+  -- not `vim.fn.strcharpart`: it refuses a line with a NUL byte (E976)
+  return col + 1 + vim.str_utf_end(line, col + 1)
 end
 
 ---@class ImagesNvim.PasteSelection
