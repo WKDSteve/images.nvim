@@ -131,4 +131,18 @@ return function(H)
   config.setup(prev)
   vim.fn.delete(base, "rf")
   if not ok then error(err, 0) end
+
+  -- ── 'wildignore' is about completion, not about which pictures exist ─────
+  H.tmpdir(function(dir)
+    for _, name in ipairs({ "one.png", "two.png" }) do
+      local fd = assert(io.open(dir .. "/" .. name, "wb"))
+      fd:write("x")
+      fd:close()
+    end
+    local saved = vim.o.wildignore
+    vim.o.wildignore = "*.png,*.pdf"
+    local files = require("images.export_set").collect(dir .. "/*.png")
+    vim.o.wildignore = saved
+    H.eq(#files, 2, "a glob finds pictures that 'wildignore' names")
+  end)
 end

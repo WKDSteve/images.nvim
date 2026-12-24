@@ -69,7 +69,8 @@ function M.collect(spec, extensions)
     end, vim.fn.readdir(dir))
   else
     -- the extension filter below ignores case; the glob has to as well, or Linux drops `Alpha1.PNG` before it
-    candidates = vim.fn.glob(M.icase_extension(expanded), false, true)
+    -- `nosuf`: without it 'wildignore' (often `*.png,*.pdf`) and 'suffixes' silently leave files out
+    candidates = vim.fn.glob(M.icase_extension(expanded), true, true)
   end
 
   local out = {}
