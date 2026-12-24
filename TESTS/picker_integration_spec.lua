@@ -93,6 +93,14 @@ return function(H)
   })
   H.eq(ready, 0, "on_ready does not run for an entry that is not ours")
 
+  -- ── a picture from the net: not ours, a preview must not download ────────
+  local net = "https://user:pw@h.example/x.png?token=s3cret"
+  H.eq(picker.is_previewable(net), false, "an address is not promised")
+  local ok_net, net_err = picker.preview(vim.api.nvim_get_current_win(), net)
+  H.eq(ok_net, false, "... and not taken")
+  H.contains(net_err, "https://h.example/x.png", "the reason names it")
+  H.falsy(net_err:find("s3cret", 1, true) or net_err:find("pw", 1, true), "... without its secrets")
+
   -- ── clear(): safe with nothing on screen ─────────────────────────────────
   picker.clear()
 end
