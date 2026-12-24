@@ -321,6 +321,13 @@ return function(H)
     return tree.last_scan() ~= scans
   end, 5)
   H.ok(tree.last_scan() == scans, "a Lua file is no reason to scan")
+  vim.api.nvim_exec_autocmds("BufWritePost", { pattern = root .. "/style.css" })
+  H.ok(
+    vim.wait(5000, function()
+      return tree.last_scan() ~= scans
+    end, 5),
+    "a style sheet is: it can name an image"
+  )
 
   -- a file operation of a tree: the orphan is deleted
   emitted = {}

@@ -343,7 +343,7 @@ local function start_listening()
     callback = function(args)
       local name = args.file or ""
       local ext = (name:match("%.([%w]+)$") or ""):lower()
-      if require("images.orphan_index").DOC_EXTENSIONS[ext] or require("images.resolve").is_image(name) then rescan_soon() end
+      if require("images.orphan_index").is_document(ext) or require("images.resolve").is_image(name) then rescan_soon() end
     end,
   })
   vim.api.nvim_create_autocmd("User", {

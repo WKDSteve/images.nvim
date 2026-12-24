@@ -14,7 +14,10 @@
 ---  - an image is referred to when any document below the root links it: `![alt](target)`,
 ---    `[text](target)`, a reference definition `[label]: target`, `<img src="target">`, `srcset="target 1x, …"`,
 ---    relative to the document, absolute, or from the root (`/docs/a.png`); or embeds it the Obsidian way,
----    `![[name.png]]`, which names a file wherever it lies. Remote targets are no files
+---    `![[name.png]]`, which names a file wherever it lies. Remote targets are no files, except
+---    addresses of the project's own repository at GitHub
+---  - and when its name stands anywhere in a style sheet, a reStructuredText, AsciiDoc or TeX document, a
+---    notebook (`TEXT_EXTENSIONS`) or the front matter of a Markdown document, plain or encoded, in any case
 ---
 --- A link that leads to no file (`$WIKI/a.png`, a path of the published site, a folder that was moved) says
 --- nothing about which file it means: an image of the same name counts as linked then.
@@ -37,6 +40,30 @@ local uv = vim.uv
 
 ---@type table<string, true>
 M.DOC_EXTENSIONS = { md = true, markdown = true, mdx = true, qmd = true, rmd = true, html = true, htm = true }
+
+---Files whose text is searched for the name of an image, since how each of them links one is not read. True for
+---TeX, where the name stands without its extension as well (`\includegraphics{plot}`).
+---@type table<string, boolean>
+M.TEXT_EXTENSIONS = {
+  css = false,
+  scss = false,
+  sass = false,
+  less = false,
+  rst = false,
+  adoc = false,
+  asciidoc = false,
+  ipynb = false,
+  tex = true,
+  latex = true,
+  ltx = true,
+}
+
+---Whether a file with this extension can refer to an image.
+---@param ext string lower case, without the dot
+---@return boolean
+function M.is_document(ext)
+  return M.DOC_EXTENSIONS[ext] == true or M.TEXT_EXTENSIONS[ext] ~= nil
+end
 
 ---Folders that are never entered: what is installed or built there is no document of the project.
 ---@type table<string, true>
@@ -78,7 +105,7 @@ M.SLICE_MS = 8
 ---@class Images.OrphanIndex.Opts
 ---@field dirs? string[]    Judge the images in these folders (normalized) instead of those in every paste folder. One the walk did not enter makes the result `partial`.
 ---@field fresh? boolean    Read every document anew, whatever the scans before know of it.
----@field texts? { text: string, dir: string }[]  Documents besides those on disk: their text and folder.
+---@field texts? { text: string, dir: string, ext?: string }[]  Documents besides those on disk: their text, folder and extension.
 
 ---One spelling for a path, the one a tree view uses for its keys: `/`-separated, the drive letter in
 ---upper case, no trailing slash.
@@ -379,6 +406,15 @@ end
 ---@field nsec integer
 ---@field targets string[][]  for each link the files it may mean (keys as `file_key` makes them)
 ---@field names string[]  the file names it embeds the Obsidian way, lower case
+---@field front? string  its front matter
+---@field urls { repo: string, path: string }[]  addresses of files at GitHub, lower case
+
+---What is known of a file whose text is searched.
+---@class Images.OrphanIndex.TextFile
+---@field size integer
+---@field sec integer
+---@field nsec integer
+---@field hits table<string, boolean>  by file name (lower case): whether the text holds it
 
 ---Per scanned root: a link from the root (`/docs/a.png`) is resolved against it, so the links of one
 ---document are another list below another root. A tree view scans one root per tree it shows.
@@ -414,6 +450,22 @@ local function image_extensions()
   return out
 end
 
+---The front matter of a document: from a first line `---` or `+++` to the next one.
+---@param text string
+---@return string|nil
+local function front_matter(text)
+  local fence, from = text:match("^\239?\187?\191?%s*([-+][-+][-+])[ \t]*\r?\n()")
+  if fence ~= "---" and fence ~= "+++" then return nil end
+  local stop = text:find("\n" .. fence, from - 1, true)
+  return stop and text:sub(from, stop) or nil
+end
+
+---Addresses of a file in a repository at GitHub, by host: the repository and the path in it.
+local GITHUB = {
+  ["raw.githubusercontent.com/"] = "^[^/]+/([^/]+)/(.+)$",
+  ["github.com/"] = "^[^/]+/([^/]+)/%a+/(.+)$", -- `raw` and `blob`
+}
+
 ---What a text links. Only what can be an image is kept.
 ---@param text string
 ---@param doc_dir string
@@ -421,7 +473,7 @@ end
 ---@param pause fun()
 ---@return Images.OrphanIndex.DocLinks links  without the size and time of a file
 local function text_links(text, doc_dir, root, pause)
-  local links = { targets = {}, names = {} }
+  local links = { targets = {}, names = {}, urls = {}, front = front_matter(text) }
   local images, seen = image_extensions(), {}
   ---@param name string
   local function is_image(name)
@@ -447,6 +499,18 @@ local function text_links(text, doc_dir, root, pause)
   end
   html_targets(text, add, pause)
   markdown_targets(text, add, pause)
+  after_each(text, "url(", pause, function(rest) -- CSS in a `style`
+    add((rest:match("^[^)\r\n]*"):gsub("^%s*[\"']?", ""):gsub("[\"']?%s*$", "")))
+  end)
+  local lower = text:lower()
+  for host, form in pairs(GITHUB) do
+    after_each(lower, host, pause, function(rest)
+      local url = rest:match("^[^\r\n\"'<>)]*")
+      if url:find("(", 1, true) then url = rest:match("^[^\r\n\"'<>]*") end
+      local repo, path = url:match(form)
+      if repo then links.urls[#links.urls + 1] = { repo = repo, path = path } end
+    end)
+  end
   after_each(text, "[[", pause, function(rest)
     local inner = rest:match("^[^%]]+%]%]")
     for _, name in ipairs(inner and M.wiki_names_in_line("[[" .. inner) or {}) do
@@ -454,6 +518,20 @@ local function text_links(text, doc_dir, root, pause)
     end
   end)
   return links
+end
+
+---@param path string
+---@param size integer
+---@return string|nil text  nil: too large, unreadable, or read in part
+local function read_text(path, size)
+  if size > M.MAX_DOC_BYTES then return nil end
+  local fd = uv.fs_open(path, "r", 292)
+  if not fd then return nil end
+  local text = uv.fs_read(fd, size, 0)
+  uv.fs_close(fd)
+  if type(text) ~= "string" or #text < size then return nil end
+  M.stats.docs_read = M.stats.docs_read + 1
+  return text
 end
 
 ---The links of the document at `path`, from the cache when the file is as large and as old as it was.
@@ -468,12 +546,8 @@ local function doc_links(path, doc_dir, root, cache, pause)
   if not st or st.size > M.MAX_DOC_BYTES then return nil end
   local known = cache[path]
   if known and known.size == st.size and known.sec == st.mtime.sec and known.nsec == st.mtime.nsec then return known end
-  local fd = uv.fs_open(path, "r", 292)
-  if not fd then return nil end
-  local text = uv.fs_read(fd, st.size, 0)
-  uv.fs_close(fd)
-  if type(text) ~= "string" or #text < st.size then return nil end
-  M.stats.docs_read = M.stats.docs_read + 1
+  local text = read_text(path, st.size)
+  if not text then return nil end
   local links = text_links(text, doc_dir, root, pause)
   links.size, links.sec, links.nsec = st.size, st.mtime.sec, st.mtime.nsec
   cache[path] = links
@@ -485,19 +559,24 @@ end
 ---@param root string normalized
 ---@param pause fun()
 ---@return Images.OrphanIndex.DocLinks[]
+---@return Images.OrphanIndex.Source[] texts  the files among them whose text is searched
 local function unsaved_links(root, pause)
-  local out = {}
+  local out, texts = {}, {}
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].modified and vim.bo[buf].buftype == "" then
       local path = M.norm(vim.api.nvim_buf_get_name(buf))
       local ext = (path:match("%.([%w]+)$") or ""):lower()
-      if M.DOC_EXTENSIONS[ext] and vim.startswith(M.file_key(path), M.file_key(root):gsub("/*$", "/")) then
+      if M.is_document(ext) and vim.startswith(M.file_key(path), M.file_key(root):gsub("/*$", "/")) then
         local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-        out[#out + 1] = text_links(text, path:match("^(.*)/[^/]+$") or root, root, pause)
+        if M.DOC_EXTENSIONS[ext] then
+          out[#out + 1] = text_links(text, path:match("^(.*)/[^/]+$") or root, root, pause)
+        else
+          texts[#texts + 1] = { text = text, tex = M.TEXT_EXTENSIONS[ext] }
+        end
       end
     end
   end
-  return out
+  return out, texts
 end
 
 ---Whether two paths lead to one file (a link to the folder, another case on macOS).
@@ -541,6 +620,178 @@ local function drop_doubtful(orphans, all_links, pause)
   end
 end
 
+---A text that is searched for file names.
+---@class Images.OrphanIndex.Source
+---@field path? string  the file it is in ...
+---@field text? string  ... or the text itself
+---@field tex? boolean  search for the name without its extension too
+
+---How much of a text is searched in one step.
+local SEARCH_BYTES = 256 * 1024
+
+---The spellings of a file name in a text, lower case: as it is, encoded for a URL, escaped for TeX and HTML.
+---@param name string
+---@return string[]
+local function spellings(name)
+  local lower = vim.fn.tolower(name)
+  return {
+    lower,
+    (lower:gsub(" ", "%%20")),
+    vim.uri_encode(name):lower(),
+    vim.uri_encode(lower):lower(),
+    (lower:gsub("_", "\\_")),
+    (lower:gsub("&", "&amp;")),
+  }
+end
+
+---Make a search for many file names at once: it stops at every image extension in the text and looks up what
+---stands before it, so that its time does not grow with the number of names.
+---@param names table<string, true>
+---@param pause fun()
+---@return fun(text: string, tex?: boolean): table<string, true> search  answers the names the text holds
+local function name_search(names, pause)
+  local by_spelling, extensions, lengths, longest = {}, {}, {}, 0
+  for name in pairs(names) do
+    for _, spelling in ipairs(spellings(name)) do
+      by_spelling[spelling] = by_spelling[spelling] or {}
+      by_spelling[spelling][name] = true
+      lengths[#spelling] = true
+      longest = math.max(longest, #spelling)
+    end
+    extensions[vim.fn.tolower(name:match("%.[^.]*$") or name)] = true
+  end
+  return function(text, tex)
+    local found = {}
+    local from = 1
+    while from <= #text do
+      -- the parts overlap by the longest name; without the zero bytes of UTF-16, which `tolower` refuses
+      local part = vim.fn.tolower((text:sub(from, from + SEARCH_BYTES + 2 * longest):gsub("%z", "")))
+      for extension in pairs(extensions) do
+        local _, stop = part:find(extension, 1, true)
+        while stop do
+          for length in pairs(lengths) do
+            local here = length <= stop and by_spelling[part:sub(stop - length + 1, stop)]
+            for name in pairs(here or {}) do
+              found[name] = true
+            end
+          end
+          pause()
+          _, stop = part:find(extension, stop + 1, true)
+        end
+      end
+      for spelling, of in pairs(tex and by_spelling or {}) do
+        if part:find(spelling:gsub("%.[^.]*$", ""), 1, true) then
+          for name in pairs(of) do
+            found[name] = true
+          end
+        end
+        pause()
+      end
+      from = from + SEARCH_BYTES
+      pause()
+    end
+    return found
+  end
+end
+
+---Take out of `orphans` every image whose name one of `sources` holds.
+---@param orphans table<string, true>
+---@param sources Images.OrphanIndex.Source[]
+---@param cache table<string, Images.OrphanIndex.TextFile>  by path
+---@param pause fun()
+---@return string|nil unread  a file that could not be read: nothing is known then
+local function drop_named(orphans, sources, cache, pause)
+  ---@type table<string, string[]>  file name -> the images of that name
+  local by_name = {}
+  for image in pairs(orphans) do
+    local name = image:match("([^/]+)$")
+    by_name[name] = by_name[name] or {}
+    table.insert(by_name[name], image)
+  end
+  if not next(by_name) then return nil end
+  local all = {}
+  for name in pairs(by_name) do
+    all[name] = true
+  end
+  local search_all = name_search(all, pause)
+  for _, source in ipairs(sources) do
+    local hits
+    if source.path then
+      local st = uv.fs_stat(source.path)
+      if not st or st.size > M.MAX_DOC_BYTES then return source.path end
+      local known = cache[source.path]
+      if not known or known.size ~= st.size or known.sec ~= st.mtime.sec or known.nsec ~= st.mtime.nsec then
+        known = { size = st.size, sec = st.mtime.sec, nsec = st.mtime.nsec, hits = {} }
+      end
+      local new = {}
+      for name in pairs(all) do
+        if known.hits[name] == nil then new[name] = true end
+      end
+      if next(new) then
+        local text = read_text(source.path, st.size)
+        if not text then return source.path end
+        local found = name_search(new, pause)(text, source.tex)
+        for name in pairs(new) do
+          known.hits[name] = found[name] == true
+        end
+        cache[source.path] = known
+      end
+      hits = known.hits
+    else
+      hits = search_all(source.text, source.tex)
+    end
+    for name, images in pairs(by_name) do
+      if hits[name] then
+        for _, image in ipairs(images) do
+          orphans[image] = nil
+        end
+      end
+    end
+    pause()
+  end
+end
+
+---@param path string
+---@return string|nil
+local function read_small(path)
+  local st = uv.fs_stat(path)
+  if not st or st.type ~= "file" then return nil end
+  local fd = uv.fs_open(path, "r", 292)
+  if not fd then return nil end
+  local text = uv.fs_read(fd, st.size, 0)
+  uv.fs_close(fd)
+  return type(text) == "string" and text or nil
+end
+
+---The names of the repositories in `dirs` (folders that hold a `.git`): of their remotes and of the folder.
+---@param dirs string[]
+---@return table<string, true>|nil names  lower case; nil: a repository does not say, any may be meant
+local function repository_names(dirs)
+  local names, known = {}, #dirs > 0
+  for _, dir in ipairs(dirs) do
+    local git = dir .. "/.git"
+    local link = read_small(git) -- a worktree or a submodule: a file that says where the folder is
+    local target = link and link:match("^gitdir:%s*([^\r\n]+)")
+    if target then
+      git = M.collapse((target:match("^/") or target:match("^%a:")) and M.norm(target) or dir .. "/" .. target)
+      local common = read_small(git .. "/commondir")
+      common = common and vim.trim(common)
+      if common then git = M.collapse((common:match("^/") or common:match("^%a:")) and M.norm(common) or git .. "/" .. common) end
+    end
+    local remotes = 0
+    for url in (read_small(git .. "/config") or ""):gmatch("url%s*=%s*([^\r\n]+)") do
+      local name = vim.trim(url):gsub("/+$", ""):gsub("%.git$", ""):match("([^/:\\]+)$")
+      if name then
+        names[name:lower()] = true
+        remotes = remotes + 1
+      end
+    end
+    if remotes == 0 then known = false end
+    names[vim.fs.basename(dir):lower()] = true
+  end
+  return known and names or nil
+end
+
 ---The folder names a paste prefers to `paste.dir` (`paste.existing_dir_names`), in lower case.
 ---@return table<string, true>
 function M.resource_names()
@@ -574,6 +825,9 @@ local function run(root, pause, opts)
   ---@type table<string, string>  file_key of a folder that was read -> the folder
   local walked = {}
   local linked_images = {}
+  ---@type Images.OrphanIndex.Source[]
+  local sources = {}
+  local repositories = { vim.fs.root(root, ".git") }
   local queue, head = { root }, 1
   while queue[head] do
     local dir = queue[head]
@@ -597,6 +851,7 @@ local function run(root, pause, opts)
         local st = uv.fs_lstat(path)
         kind = st and st.type
       end
+      if name == ".git" and dir ~= repositories[1] then repositories[#repositories + 1] = dir end
       if kind == "directory" then
         -- a link to a folder is not followed: it may point back up
         if not M.SKIP_DIRS[name] and not M.SKIP_HIDDEN[name] then queue[#queue + 1] = path end
@@ -608,16 +863,22 @@ local function run(root, pause, opts)
         local ext = (name:match("%.([%w]+)$") or ""):lower()
         if M.DOC_EXTENSIONS[ext] then
           docs[#docs + 1] = path
+        elseif M.TEXT_EXTENSIONS[ext] ~= nil then
+          sources[#sources + 1] = { path = path, tex = M.TEXT_EXTENSIONS[ext] }
         elseif resolve.is_image(name) then
           local list = images_in[dir] or {}
           images_in[dir] = list
           list[#list + 1] = path
         end
-      elseif kind == "link" and M.DOC_EXTENSIONS[(name:match("%.([%w]+)$") or ""):lower()] then
+      elseif kind == "link" and M.is_document((name:match("%.([%w]+)$") or ""):lower()) then
         -- a linked document is read where the link lies and where the file lies: its relative links may
         -- mean either. A link that leads nowhere holds no links.
         local _, _, lost = uv.fs_stat(path)
-        if lost ~= "ENOENT" and lost ~= "ELOOP" then
+        local tex = M.TEXT_EXTENSIONS[(name:match("%.([%w]+)$") or ""):lower()]
+        local there = lost ~= "ENOENT" and lost ~= "ELOOP"
+        if there and tex ~= nil then
+          sources[#sources + 1] = { path = path, tex = tex }
+        elseif there then
           docs[#docs + 1] = path
           real_docs[#real_docs + 1] = uv.fs_realpath(path)
         end
@@ -674,13 +935,20 @@ local function run(root, pause, opts)
   end
   if not partial then
     -- documents that are gone leave the cache
+    for _, source in ipairs(sources) do
+      seen[source.path] = true
+    end
     for doc in pairs(cache) do
       if not seen[doc] then cache[doc] = nil end
     end
   end
 
-  vim.list_extend(all_links, unsaved_links(root, pause))
+  local unsaved, unsaved_texts = unsaved_links(root, pause)
+  vim.list_extend(all_links, unsaved)
+  vim.list_extend(sources, unsaved_texts)
   for _, extra in ipairs(opts.texts or {}) do
+    local tex = M.TEXT_EXTENSIONS[extra.ext or ""]
+    if tex ~= nil then sources[#sources + 1] = { text = extra.text, tex = tex } end
     all_links[#all_links + 1] = text_links(extra.text, extra.dir, root, pause)
   end
   for _, path in ipairs(linked_images) do
@@ -724,6 +992,20 @@ local function run(root, pause, opts)
       end
     end
     drop_doubtful(orphans, all_links, pause)
+    if next(orphans) then
+      local own = repository_names(repositories)
+      for _, links in ipairs(all_links) do
+        local text = { links.front }
+        for _, url in ipairs(links.urls) do
+          if not own or own[url.repo] then text[#text + 1] = url.path end
+        end
+        if text[1] then sources[#sources + 1] = { text = table.concat(text, "\n") } end
+      end
+      local unread = drop_named(orphans, sources, cache, pause)
+      if unread then
+        orphans, partial, reason = {}, true, "document too large or not readable: " .. unread
+      end
+    end
   end
   return {
     root = root,
