@@ -28,6 +28,18 @@ return {
     docs = "docs/FEATURES/DISPLAY.md",
   },
   {
+    id = "images.remote-views",
+    title = "The gallery and the zen window show a picture from the net as its address until <CR> on it loads it",
+    surface = { ":Image gallery", ":Image zen", "config:display.zen.keys.load", "config:display.remote" },
+    docs = "docs/FEATURES/DISPLAY.md",
+  },
+  {
+    id = "images.ascii-views",
+    title = "In a terminal without pictures the zen window and the gallery draw block characters (ImageMagick)",
+    surface = { ":Image gallery", ":Image zen", "config:display.ascii_fallback" },
+    docs = "docs/FEATURES/DISPLAY.md",
+  },
+  {
     id = "images.info",
     title = ":Image info names the format, the pixel size and the file size of an image (magick identify)",
     surface = { ":Image info" },
