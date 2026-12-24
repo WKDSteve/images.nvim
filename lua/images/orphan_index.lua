@@ -490,6 +490,7 @@ end
 ---@field names string[]  the file names it embeds the Obsidian way, lower case
 ---@field front? string  its front matter
 ---@field stems table<string, true>  last parts of link targets without an extension, lower case
+---@field includes string[]  documents it takes in, as written
 ---@field endings table<string, true>  ends of image names it puts together, lower case, see `computed_names`
 ---@field urls { repo: string, path: string }[]  addresses of files at GitHub, lower case
 
@@ -557,7 +558,7 @@ local GITHUB = {
 ---@param pause fun()
 ---@return Images.OrphanIndex.DocLinks links  without the size and time of a file
 local function text_links(text, doc_dir, root, pause)
-  local links = { targets = {}, names = {}, urls = {}, endings = {}, stems = {}, front = front_matter(text) }
+  local links = { targets = {}, names = {}, urls = {}, endings = {}, stems = {}, includes = {}, front = front_matter(text) }
   local images, seen = image_extensions(), {}
   ---@param name string
   local function is_image(name)
@@ -589,6 +590,14 @@ local function text_links(text, doc_dir, root, pause)
     local stem = rest:match("^%s*<?[^%s)>]*"):gsub("\\", "/"):match("([^/<]+)$")
     if stem and not stem:find("[.#?]") then links.stems[vim.fn.tolower((vim.uri_decode(stem)))] = true end
   end)
+  -- `{{< include part.md >}}`, `<!--@include: ./part.md-->`, `--8<-- "part.md"`, a `child` of R Markdown: the
+  -- links in there are relative to this document then
+  for _, mark in ipairs({ "include", "--8<--", "child" }) do
+    after_each(text, mark, pause, function(rest)
+      local path = rest:gsub("^%s*=%s*c%(", ""):match("^[:=}%s\"']*([^%s\"'<>{}|]+%.%w+)")
+      if path then links.includes[#links.includes + 1] = path end
+    end)
+  end
   after_each(text, "url(", pause, function(rest) -- CSS in a `style`
     add((rest:match("^[^)\r\n]*"):gsub("^%s*[\"']?", ""):gsub("[\"']?%s*$", "")))
   end)
@@ -830,6 +839,42 @@ end
 ---@return string
 local function names_key(path)
   return path .. "\0names"
+end
+
+---The files that documents take in, to search their text for names: whatever folder their links start from.
+---@param docs string[]
+---@param all_links Images.OrphanIndex.DocLinks[]  of `docs` in their order, then those of other texts
+---@param root string
+---@return Images.OrphanIndex.Source[]
+local function included(docs, all_links, root)
+  local by_name = {} ---@type table<string, string[]>
+  local out, seen = {}, {}
+  ---@param path string
+  local function add(path)
+    if not seen[path] then out[#out + 1] = { path = path } end
+    seen[path] = true
+  end
+  for i, links in ipairs(all_links) do
+    for _, target in ipairs(links.includes) do
+      if not next(by_name) then
+        for _, doc in ipairs(docs) do
+          local name = vim.fs.basename(doc):lower()
+          by_name[name] = by_name[name] or {}
+          table.insert(by_name[name], doc)
+        end
+      end
+      -- a document of that name, since the folder it is looked up in is the program's own business
+      for _, doc in ipairs(by_name[vim.fs.basename(target):lower()] or {}) do
+        add(doc)
+      end
+      local doc_dir = docs[i] and docs[i]:match("^(.*)/[^/]+$") or root
+      for _, path in ipairs(M.target_files(target, doc_dir, root)) do
+        local st = uv.fs_stat(path)
+        if st and st.type == "file" then add(path) end
+      end
+    end
+  end
+  return out
 end
 
 ---Take out of `orphans` every image whose name one of `sources` holds.
@@ -1117,6 +1162,7 @@ local function run(root, pause, opts)
         end
         if text[1] then sources[#sources + 1] = { text = table.concat(text, "\n") } end
       end
+      vim.list_extend(sources, included(docs, all_links, root))
       local unread = drop_named(orphans, sources, cache, pause)
       if unread then
         orphans, partial, reason = {}, true, "document too large or not readable: " .. unread
