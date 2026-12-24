@@ -809,7 +809,10 @@ images.show({path})                                            *images.show()*
 
 images.hover()                                                *images.hover()*
                 Show the image under the cursor. Returns boolean, false when
-                no image link was found.
+                no image link was found. A link is relative to its document,
+                then to the working directory. `/assets/a.png`, as site
+                generators write it, is that very file when it exists, else
+                the one below the project, then below the document's folder.
 
 images.list({first}, {last})                                   *images.list()*
                 Pick from the image links of the buffer, optionally limited to

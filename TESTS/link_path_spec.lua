@@ -48,6 +48,26 @@ return function(H)
       H.eq(resolve.to_path("assets/50%25.png"), dir .. "/docs/assets/50%25.png", "a file of the literal name comes first")
       H.eq(resolve.to_path("assets/no%00.png"), nil, "an encoded control character names no file")
 
+      -- ── `/assets/a.png`, as a site generator writes it ──────────────────
+      touch(dir .. "/site/.git/HEAD")
+      touch(dir .. "/site/assets/both.png")
+      touch(dir .. "/site/content/assets/both.png")
+      touch(dir .. "/site/content/assets/beside doc.png")
+      local page = vim.fn.bufadd(dir .. "/site/content/page.md")
+      H.eq(resolve.to_path("/assets/both.png", page), dir .. "/site/assets/both.png", "the project comes first")
+      H.eq(
+        resolve.to_path("/assets/beside%20doc.png", page),
+        dir .. "/site/content/assets/beside doc.png",
+        "then the folder of the document"
+      )
+      H.eq(resolve.to_path("/assets/only-root.png", page), dir .. "/assets/only-root.png", "then the working directory")
+      -- (a drive letter cannot stand in the middle of a path)
+      if dir:sub(1, 1) == "/" then touch(dir .. "/site" .. dir .. "/assets/a.png") end
+      H.eq(resolve.to_path(dir .. "/assets/a.png", page), dir .. "/assets/a.png", "a path that exists as it is comes before all")
+      H.eq(resolve.to_path("/assets/nowhere.png", page), nil)
+      H.eq(resolve.to_path("//assets/both.png", page), nil, "an address without its scheme is no path")
+      H.eq(resolve.typed_path("/assets/only-root.png"), nil, "a typed absolute path means that file or none")
+
       -- ── a typed path is relative to the working directory ────────────────
       H.eq(resolve.path_or_cursor("assets/a.png"), dir .. "/assets/a.png", "`:Image replace assets/a.png` means the cwd's file")
     end)
