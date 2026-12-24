@@ -8,7 +8,8 @@
 --- What counts, the same rule as `:Image orphans`, widened from one document to all of them:
 ---  - a document is a Markdown or HTML file (`DOC_EXTENSIONS`)
 ---  - a paste folder is `<folder of a document>/<paste.dir>` (the folder itself when `paste.dir` is
----    empty). Only images directly in a paste folder are judged: an image anywhere else may well be
+---    empty), and a folder beside the document that `paste.existing_dir_names` names (`Resources`, in any
+---    case), where a paste goes instead when there is one. Only images directly in a paste folder are judged: an image anywhere else may well be
 ---    unlinked for a good reason (an icon the code loads)
 ---  - an image is referred to when any document below the root links it: `![alt](target)`,
 ---    `[text](target)`, a reference definition `[label]: target`, `<img src="target">`, `srcset="target 1x, …"`,
@@ -451,6 +452,17 @@ local function drop_doubtful(orphans, all_links, pause)
   end
 end
 
+---The folder names a paste prefers to `paste.dir` (`paste.existing_dir_names`), in lower case.
+---@return table<string, true>
+function M.resource_names()
+  local names = require("images.config").get().paste.existing_dir_names
+  local out = {}
+  for _, name in ipairs(type(names) == "table" and names or {}) do
+    if type(name) == "string" then out[name:lower()] = true end
+  end
+  return out
+end
+
 ---The scan as a coroutine body: `pause()` is called between steps and may yield.
 ---@param root string
 ---@param pause fun()
@@ -465,6 +477,9 @@ local function run(root, pause, opts)
 
   ---@type table<string, string[]>  folder -> the images directly in it
   local images_in = {}
+  local resource_names = M.resource_names()
+  ---@type table<string, string[]>  folder -> the folders in it that `paste.existing_dir_names` names
+  local resources_in = {}
   local docs, real_docs, entries, partial = {}, {}, 0, false
   local unreadable, reason ---@type string|nil, string|nil
   ---@type table<string, string>  file_key of a folder that was read -> the folder
@@ -498,6 +513,10 @@ local function run(root, pause, opts)
         local hidden = name:sub(1, 1) == "."
         local skip = M.SKIP_DIRS[name] or hidden and (not opts.hidden or M.SKIP_HIDDEN[name])
         if not skip then queue[#queue + 1] = path end
+        if resource_names[name:lower()] then
+          resources_in[dir] = resources_in[dir] or {}
+          table.insert(resources_in[dir], path)
+        end
       elseif kind == "file" then
         local ext = (name:match("%.([%w]+)$") or ""):lower()
         if M.DOC_EXTENSIONS[ext] then
@@ -546,6 +565,9 @@ local function run(root, pause, opts)
     for _, doc in ipairs(docs) do
       local doc_dir = doc:match("^(.*)/[^/]+$") or root
       paste_dirs[sub ~= "" and M.collapse(doc_dir .. "/" .. sub) or doc_dir] = true
+      for _, dir in ipairs(resources_in[doc_dir] or {}) do
+        paste_dirs[dir] = true
+      end
       local links = doc_links(doc, doc_dir, root, cache)
       if not links then
         -- too large or unreadable: its links are unknown
@@ -587,6 +609,10 @@ local function run(root, pause, opts)
     paste_dirs = {}
     for _, dir in ipairs(opts.dirs) do
       local known = walked[M.file_key(dir)]
+      if not known then -- a link to a folder of the project, or another case on macOS
+        local real = uv.fs_realpath(dir)
+        known = real and walked[M.file_key(M.norm(real))]
+      end
       if known then
         paste_dirs[known] = true
       elseif not partial then
