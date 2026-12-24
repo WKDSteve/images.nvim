@@ -79,6 +79,12 @@ return function(H)
       H.eq(marks[1].width, 10, cells .. ": as wide as the box")
       H.eq(vim.api.nvim_buf_get_lines(buf, 4, 5, false)[1], "", cells .. ": the buffer holds no picture")
 
+      -- ── `:colorscheme` keeps the colours ────────────────────────────────
+      local group = vim.api.nvim_buf_get_extmarks(buf, c.ns, 0, -1, { details = true })[1][4].virt_text[1][2]
+      local before = vim.api.nvim_get_hl(0, { name = group }).fg
+      H.ok(before ~= nil, cells .. ": the blocks have a colour")
+      vim.cmd("colorscheme default")
+      H.eq(vim.api.nvim_get_hl(0, { name = group }).fg, before, cells .. ": ... also after :colorscheme")
       c:clear()
       H.eq(#painted(c), 0, cells .. ": clear takes the picture away")
     end
