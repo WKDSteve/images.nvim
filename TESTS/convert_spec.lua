@@ -469,6 +469,45 @@ return function(H)
     H.falsy(plain_out, "…which a crop without it cannot")
   end
 
+  -- ── resize: an optimised animation stays whole ───────────────────────────
+  -- White 100x100, then a frame that is only a 20x20 black square at 60,60.
+  do
+    local anim = root .. "/optimised.gif"
+    local magick = require("images.proc").sync
+    local made = magick({
+      "magick",
+      "-size",
+      "100x100",
+      "xc:white",
+      "(",
+      "xc:white",
+      "-fill",
+      "black",
+      "-draw",
+      "rectangle 60,60 79,79",
+      ")",
+      "-layers",
+      "optimize",
+      anim,
+    }, { text = true })
+    H.eq(made.code, 0, "the animation is made: " .. tostring(made.stderr))
+    local small, small_err = await(function(cb)
+      convert.resize(anim, "50x50", cb)
+    end)
+    H.ok(small, "an animation is resized: " .. tostring(small_err))
+    local seen = magick({
+      "magick",
+      assert(small),
+      "-coalesce",
+      "-colorspace",
+      "gray",
+      "-format",
+      "%wx%h %[fx:p{35,35}.r<0.5?1:0]%[fx:p{10,10}.r<0.5?1:0];",
+      "info:",
+    }, { text = true })
+    H.eq(vim.trim(seen.stdout or ""), "50x50 00;50x50 10;", "the square is in its place in the second frame, and nowhere else")
+  end
+
   -- ── redact: the argv strips metadata ─────────────────────────────────────
   -- Painting pixels leaves a JPEG's EXIF thumbnail and a PNG's text chunks
   -- behind; the result itself is not checkable without reading metadata, so

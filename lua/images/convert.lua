@@ -552,7 +552,14 @@ function M.resize(path, spec, on_done)
   local ext = vim.fn.fnamemodify(path, ":e")
   local out = vim.fn.fnamemodify(path, ":r") .. ".scaled." .. (ext ~= "" and ext or "png")
 
-  run_magick({ "magick", path, "-resize", spec, out }, out, "resize", on_done)
+  local args = { "magick", path, "-resize", spec, out }
+  if ext:lower() == "gif" or ext:lower() == "webp" then
+    -- In an optimised animation a later frame is a small sub-image at an offset;
+    -- resized for itself it gets the wrong size or place. Whole frames instead,
+    -- made small again afterwards.
+    args = { "magick", path, "-coalesce", "-resize", spec, "-layers", "optimize", out }
+  end
+  run_magick(args, out, "resize", on_done)
 end
 
 --- Write a smaller copy next to the source ("photo.png" -> "photo.optimised.png").
