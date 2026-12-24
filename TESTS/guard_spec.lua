@@ -64,6 +64,16 @@ return function(H)
   guard.check()
   H.eq(#calls, 2, "reset() clears the warned flag, so the next check warns once more")
 
+  -- ── a view without block graphics says so each time ──────────────────────
+  calls = {}
+  guard.reset()
+  guard.pictures_only(":Image compare")
+  guard.pictures_only(":Image compare")
+  guard.check()
+  H.eq(#calls, 2, "pictures_only warns at every call, and spares check() its own warning")
+  H.contains(calls[1].msg, ":Image compare", "... naming the command")
+  H.contains(calls[1].msg, "no block graphics", "... and that nothing stands in for the picture")
+
   -- ── a capable terminal with nothing to add stays silent ──────────────────
   calls = {}
   guard.reset()

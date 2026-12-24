@@ -252,6 +252,7 @@ function M.open(path)
   -- Set before the window opens: its first draw already asks for the label.
   state = s
 
+  require("images.guard").pictures_only(":Image redact")
   local zen = require("images.zen")
   local ok = zen.open(target, {
     on_select = function(view, rect, cell)
@@ -261,8 +262,8 @@ function M.open(path)
       if state ~= s then return nil end
       return ("redact · %d box%s"):format(#s.boxes, #s.boxes == 1 and "" or "es")
     end,
-    -- The block-graphics fallback has no selection: on a terminal that does not
-    -- look image-capable, draw anyway, as `:Image redact` always did.
+    -- No block graphics: what has to go is not to be guessed from coloured cells. On a terminal that does not look
+    -- image-capable the picture is drawn anyway, as `:Image redact` always did, and `guard.pictures_only` says so.
     fallback = false,
   })
   local win = ok and zen.win() or nil

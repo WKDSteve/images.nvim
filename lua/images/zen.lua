@@ -24,6 +24,12 @@
 --- resized: its pixel size is what `images.anchor` fits the draw box against,
 --- and a crop is never larger than its source anyway.
 ---
+--- **Where the terminal cannot draw pictures the window shows block graphics**
+--- (`images.ascii.wanted`, the rule of `:Image show`): the same files -- the
+--- picture, a crop -- painted into the window's buffer through `images.canvas`,
+--- in the very box the terminal would have drawn them in, so zoom, pan,
+--- selection, saving and copying work as ever.
+---
 --- State is kept per window (`views`), not in module globals, so a later
 --- child window (a selection opened as its own zen) has somewhere to live.
 
@@ -80,6 +86,7 @@ end
 ---@field closing boolean|nil its WinClosed is running
 ---@field on_select ImagesNvim.ZenOnSelect|nil a host takes a confirmed selection instead of a child window (`:Image redact`)
 ---@field label (fun(view: ImagesNvim.ZenView): string|nil)|nil a host's part of the title, after the name
+---@field canvas Images.Canvas|nil block graphics in place of terminal pictures
 
 --- What a host does with a confirmed selection (`opts.on_select` of `M.open`):
 --- `rect` is in the original's pixels, `cell` the size one window cell covered
@@ -283,6 +290,61 @@ end
 
 -- ── Drawing ────────────────────────────────────────────────────────────────
 
+--- Where notes ("drawing …") are written over the empty window.
+local NOTE_NS = vim.api.nvim_create_namespace("images.zen.note")
+
+--- Write `lines` into the middle of the window.
+---@param view ImagesNvim.ZenView
+---@param lines string[]
+---@return nil
+local function note(view, lines)
+  local width, height = vim.api.nvim_win_get_width(view.win), vim.api.nvim_win_get_height(view.win)
+  require("images.canvas").text(view.buf, NOTE_NS, { cols = width, rows = height, col_off = 0, row_off = 0 }, lines)
+end
+
+---@param view ImagesNvim.ZenView
+---@param ok boolean
+---@param err string|nil
+---@return nil
+local function drawn(view, ok, err)
+  if ok then
+    view.draw_failed = nil
+    return
+  end
+  -- A deferred draw whose window was closed in the meantime (`q` right
+  -- after a resize) has nothing left to draw into: not an error.
+  if not alive(view) then return end
+  -- Said once per failure, not per attempt: the message is itself a float
+  -- over the picture, and its closing asks for a redraw (see open_view) --
+  -- a file deleted while shown would otherwise report itself forever.
+  if view.draw_failed then return end
+  view.draw_failed = true
+  notify().error(err or "could not display the image")
+end
+
+--- `path` as block graphics, in the box `picture_box` measures the mouse and a
+--- selection against. Drawing the same again costs nothing (`images.canvas`).
+---@param view ImagesNvim.ZenView
+---@param path string
+---@return nil
+local function paint(view, path)
+  local canvas = assert(view.canvas)
+  local width, height = vim.api.nvim_win_get_width(view.win), vim.api.nvim_win_get_height(view.win)
+  local shape = view.rect
+  if not shape then
+    -- No size in the header (an SVG): `M.dimensions_for` has asked ImageMagick for it, this is its remembered answer.
+    local info = require("images.info").collect(path)
+    if info and info.width and info.height then shape = { x = 0, y = 0, w = info.width, h = info.height } end
+  end
+  local box = shape and require("images.viewport").image_box(width, height, require("images.anchor").inset(), shape)
+    or { cols = width, rows = height, col_off = 0, row_off = 0 }
+  if not canvas.shown then note(view, { "drawing …" }) end
+  canvas:paint(path, box, function(ok, err)
+    if vim.api.nvim_buf_is_valid(view.buf) then vim.api.nvim_buf_clear_namespace(view.buf, NOTE_NS, 0, -1) end
+    drawn(view, ok, err)
+  end)
+end
+
 --- Draw `path` into `view`'s window at its current geometry. `defer = true`
 --- because on the first call the window has only just been opened — see
 --- `images.anchor`'s module docs for the reasoning.
@@ -309,6 +371,7 @@ local function draw(view, path)
   -- followed by a draw: `nvim_win_set_config` makes WezTerm drop the picture
   -- (measured 2026-10-20), and the queued draw puts it back.
   update_legend(view)
+  if view.canvas then return paint(view, path) end
   if view.queued == path then return end
   view.queued = path
   require("images.anchor").draw(view.win, "full", path, {
@@ -321,19 +384,7 @@ local function draw(view, path)
     end,
     on_done = function(ok, err)
       if view.queued == path then view.queued = nil end
-      if ok then
-        view.draw_failed = nil
-        return
-      end
-      -- A deferred draw whose window was closed in the meantime (`q` right
-      -- after a resize) has nothing left to draw into: not an error.
-      if not alive(view) then return end
-      -- Said once per failure, not per attempt: the message is itself a float
-      -- over the picture, and its closing asks for a redraw (see open_view) --
-      -- a file deleted while shown would otherwise report itself forever.
-      if view.draw_failed then return end
-      view.draw_failed = true
-      notify().error(err or "could not display the image")
+      drawn(view, ok, err)
     end,
   })
   -- Queued after anchor's own deferred draw (vim.schedule is FIFO): releases
@@ -1199,6 +1250,7 @@ end
 ---@field parent? ImagesNvim.ZenView the window a selection was cut from
 ---@field plain? boolean no viewport keys (zoom, pan, mouse, selection, save/copy)
 ---@field origin? ImagesNvim.ZenOrigin where `file` sits in the original
+---@field blocks? boolean block graphics instead of a terminal picture
 
 --- Open a zen window on `file`. Without `opts.parent` every other zen window
 --- is closed first; with one, the parent is hidden (keeping its view) and the
@@ -1226,11 +1278,12 @@ local function open_view(file, opts)
     require("images.terminal").clear()
   end
 
+  local blocks = opts.blocks or (parent ~= nil and parent.canvas ~= nil)
   local title = " " .. vim.fn.fnamemodify((opts.origin and opts.origin.file) or file, ":t") .. " "
   local win, buf = require("lib.nvim.window.make_scratch")({
     width = width,
     height = height,
-    modifiable = true,
+    modifiable = not blocks,
     title = title,
   })
   if not win or not buf then
@@ -1259,6 +1312,7 @@ local function open_view(file, opts)
     plain = opts.plain or (parent and parent.plain) or false,
     on_select = opts.on_select,
     label = opts.label,
+    canvas = blocks and require("images.canvas").new(buf, "zen") or nil,
   }
   views[win] = view
   current = win
@@ -1310,6 +1364,13 @@ local function open_view(file, opts)
     group = group,
     desc = "images.zen: draw again when a float over the picture closes",
   })
+  autocmd.create("WinScrolled", function()
+    if alive(view) and view.canvas then require("images.canvas").unscroll(win) end
+  end, {
+    group = group,
+    pattern = tostring(win),
+    desc = "images.zen: block graphics are not scrolled out of the window",
+  })
   autocmd.create("TabEnter", function()
     if alive(view) and vim.api.nvim_win_get_tabpage(win) == vim.api.nvim_get_current_tabpage() then show(view) end
   end, {
@@ -1324,6 +1385,7 @@ local function open_view(file, opts)
     -- `q` in the picture with the key list still open (focus moved back with
     -- <C-w>p): the list would otherwise stay up over nothing.
     close_help(view)
+    if view.canvas then view.canvas:clear() end
     -- A window closed while a selection sits on it (only a hidden window can
     -- be, e.g. by another plugin's "close all floats"): its descendants go
     -- with it, or its parent would come back under a still visible child.
@@ -1361,7 +1423,7 @@ end
 --- `keys = false` too: selecting is what such a window is for).
 --- `opts.label` adds the caller's part to the title. `opts.fallback = false`
 --- opens the window even where the terminal does not look image-capable,
---- instead of the block-graphics fallback, which has no selection.
+--- instead of showing block graphics: for a host that needs the real picture.
 ---@param path string|nil nil = the image under the cursor
 ---@param opts { width?: number, height?: number, viewport?: boolean, on_select?: ImagesNvim.ZenOnSelect, label?: fun(view: ImagesNvim.ZenView): string|nil, fallback?: boolean }|nil
 ---@return boolean ok
@@ -1375,14 +1437,9 @@ function M.open(path, opts)
   -- The same rule as `images.show`: where the terminal probably cannot draw
   -- and the block-graphics fallback is there, show that instead of an empty
   -- window. Otherwise draw anyway (`images.guard`: detection is a heuristic).
-  local display = cfg().display
   opts = opts or {}
-  if opts.fallback ~= false and not require("images.terminal").capability(display.assume_supported).ok then
-    local ascii_cfg = display.ascii_fallback or {}
-    if ascii_cfg.enabled ~= false and require("images.ascii").available() then return require("images").show(file) end
-  end
-
-  require("images.guard").check()
+  local blocks = opts.fallback ~= false and require("images.ascii").wanted()
+  if not blocks then require("images.guard").check() end
 
   -- Replace an already open zen window (stack and all) rather than stacking.
   return open_view(file, {
@@ -1391,6 +1448,7 @@ function M.open(path, opts)
     plain = opts.viewport == false,
     on_select = opts.on_select,
     label = opts.label,
+    blocks = blocks,
   })
 end
 

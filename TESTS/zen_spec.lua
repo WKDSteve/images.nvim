@@ -52,7 +52,7 @@ return function(H)
   -- Drawing stays unchecked as everywhere here: anchor/terminal/guard/info are
   -- stand-ins, the window itself is real.
   local stubbed =
-    { "images.anchor", "images.terminal", "images.guard", "images.info", "lib.nvim.notify", "images.ascii", "images" }
+    { "images.anchor", "images.terminal", "images.guard", "images.info", "lib.nvim.notify", "images.ascii", "images.canvas" }
   local saved = {}
   for _, name in ipairs(stubbed) do
     saved[name] = package.loaded[name]
@@ -76,7 +76,7 @@ return function(H)
       }, { __index = n })
     end,
   }, { __index = real_notify })
-  local cap_ok, ascii_ok, shown = true, false, {}
+  local cap_ok, ascii_ok, painted = true, false, {}
   package.loaded["images.terminal"] = {
     clear = function()
       clears = clears + 1
@@ -86,14 +86,19 @@ return function(H)
     end,
   }
   package.loaded["images.ascii"] = {
-    available = function()
-      return ascii_ok
+    wanted = function()
+      return not cap_ok and ascii_ok
     end,
   }
-  package.loaded["images"] = {
-    show = function(path)
-      shown[#shown + 1] = path
-      return true
+  package.loaded["images.canvas"] = {
+    text = function() end,
+    new = function()
+      return {
+        paint = function(_, path)
+          painted[#painted + 1] = path
+        end,
+        clear = function() end,
+      }
     end,
   }
   -- Lets the scheduled release of zen's draw slot run.
@@ -196,8 +201,7 @@ return function(H)
     H.eq(#errors, 1, "a draw settling after the window closed reports nothing")
     H.falsy(zen.resize(1), "resize without an open window is a no-op")
 
-    -- A terminal that probably cannot draw: the block fallback via
-    -- images.show, as `:Image show` does, instead of an empty window.
+    -- A terminal that probably cannot draw: block graphics in the same window (zen_blocks_spec.lua has the rest).
     local function floats()
       local n = 0
       for _, win in ipairs(vim.api.nvim_list_wins()) do
@@ -206,10 +210,11 @@ return function(H)
       return n
     end
     cap_ok, ascii_ok = false, true
-    local before = floats()
+    local before, sent = floats(), draws
     H.ok(zen.open(file), "no capability, fallback there: zen reports success")
-    H.eq(shown[1], file, "... and hands the image to images.show")
-    H.eq(floats(), before, "... without opening a zen window")
+    H.eq(painted[1], file, "... and paints the image as block graphics")
+    H.eq(floats(), before + 1, "... in a zen window")
+    H.eq(draws, sent, "... and sends nothing to the terminal")
     ascii_ok = false
     H.ok(zen.open(file), "no capability, no fallback: zen draws anyway")
     H.ok(zen.is_open(), "... in its window (detection is a heuristic)")
