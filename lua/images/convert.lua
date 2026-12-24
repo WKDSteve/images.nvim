@@ -91,9 +91,9 @@ function M.to_png(path)
   local stat = vim.uv.fs_stat(path)
   if not stat then return nil, "file not found: " .. path end
 
-  -- sha256 of path+mtime as the file name: collision-free enough for a cache,
+  -- sha256 of path+version as the file name: collision-free enough for a cache,
   -- and a changed SVG automatically gets a new key.
-  local key = vim.fn.sha256(path .. ":" .. tostring(stat.mtime and stat.mtime.sec or 0))
+  local key = vim.fn.sha256(path .. ":" .. require("images.cache").version(stat))
   local out = cache_dir() .. "/" .. key .. ".png"
 
   if vim.uv.fs_stat(out) then
@@ -138,7 +138,7 @@ function M.shrink(path, px)
   local dir = vim.fn.stdpath("cache") .. "/images.nvim/shrunk"
   require("lib.nvim.fs.mkdirp")(dir)
   require("images.cache").schedule_sweep()
-  local key = vim.fn.sha256(("%s:%d:%d:%d"):format(path, stat.mtime and stat.mtime.sec or 0, stat.size, px))
+  local key = vim.fn.sha256(("%s:%s:%d"):format(path, require("images.cache").version(stat), px))
   local out = dir .. "/" .. key .. ".png"
   if vim.uv.fs_stat(out) then
     require("images.cache").touch(out)

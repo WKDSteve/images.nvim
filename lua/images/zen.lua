@@ -181,7 +181,7 @@ end
 local function crop_key(file, rect)
   local st = vim.uv.fs_stat(file)
   if not st then return nil end
-  return table.concat({ file, tostring(st.mtime and st.mtime.sec or 0), require("images.viewport").geometry(rect) }, "\0")
+  return table.concat({ file, require("images.cache").version(st), require("images.viewport").geometry(rect) }, "\0")
 end
 
 -- ── Legend ─────────────────────────────────────────────────────────────────

@@ -59,6 +59,15 @@ function M.files(name)
   return out
 end
 
+---Which version of a file a cache entry was made from: the modification time to the nanosecond and the size.
+---Whole seconds are not enough: a file saved twice within one keeps its key, and the old picture is shown for good.
+---@param stat uv.fs_stat.result
+---@return string
+function M.version(stat)
+  local mtime = stat.mtime or {}
+  return ("%d.%09d:%d"):format(mtime.sec or 0, mtime.nsec or 0, stat.size or 0)
+end
+
 ---Count and bytes of every cache (what `:checkhealth images` reports).
 ---@return table<string, { count: integer, bytes: integer }>
 function M.stats()

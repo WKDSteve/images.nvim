@@ -101,7 +101,7 @@ end
 --- of them sharing a name would serve the wrong one for as long as the cache
 --- lives, which is forever.
 ---@param path string
----@param mtime integer seconds
+---@param mtime integer|string which version of the file, see `images.cache.version`
 ---@param page integer
 ---@param dpi integer
 ---@return string
@@ -118,7 +118,7 @@ end
 function M.cache_file(path, page, dpi)
   local stat = vim.uv.fs_stat(path)
   if not stat then return nil, "file not found: " .. path end
-  local key = M.cache_key(path, stat.mtime and stat.mtime.sec or 0, page, dpi)
+  local key = M.cache_key(path, require("images.cache").version(stat), page, dpi)
   return cache_dir() .. "/" .. key .. ".png"
 end
 
