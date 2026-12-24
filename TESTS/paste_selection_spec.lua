@@ -54,6 +54,10 @@ return function(H)
   r = paste_over("vf]", { "[b] c" })
   H.ok(r[1]:find("![\\[b\\]](assets/shot.png)", 1, true) ~= nil, "brackets in the selection are escaped: " .. r[1])
 
+  -- one character of several bytes at the end of the selection, and a line that holds a zero byte
+  r = paste_over("vee", { "zwei Füß\0 x" })
+  H.eq(r[1], "![zwei Füß](assets/shot.png)\0 x", "a selection beside a zero byte")
+
   -- The document changes while the picture is captured (a screenshot takes seconds).
   ---@param edit fun(buf: integer)
   ---@return string[]
