@@ -233,6 +233,8 @@ touched a lot of images, not on every save.
 - **One thing does not count:** a link in Markdown or HTML (`[](…)`, `[label]: …`, `src`,
   `href`, `poster`, `data`, a relative `import` or `require`) that leads to **another
   file of the same name**, which exists. In `.mdx`, `.qmd` and `.rmd` even that one counts.
+- **`icon@2x.png` is in use when `icon.png` is**, in the same folder and with the same extension (also `@3x`, `@1.5x`):
+  whatever shows the one takes the other by itself.
 - **In every encoding and form:** UTF-8, UTF-16 with or without a mark at its beginning, Latin-1, accents composed or
   decomposed (macOS), `%28`, `\u0028`, `&#40;`, `\/`. In a text that is no UTF-8 a name with characters outside ASCII
   counts as soon as the rest of it fits.
