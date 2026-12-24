@@ -301,9 +301,7 @@ return function(H)
   vim.uv.fs_unlink(added)
   H.eq(opened, 0, "known from the scan before")
   write("docs/big.data", ("x"):rep(203))
-  list, result = found()
-  H.eq(list, "", "a large text may name anything")
-  H.contains(result.reason or "", "/big.data")
+  H.eq((found()), all, "a large text is searched")
   index.MAX_DOC_BYTES = max
   vim.uv.fs_unlink(blob)
 

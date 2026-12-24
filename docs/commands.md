@@ -223,13 +223,14 @@ touched a lot of images, not on every save.
 - **One thing does not count:** a link in Markdown or HTML (`[](…)`, `[label]: …`, `src`,
   `href`, `poster`, `data`, a relative `import` or `require`) that leads to **another
   file of the same name**, which exists. In `.mdx`, `.qmd` and `.rmd` even that one counts.
+- **A file over 16 MiB** is searched in parts and never read as a whole. In a Markdown or HTML document of that
+  size the name anywhere is enough, also without its extension and in a link to another file.
 - **A document that another one includes** (`{{< include part.md >}}`, `--8<-- "part.md"`) is searched for
   names too, its links start from the other folder.
 - **In doubt an image is in use.** A name that is put together when the page is built
   (`${name}-dark.png`, `import.meta.glob("./*.png")`) counts for every image it may be. A link that leads to no file counts for every
   image of that name, and `/assets/a.png` for every `…/assets/a.png`: the top of the site may be
-  `public` or `static`. When a folder or a document cannot be read, a
-  text file is larger than 16 MiB, or the project
+  `public` or `static`. When a folder or a file cannot be read, or the project
   has more than 50,000 entries, nothing is offered and the message says why.
 - **`:Image orphans` moves to the trash** of the system, after a question (default: No). When there
   is no trash or it fails, the file stays where it is and the message says so; nothing is ever

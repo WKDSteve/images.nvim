@@ -137,10 +137,10 @@ return function(H)
     local list, result = found()
     H.eq(list, "", label .. ": nothing is marked")
     H.eq(result.partial, true, label)
-    H.contains(result.reason or "", "document too large or not readable: " .. root .. "/style.css", label)
+    H.contains(result.reason or "", "file not readable: " .. root .. "/style.css", label)
   end
   write("style.css", "nothing of it, and longer\n")
-  local open, max = vim.uv.fs_open, index.MAX_DOC_BYTES
+  local open = vim.uv.fs_open
   ---@diagnostic disable-next-line: duplicate-set-field
   vim.uv.fs_open = function(path, ...)
     if vim.endswith(path, "/style.css") then return nil, "EACCES", "EACCES" end
@@ -148,9 +148,6 @@ return function(H)
   end
   refuses("not readable")
   vim.uv.fs_open = open
-  index.MAX_DOC_BYTES = 20
-  refuses("too large")
-  index.MAX_DOC_BYTES = max
   H.contains((found()), "left.png", "readable again")
 
   vim.fn.delete(root, "rf")

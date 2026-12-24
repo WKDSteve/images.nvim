@@ -213,13 +213,13 @@ return function(H)
   H.eq(cut.partial, true)
   H.eq(rels(cut.orphans), "", "no orphan from a partial walk")
 
-  -- so does a document too large to read
+  -- a document too large to be read as a whole is searched for the names
   local max_bytes = index.MAX_DOC_BYTES
   index.MAX_DOC_BYTES = 10
   local unread = index.scan_sync(root)
   index.MAX_DOC_BYTES = max_bytes
-  H.eq(unread.partial, true)
-  H.eq(rels(unread.orphans), "")
+  H.eq(unread.partial, false)
+  H.eq(rels(unread.orphans), "", "`b` and `f` without the extension stand in every text")
 
   -- ── in the background ─────────────────────────────────────────────────────
   local slice = index.SLICE_MS
