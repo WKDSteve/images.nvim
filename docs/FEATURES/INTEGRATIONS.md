@@ -270,16 +270,15 @@ flowchart LR
 What counts:
 
 - A **document** is a Markdown or HTML file (`.md`, `.markdown`, `.mdx`, `.qmd`, `.rmd`, `.html`, `.htm`).
-- In `.mdx`, `.qmd` and `.rmd` documents, style sheets, components, templates, scripts and settings of a site, `.rst`, `.adoc`, `.tex`, `.ipynb` and other markup files, in the front matter of a document and in
-  addresses of the project's own repository at GitHub, the **name** of the image is enough, see
-  [commands.md](../commands.md#image-orphans).
+- The **name** of the image anywhere in the text of a document or of another text file of the project is enough,
+  see [commands.md](../commands.md#image-orphans).
 - A **paste folder** is `<folder of a document>/<paste.dir>` (the folder itself when `paste.dir` is
   empty). Only images directly in a paste folder are judged: an icon somewhere else that the code loads
   is unlinked for a good reason.
 - An image is **referred to** when any document below the root of the tree links it: `![alt](target)`,
   `[text](target)`, a reference definition `[label]: target`, `<img src="target">` or `srcset="target 1x, …"` (also over several lines), relative to the
   document, absolute, or from the root (`/docs/a.png`); or embeds it the Obsidian way (`![[name.png]]`,
-  which names a file wherever it lies). A link that leads to no file counts for every image of that name. Every doubt goes one way: a link that might mean an image
+  which names a file wherever it lies). A link that leads to no file counts for every image of that name, one that leads to another file of the name does not. Every doubt goes one way: a link that might mean an image
   counts, because a badge on an image that is in use would invite deleting it.
 
 The tree asks for a badge while it draws a line, so that answer is a table lookup. The table is filled by

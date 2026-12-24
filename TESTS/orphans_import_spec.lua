@@ -150,7 +150,64 @@ return function(H)
   keeps("page.mdx", 'if (extension === ".webp") {}', all) -- names none
 
   keeps("page.md", 'import pic from "../other/assets/pic.png"', all) -- leads to another file
-  keeps("page.md", "pic.png in the text is no link", all)
+
+  -- ── Markdown and HTML: the name anywhere in the text ──────────────────────
+  for _, text in ipairs({
+    "the screenshot is in pic.png",
+    "```{figure} assets/pic.png\n:name: x\n```", -- MyST
+    "```{image} pic.png\n```",
+    ":::{figure} /static/PIC.png\n:::",
+    "```{image} assets/pic.*\n```", -- Sphinx chooses the format
+    "`cp assets/pic.{png,webp} there`",
+    "{{< figure src=pic.png >}}", -- Hugo
+    "{{< figure src=../other/assets/pic.png >}}",
+    '{{% figure src="../other/assets/pic.png" %}}',
+    "{{< video assets/pic.png >}}", -- Quarto
+    "\\includegraphics{assets/pic.png}",
+    "![](https://example.org/pic.png)",
+    "![](../other/assets/none/pic.png)",
+  }) do
+    keeps("page.md", text)
+    keeps("page.html", text)
+  end
+  -- ── the only name that says nothing: a link to another file of this name, which is there ──
+  for _, text in ipairs({
+    "![](../other/assets/pic.png)",
+    "![](<../other/assets/pic.png>)",
+    "[x](../other/assets/pic.png 'title')",
+    "[b]: ../other/assets/pic.png",
+    '<img src="../other/assets/pic.png">',
+    "<a href = ../other/assets/pic.png>",
+    "<img poster='../other/assets/pic.png'>",
+    "const x = require('../other/assets/pic.png')",
+  }) do
+    keeps("page.md", text, all)
+    keeps("page.md", text .. "\n\nand pic.png", rest)
+    keeps("page.md", "ẞ " .. text) -- lower case is of another length: in doubt used
+  end
+  -- another file that is gone in the meantime, with the document as it was
+  local moved = write("docs/page.md", "![](../other/assets/pic.png)\n")
+  H.eq((found()), all)
+  vim.uv.fs_rename(root .. "/other/assets/pic.png", root .. "/other/assets/gone.png")
+  H.eq((found()), rest, "the link leads nowhere now")
+  vim.uv.fs_rename(root .. "/other/assets/gone.png", root .. "/other/assets/pic.png")
+  vim.uv.fs_unlink(moved)
+
+  -- ── a TeX command names it without the extension, in every kind of file ───
+  for _, text in ipairs({
+    "\\includegraphics{assets/pic}",
+    "\\includegraphics[width=.5\\textwidth]{assets/PIC}",
+    "\\includegraphics[width=5cm]\n  {pic}",
+    "\\includegraphics{\\figures/pic}",
+    "\\epsfig{file=assets/pic,width=5cm}",
+    "\\externalfigure[pic]",
+  }) do
+    for _, file in ipairs({ "page.md", "page.qmd", "page.Rmd", "page.html", "page.ipynb", "page.tex" }) do
+      keeps(file, text)
+    end
+  end
+  keeps("page.md", "\\includegraphics{assets/pi}", all)
+  keeps("page.md", "{assets/pic}", all) -- no command
 
   -- ── a link without the extension, which Pandoc and Quarto add ─────────────
   keeps("page.qmd", "![](assets/pic)")
@@ -164,7 +221,7 @@ return function(H)
   keeps("page.md", '--8<-- "part.md"')
   keeps("page.Rmd", "```{r, child='../other/part.md'}\n```")
   keeps("page.Rmd", "```{r, child=c('../other/part.md')}\n```")
-  keeps("page.md", "part.md is mentioned", all)
+  keeps("page.md", "part.md is mentioned", all) -- its link leads to the image beside it
   vim.uv.fs_unlink(part)
   part = write("other/chapter.md", "![](assets/pic.png)\n")
   keeps("page.qmd", "{{< include /chapter.md >}}")
@@ -178,7 +235,7 @@ return function(H)
   for ext in
     (
       "astro vue svelte jsx tsx js ts mjs yml yaml toml json xhtml xml asc txt org norg wiki typ textile mdown mdc "
-      .. "njk liquid hbs ejs pug erb php styl pcss Rnw R py jl svg"
+      .. "canvas excalidraw njk liquid hbs ejs pug erb php styl pcss Rnw R py jl svg"
     ):gmatch("%S+")
   do
     keeps("page." .. ext, 'x "@/assets/pic.png"')

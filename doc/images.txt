@@ -332,9 +332,10 @@ Calling |images.setup()| is optional when using `opts`.
                         and offer to delete one. Only considers images in
                         `paste.dir`, not those in a "Resources" folder
                         (`paste.existing_dir_names`). In doubt an image is in use: its name
-                        in an .mdx, .qmd or .rmd document,
-                        in a style sheet, an .rst, .adoc, .tex or .ipynb file
-                        or in front matter is enough, and when the
+                        anywhere in the text of a document, a style sheet, a
+                        script or another text file of the project is enough
+                        (unless a link leads to another file of that name,
+                        which exists), and when the
                         project cannot be read to the end, nothing is offered
                         and the message says why.
                         Deletion always asks for confirmation first.

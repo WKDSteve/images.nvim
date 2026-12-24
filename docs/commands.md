@@ -209,21 +209,19 @@ touched a lot of images, not on every save.
   the working directory when it holds the document, otherwise the document's
   own folder. The list names the folder that was searched.
 - **Asked** are all Markdown and HTML files below it, documents with unsaved
-  changes and the open buffer: Markdown links and reference definitions, `src`,
-  `srcset`, `href` and `poster` in HTML, `![[name.png]]`, escaped names
-  (`my%20pic.png`), and any quoted path (`import x from "./a.png"`). Folders `node_modules`, `target`, `dist`, `build` and those of version
-  control and tools (`.git`, `.cache`, `.venv`, …) are not entered. Files
-  without an extension and data files such as `.csv` are not read.
-- **A name in the text is enough** in `.mdx`, `.qmd` and `.rmd` documents, whatever refers
-  to it (`import`, `require`, a component, a shortcode, a code chunk, an alias such as `@/…`),
-  in style sheets (`.css`, `.scss`, `.sass`, `.less`), components (`.astro`, `.vue`, `.svelte`, `.jsx`,
-  `.tsx`), templates, scripts (`.js`, `.ts`, `.r`, `.py`, `.jl`), source code and settings (`.yml`, `.toml`, `.json`)
-  of a site, other markup (`.org`, `.norg`, `.wiki`, `.txt`, `.typ`), `.svg`,
-  `.rst`, `.adoc`, `.tex`, `.ipynb` and the front matter of a Markdown document: the
-  file name as it is or encoded (`my%20pic.png`), in any case, in TeX also without its
-  extension (`\includegraphics{plot}`). So is an address of the project's own
-  repository at GitHub (`raw.githubusercontent.com/…`, `github.com/…/raw/…`); other
-  web addresses are no files.
+  changes and the open buffer, and the other text files of the project: style
+  sheets, components, templates, scripts, source code, settings, other markup,
+  notebooks, `.canvas`, `.excalidraw` and `.svg`. Folders `node_modules`, `target`,
+  `dist`, `build` and those of version control and tools (`.git`, `.cache`, `.venv`, …)
+  are not entered. Files without an extension and data files such as `.csv` are not read.
+- **The file name anywhere in the text is enough**, as it is or encoded
+  (`my%20pic.png`), in any case: in a link, an `import`, a component, a shortcode, a
+  MyST block, a web address, a sentence. So is `pic.*`, and as the argument of a TeX
+  command the name without its extension (`\includegraphics{plot}`), in `.tex` files
+  that name anywhere.
+- **One thing does not count:** a link in Markdown or HTML (`[](…)`, `[label]: …`, `src`,
+  `href`, `poster`, `data`, a relative `import` or `require`) that leads to **another
+  file of the same name**, which exists. In `.mdx`, `.qmd` and `.rmd` even that one counts.
 - **A document that another one includes** (`{{< include part.md >}}`, `--8<-- "part.md"`) is searched for
   names too, its links start from the other folder.
 - **In doubt an image is in use.** A name that is put together when the page is built

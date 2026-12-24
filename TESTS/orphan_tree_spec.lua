@@ -45,13 +45,13 @@ return function(H)
       "# Doc",
       "![a](assets/a.png)",
       '<img src="assets/c%20d.png" alt="html, with an escaped space">',
-      "![from the root](/assets/root.png) and ![web](https://example.org/assets/b.png)",
+      "![from the root](/assets/root.png) and ![web](https://example.org/assets/other.png)",
       '![titled](assets/t.png "a title")',
       "",
     }, "\r\n")
   )
   write("assets/a.png")
-  write("assets/b.png") -- nobody links it: an orphan (the web link of the same name is no file)
+  write("assets/b.png") -- nobody links it: an orphan
   write("assets/c d.png")
   write("assets/root.png")
   write("assets/t.png")
@@ -188,12 +188,13 @@ return function(H)
   vim.api.nvim_buf_delete(open, { force = true })
 
   -- a second scan reads no document again; a written one is read, and only that one
+  H.eq(rels(index.scan_sync(root).orphans), "assets/b.png\nsub/assets/f.png", "fixture: b.png is looked up again")
   local read_before = index.stats.docs_read
   H.eq(rels(index.scan_sync(root).orphans), "assets/b.png\nsub/assets/f.png", "the same answer from the cache")
   H.eq(index.stats.docs_read, read_before, "an unchanged project costs no document read")
   write("wiki/page.md", "![[w.png]] and [[sub/assets/v.png|x]] and now ![[f.png]] as well\n")
   H.eq(rels(index.scan_sync(root).orphans), "assets/b.png", "a written document is read again")
-  H.eq(index.stats.docs_read, read_before + 1, "... and only that one")
+  H.eq(index.stats.docs_read, read_before + 2, "... and only that one, for its links and for the names in it")
   write("wiki/page.md", "![[w.png]] and [[sub/assets/v.png|with a path and an alias]]\n")
   vim.uv.fs_unlink(root .. "/sub/note.md")
   H.eq(
