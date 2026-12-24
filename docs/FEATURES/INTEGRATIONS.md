@@ -274,7 +274,7 @@ What counts:
   addresses of the project's own repository at GitHub, the **name** of the image is enough, see
   [commands.md](../commands.md#image-orphans).
 - A **paste folder** is `<folder of a document>/<paste.dir>` (the folder itself when `paste.dir` is
-  empty), and a folder beside the document that `paste.existing_dir_names` names (`Resources`). Only images directly in a paste folder are judged: an icon somewhere else that the code loads
+  empty). Only images directly in a paste folder are judged: an icon somewhere else that the code loads
   is unlinked for a good reason.
 - An image is **referred to** when any document below the root of the tree links it: `![alt](target)`,
   `[text](target)`, a reference definition `[label]: target`, `<img src="target">` or `srcset="target 1x, …"` (also over several lines), relative to the

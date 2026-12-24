@@ -326,14 +326,12 @@ Calling |images.setup()| is optional when using `opts`.
                         so is a factor above 8 (`200` is a percentage typo).
                         Animated images are read by their first frame.
 
-:Image orphans          Find image files in `paste.dir`, and in the folders
-                        beside the document that `paste.existing_dir_names`
-                        names ("Resources"), that no document of
+:Image orphans          Find image files in `paste.dir` that no document of
                         the project (the repository, else the working
                         directory or the document's folder) links anymore,
                         and offer to delete one. Only considers images in
-                        those folders, the ones this plugin itself writes
-                        into. In doubt an image is in use: its name
+                        `paste.dir`, not those in a "Resources" folder
+                        (`paste.existing_dir_names`). In doubt an image is in use: its name
                         in a style sheet, an .rst, .adoc, .tex or .ipynb file
                         or in front matter is enough, and when the
                         project cannot be read to the end, nothing is offered

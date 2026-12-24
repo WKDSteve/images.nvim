@@ -66,7 +66,7 @@ Delete an image link while editing and the file is left behind on disk
 — nothing in this plugin deletes a file just because a link to it
 disappeared, and rightly so (an accidental undo of the deletion, with the
 file already gone, would be much worse). Periodically, `:Image orphans`
-finds every file in `paste.dir` (or `Resources`) that no document of the project links and
+finds every file in `paste.dir` that no document of the project links and
 offers to delete them one at a time. Worth running before a commit that
 touched a lot of images, not on every save.
 
