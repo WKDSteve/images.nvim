@@ -215,7 +215,7 @@ return {
     show_on_open = false,
   },
 
-  -- The disk caches (svg, pdf, remote) are swept once per session: files older than `max_age_days`
+  -- The disk caches (svg, pdf, remote, shrunk) are swept once per session: files older than `max_age_days`
   -- go, then the oldest of a cache until it fits `max_size_mb`.
   cache = {
     max_age_days = 30,

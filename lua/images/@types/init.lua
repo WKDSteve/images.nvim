@@ -148,7 +148,7 @@
 ---@field extensions? string[] extensions treated as images
 ---@field display?    ImagesNvim.DisplayOpts
 ---@field paste?      ImagesNvim.PasteOpts
----@field cache?      ImagesNvim.CacheOpts disk cache housekeeping (svg, pdf, remote)
+---@field cache?      ImagesNvim.CacheOpts disk cache housekeeping (svg, pdf, remote, shrunk)
 ---@field ocr?        ImagesNvim.OcrOpts
 ---@field export?     ImagesNvim.ExportOpts          `:Image export <dir|glob>`: when it asks before a large set
 ---@field process?    ImagesNvim.ProcessOpts external programs: call timeout and magick resource limits

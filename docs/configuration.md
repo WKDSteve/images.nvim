@@ -397,7 +397,7 @@ mtime, page and dpi.
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `max_age_days` | `30` | The disk caches (`svg`, `pdf`, `remote` under `stdpath("cache")/images.nvim`) are swept once per session: files older than this many days go |
+| `max_age_days` | `30` | The disk caches (`svg`, `pdf`, `remote` and `shrunk`, the reduced copies of large photos, under `stdpath("cache")/images.nvim`) are swept once per session: files older than this many days go |
 | `max_size_mb` | `200` | After that, the oldest files of a cache go until it fits this many megabytes |
 
 ## process
