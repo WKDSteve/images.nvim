@@ -143,6 +143,21 @@ return function(H)
     -- ── ++bin: the bytes, in an ordinary buffer ────────────────────────────
     vim.cmd.edit(vim.fn.fnameescape(file))
     H.eq(real(view.file_of(0)), real(file), "back in the picture buffer")
+    -- ── :w <other file>: the description never lands in a file ─────────────
+    local other = dir .. "/other.png"
+    local damaged = {}
+    for _, command in ipairs({ "write!", "1,1write!", "write >>", "wq!" }) do
+      write(other, PNG)
+      vim.cmd("split")
+      local wrote, write_err = pcall(vim.cmd, command .. " " .. vim.fn.fnameescape(other))
+      if read(other) ~= PNG then damaged[#damaged + 1] = command end
+      if wrote then damaged[#damaged + 1] = command .. " is silent" end
+      if not wrote then H.contains(tostring(write_err), "++bin", command .. ": the message says what to do") end
+      vim.cmd("silent! only!")
+    end
+    H.eq(table.concat(damaged, ", "), "", "another picture is not overwritten with the description")
+    H.eq(real(view.file_of(0)), real(file), "still the picture buffer")
+
     vim.cmd("edit ++bin")
     H.contains(text(), "IHDR", "++bin reads the bytes")
     H.eq(vim.bo.buftype, "", "an ordinary buffer again")
@@ -156,6 +171,9 @@ return function(H)
     H.eq(view.file_of(0), nil, "no longer a picture buffer")
     vim.cmd("silent write!")
     H.eq(read(file), PNG, "writing the bytes back changes nothing")
+    vim.fn.delete(other)
+    vim.cmd("silent write " .. vim.fn.fnameescape(other))
+    H.eq(read(other), PNG, "...and the bytes can be written to another file")
 
     -- ── `nvim -b`: the buffer is binary already, the bytes come unchanged ────
     vim.cmd("bwipeout!")

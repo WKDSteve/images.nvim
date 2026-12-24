@@ -6,7 +6,8 @@
 --- the picture, sized to the window.
 ---
 --- **The file is never at risk.** The buffer is `nofile` and not modifiable, so `:w` and `:w!` are refused; it
---- does not hold the bytes, so it could not write the image back anyway. `:edit ++bin` (and `nvim -b`) reads
+--- does not hold the bytes, so it could not write the image back anyway. `:w other.png` is refused too
+--- (`refuse_writes`): Neovim would write the description into that file. `:edit ++bin` (and `nvim -b`) reads
 --- the bytes into a normal buffer instead.
 ---
 --- A terminal picture lives in cells Neovim does not know about, so it is drawn again after the events that
@@ -57,12 +58,32 @@ function M.file_of(buf)
   return views[buf]
 end
 
+--- Its own group: it stays with a buffer that shows a picture, also when `register` runs again.
+local WRITE_GROUP = "images.buffer_view.write"
+
+--- Refuse `:w <other file>`, `:1,2w <file>` and `:w >> <file>` from a picture buffer. 'buftype' refuses only
+--- `:w` to the buffer's own name; under another one the description would be written, over a picture with `!`.
+--- An Ex command, not a Lua callback, so that the message comes without a traceback.
+---@param buf integer
+---@return nil
+local function refuse_writes(buf)
+  local group = vim.api.nvim_create_augroup(WRITE_GROUP, { clear = false })
+  vim.api.nvim_clear_autocmds({ group = group, buffer = buf })
+  vim.api.nvim_create_autocmd({ "BufWriteCmd", "FileWriteCmd", "FileAppendCmd" }, {
+    group = group,
+    buffer = buf,
+    command = "echoerr '[images] this buffer shows the picture, it does not hold it: copy the file, or :edit ++bin first'",
+    desc = "images: the description of a picture is not written to a file",
+  })
+end
+
 --- The bytes after all (`++bin`, `-b`): what Neovim would have done without this module.
 ---@param buf integer
 ---@param path string
 ---@return nil
 local function read_bytes(buf, path)
   views[buf] = nil
+  vim.api.nvim_clear_autocmds({ group = vim.api.nvim_create_augroup(WRITE_GROUP, { clear = false }), buffer = buf })
   vim.bo[buf].buftype = ""
   vim.bo[buf].modifiable = true
   -- Reading a file is nothing `u` can take back: it would leave the empty buffer, one `:w` from an empty file.
@@ -107,6 +128,7 @@ local function on_read(ev)
   if vim.bo[buf].binary or vim.go.binary or vim.v.cmdarg:find("++bin", 1, true) then return read_bytes(buf, path) end
 
   views[buf] = path
+  refuse_writes(buf)
   vim.bo[buf].buftype = "nofile"
   vim.bo[buf].swapfile = false
   vim.bo[buf].modifiable = true

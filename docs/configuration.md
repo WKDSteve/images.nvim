@@ -164,7 +164,7 @@ With `true`, `:edit picture.png` (and `jpg`, `jpeg`, `gif`, `webp`, `bmp`: whate
 `svg`, which stays text) shows the picture, sized to the window, instead of the bytes. It is drawn again after a
 resize, a tab switch, focus coming back or a float closing, and removed when the window shows something else.
 
-The buffer is read-only and is never written: `:w` and `:w!` are refused, so the file cannot be damaged.
+The buffer is read-only and is never written: `:w` and `:w!` are refused, and so is `:w other.png` (it would write the description, not the picture), so the file cannot be damaged.
 `:edit ++bin` (or `nvim -b`) reads the bytes into an ordinary buffer. A terminal that cannot show pictures gets the
 file name, size and that hint as text. `:Image` commands used in such a buffer (`info`, `zen`, `ocr`, ...) mean
 the shown file.
