@@ -171,6 +171,10 @@ function M.targets_in_line(line)
     for target in line:gmatch("src%s*=%s*'([^']+)'") do
       out[#out + 1] = target
     end
+    -- HTML needs no quotes around a value without spaces
+    for target in line:gmatch("src%s*=%s*([^%s\"'>][^%s\"'>]*)") do
+      out[#out + 1] = target
+    end
   end
   return out
 end
