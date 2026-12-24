@@ -149,6 +149,19 @@ return function(H)
   keeps("page.qmd", 'knitr::include_graphics(paste0("assets/", name, ".webp"))', "it's.png|left.png|pic.png")
   keeps("page.qmd", 'knitr::include_graphics(sprintf("assets/pic%02d.webp", 1))', "it's.png|left.png|pic.png")
   keeps("page.mdx", 'if (extension === ".webp") {}', all) -- names none
+  for _, case in ipairs({ -- a variable without braces
+    { "run.sh", "show assets/$name-dark.webp" },
+    { "run.sh", 'show "assets/$name.webp"' },
+    { "page.php", '<img src="assets/$name-dark.webp">' },
+    { "run.bat", "start assets\\%name%-dark.webp" },
+    { "run.bat", "start assets\\%dir%.webp" }, -- begins like `%d`
+    { "main.c", 'printf("assets/pic%i.webp", 1);' },
+  }) do
+    keeps(case[1], case[2], "it's.png|left.png|pic.png")
+  end
+  keeps("run.sh", "show assets/$name-light.webp", all)
+  keeps("page.txt", "assets/%c3%a4.webp", all) -- an encoded letter is no variable
+  keeps("page.md", "![](assets/$IMAGES_NO_SUCH_VAR-dark.webp)", all) -- a link shows the file the variable leads to
 
   keeps("page.md", 'import pic from "../other/assets/pic.png"', all) -- leads to another file
 

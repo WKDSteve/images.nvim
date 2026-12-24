@@ -231,7 +231,8 @@ touched a lot of images, not on every save.
 - **A document that another one includes** (`{{< include part.md >}}`, `--8<-- "part.md"`) is searched for
   names too, its links start from the other folder.
 - **In doubt an image is in use.** A name that is put together when the page is built
-  (`${name}-dark.png`, `import.meta.glob("./*.png")`) counts for every image it may be. A link that leads to no file counts for every
+  (`${name}-dark.png`, `import.meta.glob("./*.png")`; in scripts and code also `$name.png` and `%name%.png`) counts for
+  every image it may be. A link that leads to no file counts for every
   image of that name, and `/assets/a.png` for every `…/assets/a.png`: the top of the site may be
   `public` or `static`. When a folder or a file cannot be read or
   disappears during the search, or the project

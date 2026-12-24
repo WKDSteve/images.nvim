@@ -487,15 +487,23 @@ local function quoted_targets(text, add, pause)
 end
 
 ---What an extension stands behind when the name before it is put together at run time: `${name}.png`, `{{ x }}.png`,
----`plot%02d.png`, `name + ".png"`, `paste0("plot", i, ".png")`. The second result is what is fixed of the name.
+---`$name.png`, `%name%.png`, `plot%02d.png`, `name + ".png"`, `paste0("plot", i, ".png")`. The result is what is fixed
+---of the name.
 ---@param before string  the text before the extension, lower case
 ---@param after string  the text behind it
+---@param is_code boolean  `$name` and `%name%` are variables (a link in Markdown shows the file they lead to, see `target_files`)
 ---@return string|nil fixed
-local function computed(before, after)
+local function computed(before, after, is_code)
   -- `.*` first: it finds the last one without trying every place before it
   local start = before:match(".*()[/\\%s\"'`]") or 0
   local token = before:sub(start + 1)
-  local fixed = token:match("}([^}]*)$") or token:match("%%0?%d?[ds](.*)$") -- not `%20d`
+  local fixed = token:match("}([^}]*)$")
+  if not fixed and is_code then
+    fixed = token:match("%$[%a_][%w_]*([^$]*)$") -- shell, PHP, PowerShell
+    local variable, rest_of_name = token:match("%%([%a_][%w_]*)%%([^%%]*)$") -- a batch file, not `%c3%a4`
+    if variable and not variable:find("^%x%x$") then fixed = rest_of_name end
+  end
+  fixed = fixed or token:match("%%0?%d?[dis](.*)$") -- not `%20d`
   if fixed then return fixed end
   -- the end of a name that begins with a quote, and something is joined before it (`+`, `..`, `.`, or `,` in a call)
   if not before:find("^[\"'`]", start) then return nil end
@@ -512,13 +520,14 @@ end
 ---@param extensions table<string, true>
 ---@param pause fun()
 ---@param add fun(ending: string)
-local function computed_names(lower, extensions, pause, add)
+---@param is_code boolean  see `computed`
+local function computed_names(lower, extensions, pause, add, is_code)
   for extension in pairs(extensions) do
     local dotted = "." .. extension
     local at = lower:find(dotted, 1, true)
     while at do
       if not lower:find("^%.?%w", at + #dotted) then -- `x.png.part` is no image
-        local fixed = computed(lower:sub(math.max(1, at - 128), at - 1), lower:sub(at + #dotted, at + #dotted + 32))
+        local fixed = computed(lower:sub(math.max(1, at - 128), at - 1), lower:sub(at + #dotted, at + #dotted + 32), is_code)
         if fixed then add(fixed .. dotted) end
       end
       pause()
@@ -1141,7 +1150,7 @@ local function name_search(names, root, pause)
         for name in pairs(only or names) do
           if vim.endswith(vim.fn.tolower(name), bare) then found[name] = true end
         end
-      end)
+      end, source.dir == nil)
       if source.tex then
         for stem, of in pairs(spelled.stems) do
           if part:find(stem, 1, true) then hit(of, only) end
