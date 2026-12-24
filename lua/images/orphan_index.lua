@@ -1448,6 +1448,8 @@ local function run(root, pause, opts)
       elseif kind == "link" and resolve.is_image(name) then
         -- whoever shows the link needs the file behind it
         linked_images[#linked_images + 1] = uv.fs_realpath(path)
+        -- and a drawing may show another image, as one that is no link
+        if name:lower():match("%.svg$") and uv.fs_stat(path) then sources[#sources + 1] = { path = path } end
       elseif kind == "link" then
         local ext = (name:match("%.([%w]+)$") or ""):lower()
         local st, _, lost = uv.fs_stat(path)
