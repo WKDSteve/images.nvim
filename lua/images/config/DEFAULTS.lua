@@ -121,6 +121,13 @@ return {
         select_drag = "<LeftMouse>",
         select = "v",
         back = "<BS>",
+        -- The next and previous picture of the document (or of the gallery
+        -- the window was opened from), a count skips that many. A picture
+        -- from the net stands there as its address until `load` asks for it;
+        -- with nothing to load the same key takes a selection.
+        next = "n",
+        prev = "p",
+        load = "<CR>",
         -- Save what is shown to a PNG (`gs`) or copy it as an image (`gy`); cut
         -- from the original at full resolution.
         save = "gs",
@@ -135,9 +142,10 @@ return {
     remote = {
       -- Off by default: hovering a remote image link should not fire a network
       -- request without consent -- the same principle as "load external
-      -- images" in mail clients. See images.remote. Applies to `:Image show
-      -- <url>`/hover only, not to gallery/compare/browse/zen, which do not
-      -- support remote images yet.
+      -- images" in mail clients. See images.remote. Also when on, one request
+      -- needs one explicit call for exactly that picture (`:Image show`/`zen`
+      -- on it, choosing it, comparing it, the load key): lists, previews,
+      -- the gallery and paging show the address and ask nothing.
       enabled = false,
       timeout_ms = 10000,
       max_bytes = 20 * 1024 * 1024,

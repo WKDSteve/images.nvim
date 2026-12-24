@@ -1,0 +1,152 @@
+-- TESTS/remote_no_request_spec.lua — listing pictures and turning pages sends no request.
+--
+-- Remote pictures are on, and everything down to the download program is real: counted is every start of curl or
+-- wget and every look-up of a host's address, the two things a request begins with. The count itself is checked at
+-- the end of each part, by the one call that is meant to ask.
+
+---@diagnostic disable: duplicate-set-field
+
+---@param H table harness from TESTS/harness.lua
+return function(H)
+  local images, terminal = require("images"), require("images.terminal")
+  local executable = require("lib.nvim.cross.executable")
+  local real = {
+    system = vim.system,
+    exists = executable.exists,
+    lookup = vim.uv.getaddrinfo,
+    draw = terminal.draw,
+    draw_many = terminal.draw_many,
+    select = vim.ui.select,
+    notify = vim.notify,
+  }
+  require("images.config").setup({
+    display = { assume_supported = true, terminal_probe = false, remote = { enabled = true, allow_private_hosts = true } },
+  })
+
+  local requests, lookups, said = {}, 0, {}
+  executable.exists = function(name)
+    return name == "curl"
+  end
+  vim.system = function(argv, _, on_exit)
+    requests[#requests + 1] = table.concat(argv, " ")
+    vim.schedule(function()
+      on_exit({ code = 22, signal = 0, stdout = "404\n", stderr = "" })
+    end)
+    return { kill = function() end }
+  end
+  vim.uv.getaddrinfo = function(...)
+    lookups = lookups + 1
+    return real.lookup(...)
+  end
+  terminal.draw = function()
+    return true
+  end
+  terminal.draw_many = function(placements)
+    return #placements, {}
+  end
+  vim.notify = function(msg)
+    said[#said + 1] = tostring(msg)
+  end
+
+  ---@param what string
+  local function none(what)
+    vim.wait(30)
+    H.eq(#requests, 0, what .. ": no request, got " .. table.concat(requests, " | "))
+    H.eq(lookups, 0, what .. ": no host looked up")
+  end
+  --- The counter counts: `what` is an explicit call, and asks once.
+  ---@param what string
+  local function one(what)
+    vim.wait(1000, function()
+      return #requests > 0
+    end, 5)
+    vim.wait(30)
+    H.eq(#requests, 1, what .. ": one request")
+    H.contains(requests[1] or "", "@h.example/", what .. ": for that picture")
+    requests, lookups, said = {}, 0, {}
+  end
+  local function press(keys)
+    vim.api.nvim_feedkeys(vim.keycode(keys), "x", false)
+  end
+
+  local passed, failure = pcall(H.tmpdir, function(dir)
+    dir = vim.fs.normalize(dir)
+    for _, name in ipairs({ "a.png", "b.png" }) do
+      H.write(dir .. "/" .. name, require("images.testcard").build(64, 36))
+    end
+    --- A fresh address each time: one in the cache would need no request.
+    local function url(name)
+      return ("https://user:pw@h.example/%d/%s.png?token=s3cret"):format(vim.uv.hrtime(), name)
+    end
+    local function document(...)
+      H.write(dir .. "/doc.md", "")
+      local buf = vim.fn.bufadd(dir .. "/doc.md")
+      vim.fn.bufload(buf)
+      vim.api.nvim_set_current_buf(buf)
+      local lines = {}
+      for i, target in ipairs({ ... }) do
+        lines[i] = ("![%d](%s)"):format(i, target)
+      end
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+      vim.bo[buf].modified = false
+      vim.api.nvim_win_set_cursor(0, { 1, 6 })
+    end
+
+    -- ── :Image list ────────────────────────────────────────────────────────
+    local offered
+    vim.ui.select = function(items, opts, on_choice)
+      offered = { choose = on_choice, items = items, lines = vim.tbl_map(opts.format_item, items) }
+    end
+    -- ui.nvim's own window, where it is there, is not what this is about
+    local kit = package.loaded["ui.kit"]
+    package.loaded["ui.kit"] = {}
+    document("a.png", url("x"), "b.png", url("y"))
+    images.list()
+    none(":Image list")
+    H.eq(#offered.items, 4, "the list has files and addresses")
+    H.contains(offered.lines[2], "https://h.example/", "an address is listed as such")
+    H.falsy(table.concat(offered.lines):find("s3cret") or table.concat(offered.lines):find("pw"), "... without its secrets")
+    offered.choose(offered.items[2])
+    one("choosing it")
+    document(url("only"))
+    offered = nil
+    images.list()
+    none(":Image list with one picture, from the net")
+    H.ok(offered, "... which is offered, not shown unasked")
+    package.loaded["ui.kit"] = kit
+
+    -- ── :Image next / prev, information, counting ──────────────────────────
+    document("a.png", url("x"), "b.png", url("y"))
+    for _ = 1, 5 do
+      images.step(1)
+    end
+    images.step(-1)
+    none(":Image next/prev")
+
+    -- ── zen: turning pages ─────────────────────────────────────────────────
+    vim.api.nvim_win_set_cursor(0, { 1, 6 })
+    require("images.zen").open()
+    for _ = 1, 9 do
+      press("n")
+    end
+    press("3p")
+    press("p")
+    press("?")
+    press("q")
+    none("zen, back and forth")
+    while require("images.zen").origin().url == nil do
+      press("n")
+    end
+    none("zen on the placeholder")
+    press("<CR>")
+    one("zen, the load key")
+    require("images.zen").close()
+  end)
+  require("images.zen").close()
+  images.clear()
+  vim.system, vim.uv.getaddrinfo, executable.exists = real.system, real.lookup, real.exists
+  terminal.draw, terminal.draw_many = real.draw, real.draw_many
+  vim.ui.select, vim.notify = real.select, real.notify
+  require("images.config").setup(nil)
+  if not passed then error(failure, 0) end
+end
