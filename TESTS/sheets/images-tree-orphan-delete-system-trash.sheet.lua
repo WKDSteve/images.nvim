@@ -1,15 +1,13 @@
 -- Feature images.tree-orphan-delete (TESTS/sheets/features.lua), in a tree without a trash
--- (`features.trash.enabled = false` of filetree.nvim): images.nvim asks itself, with the editor's own confirm
--- prompt, and moves the image to the trash of the system (here the folder `_G.bin`). Cancel keeps the file and its
--- badge; Trash moves it, the tree is told and the badge and the count go.
+-- (`features.trash.enabled = false` of filetree.nvim): images.nvim asks itself, in the dialog of
+-- lib.nvim, and moves the image to the trash of the system (here the folder `_G.bin`). No keeps the file and its
+-- badge; Yes moves it, the tree is told and the badge and the count go.
 return {
   id = "images.tree-orphan-delete-system-trash",
   feature = "images.tree-orphan-delete",
-  title = "images.nvim: without a trash in the tree the delete asks in a confirm prompt and moves to the trash of the system",
+  title = "images.nvim: without a trash in the tree the delete asks in a dialog and moves to the trash of the system",
   task = "images.nvim/abnahme-orphan-images-in-the-own-tree",
   engine = "rpc",
-  -- the subject is images.nvim's own vim.fn.confirm: let it show its prompt instead of "cancelled"
-  prompts = "real",
   sizes = { { rows = 24, cols = 100 } },
   requires = {
     {
@@ -29,31 +27,36 @@ return {
       note = "the image nobody links has its badge",
     },
 
-    -- Cancel
+    -- No
     { lua = [[_G.right_click(_G.site .. "/docs/assets/unused.png")]], note = "a right click on the image" },
     { wait = [[#_G.floats() > 0]], timeout = 5000, note = "the context menu is open" },
     {
       expect = [[_G.menu_on("Delete this unreferenced image")]],
       note = "it offers to delete the unreferenced image",
     },
-    { input = "<CR>", note = "pick the entry" },
-    { prompt = "confirm", timeout = 5000, note = "images.nvim asks whether to move the image to the trash" },
-    { screen = "confirm", note = "the question as the editor shows it" },
-    { input = "c", note = "Cancel" },
-    { wait = [[_G.exists(_G.site .. "/docs/assets/unused.png")]], timeout = 5000, note = "Cancel keeps the file" },
+    { keys = "<CR>", note = "pick the entry" },
+    {
+      wait = [[_G.float_text():find("Move this image to the trash", 1, true) ~= nil]],
+      timeout = 5000,
+      note = "images.nvim asks whether to move the image to the trash",
+    },
+    { screen = "question", note = "the question names the image" },
+    { keys = "<CR>", note = "<CR> on the focused button: No is the safe default" },
+    { wait = [[_G.exists(_G.site .. "/docs/assets/unused.png")]], timeout = 5000, note = "No keeps the file" },
     {
       expect = [[_G.row_has(_G.site .. "/docs/assets/unused.png", "orphan")]],
       note = "and its badge",
     },
     { wait = [[#_G.floats() == 0]], timeout = 5000, note = "the menu is gone" },
 
-    -- Trash
+    -- Yes
     { lua = [[_G.right_click(_G.site .. "/docs/assets/unused.png")]], note = "a right click on the image again" },
     { wait = [[#_G.floats() > 0]], timeout = 5000 },
     { expect = [[_G.menu_on("Delete this unreferenced image")]] },
-    { input = "<CR>", note = "pick the entry again" },
-    { prompt = "confirm", timeout = 5000 },
-    { input = "t", note = "Trash" },
+    { keys = "<CR>", note = "pick the entry again" },
+    { wait = [[_G.float_text():find("Move this image to the trash", 1, true) ~= nil]], timeout = 5000 },
+    { keys = "l", note = "move to Yes" },
+    { keys = "<CR>", note = "and confirm" },
     {
       wait = [[not _G.exists(_G.site .. "/docs/assets/unused.png")]],
       timeout = 5000,
@@ -74,6 +77,6 @@ return {
     { expect = [[_G.eq(_G.loud(), "")]], note = "nothing was said at warning level" },
   },
   judge = {
-    "The confirm prompt names the image and says that no document links it",
+    "The dialog names the image and says that no document links it",
   },
 }

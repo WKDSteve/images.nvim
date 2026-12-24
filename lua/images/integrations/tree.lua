@@ -52,6 +52,9 @@ M.RESCAN = "images.orphan.rescan"
 ---How long after the last change a scan starts, in milliseconds.
 M.DEBOUNCE_MS = 400
 
+---How many images the question names.
+local MAX_NAMES = 10
+
 ---How long the verdict on several images holds while they go to the trash one after the other, in milliseconds.
 M.JUDGED_MS = 1000
 
@@ -522,6 +525,8 @@ function M.delete(paths)
 
   local trash = tree_trash()
   if trash then
+    -- the judgement took a moment: what was typed in it must not answer the question of the tree
+    require("images.question").drop_typed()
     local ok, err = pcall(trash.delete_current, { paths = targets })
     if not ok then say("the trash of the tree failed: " .. tostring(err), vim.log.levels.WARN) end
     return targets
@@ -530,16 +535,15 @@ function M.delete(paths)
   local orphans = require("images.orphans")
   local names, stamps = {}, {}
   for _, path in ipairs(targets) do
-    names[#names + 1] = "  " .. vim.fs.basename(path)
+    if #names < MAX_NAMES then names[#names + 1] = "  " .. vim.fs.basename(path) end
     stamps[path] = orphans.stamp(path)
   end
+  if #targets > #names then names[#names + 1] = ("  … and %d more"):format(#targets - #names) end
   local question = ("Move %s to the trash (no document links %s)?\n%s"):format(
     #targets == 1 and "this image" or (#targets .. " images"),
     #targets == 1 and "it" or "them",
     table.concat(names, "\n")
   )
-  if vim.fn.confirm(question, "&Trash\n&Cancel", 2) ~= 1 then return targets end
-
   local moved, failed = 0, {}
   stale = 0
   local judged_at
@@ -575,7 +579,9 @@ function M.delete(paths)
       step(at + 1)
     end)
   end
-  step(1)
+  require("images.question").ask(question, "move to the trash", function(yes)
+    if yes then step(1) end
+  end)
   return targets
 end
 
