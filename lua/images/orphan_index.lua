@@ -161,6 +161,17 @@ function M.file_key(path)
   return IS_WINDOWS and path:lower() or path
 end
 
+---Whether a path or a link leads to another computer: `//server/share`, `\\server\share`, or `//cdn.example.org/a.png`,
+---which is a web address in a page. To Windows both are the same, and a look at one goes to the network.
+---@param path string
+---@return boolean
+function M.is_network(path)
+  return path:match("^[/\\][/\\]") ~= nil
+end
+
+---What to say about a project there: its paths are not told apart from those of this computer.
+M.NO_NETWORK = "network paths are not supported: "
+
 ---Take `.` and `..` out of a normalized path. A `..` above the top is dropped.
 ---@param path string
 ---@return string
@@ -205,6 +216,7 @@ function M.target_path(target, doc_dir, root, relative)
   end)
   target = target:gsub("\\", "/")
   if target == "" then return nil end
+  if M.is_network(target) then return nil end
   if target:match("^%a:/") then return M.collapse(M.norm(target)) end
   if target:sub(1, 1) == "/" then return M.collapse(target), M.collapse(root .. target) end
   if target:sub(1, 1) == "~" then return nil end
@@ -268,6 +280,7 @@ function M.target_files(target, doc_dir, root, relative)
   local out = {}
   -- `file:///home/me/a.png`, `file:///C:/a.png`
   target = target:gsub("^%s*[fF][iI][lL][eE]:/*", "/"):gsub("^/(%a:/)", "%1")
+  if M.is_network(target) then return out end
   -- the home folder of whoever wrote it: no path here, but the name counts (see the module description)
   if target:match("^~[^/\\]*[/\\]") then target = "./" .. target end
   local function add(text)
@@ -1590,6 +1603,10 @@ end
 local function run(root, pause, opts, ask)
   opts = opts or {}
   root = M.norm(root)
+  if M.is_network(root) then
+    local why = M.NO_NETWORK .. root
+    return { root = root, orphans = {}, partial = true, unreadable = root, reason = why, images = 0, docs = 0 }
+  end
   local resolve = require("images.resolve")
   local sub = require("images.config").get().paste.dir
   sub = type(sub) == "string" and sub:gsub("\\", "/"):gsub("^/+", ""):gsub("/+$", "") or ""
