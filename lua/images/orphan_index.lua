@@ -14,11 +14,11 @@
 ---  - an image is referred to when any document below the root links it: `![alt](target)`,
 ---    `[text](target)`, a reference definition `[label]: target`, `<img src="target">`, `srcset="target 1x, …"`,
 ---    relative to the document, absolute, or from the root (`/docs/a.png`); or embeds it the Obsidian way,
----    `![[name.png]]`, which names a file wherever it lies. Remote targets are no files, except
----    addresses of the project's own repository at GitHub
----  - and when its name stands anywhere in a style sheet, another kind of document, a component, a template, a script or
----    a settings file (`TEXT_EXTENSIONS`), an MDX, Quarto or R Markdown document (`CODE_DOCUMENTS`) or the front matter of a Markdown document, plain or encoded, in any case
+---    `![[name.png]]`, which names a file wherever it lies
+---  - and when its name stands anywhere in the text of a document or of a file of `TEXT_EXTENSIONS`, plain or
+---    encoded, in any case; as the argument of a TeX command also without its extension
 ---
+--- One thing is no reference: a link in Markdown or HTML that leads to another file of the same name, which exists.
 --- A link that leads to no file (`$WIKI/a.png`, a path of the published site, a folder that was moved) says
 --- nothing about which file it means: an image of the same name counts as linked then.
 ---
@@ -41,8 +41,8 @@ local uv = vim.uv
 ---@type table<string, true>
 M.DOC_EXTENSIONS = { md = true, markdown = true, mdx = true, qmd = true, rmd = true, html = true, htm = true }
 
----Documents whose text is searched for the name of an image besides: what they link goes through imports, components,
----shortcodes and code chunks as well (`import x from "@/a.png"`, `{{< video a.png >}}`), and those can mean any path.
+---Documents in which every name of an image counts, also in a link that leads to another file of this name: what they
+---link goes through imports, components and code chunks, and those can mean any path (`import x from "@/a.png"`).
 ---@type table<string, true>
 M.CODE_DOCUMENTS = { mdx = true, qmd = true, rmd = true }
 
@@ -73,7 +73,7 @@ for ext in
     -- a program beside its README loads `assets/icon.png` too
     .. "lua vim rs go c h cc cpp cxx hpp hh m mm cs java kt kts swift dart rb pl pm sh bash zsh fish ps1 bat cmd "
     .. "gd tscn tres ex exs hs ml clj scala zig nim nix qml ui qrc glsl cmake gradle ini cfg conf desktop iss nsi plist "
-    .. "json jsonc json5 webmanifest yml yaml toml"
+    .. "json jsonc json5 webmanifest yml yaml toml canvas excalidraw"
   ):gmatch("%S+")
 do
   M.TEXT_EXTENSIONS[ext] = false
@@ -508,18 +508,15 @@ end
 ---@field nsec integer
 ---@field targets string[][]  for each link the files it may mean (keys as `file_key` makes them)
 ---@field names string[]  the file names it embeds the Obsidian way, lower case
----@field front? string  its front matter
 ---@field stems table<string, true>  last parts of link targets without an extension, lower case
 ---@field includes string[]  documents it takes in, as written
----@field endings table<string, true>  ends of image names it puts together, lower case, see `computed_names`
----@field urls { repo: string, path: string }[]  addresses of files at GitHub, lower case
 
 ---What is known of a file whose text is searched.
 ---@class Images.OrphanIndex.TextFile
 ---@field size integer
 ---@field sec integer
 ---@field nsec integer
----@field hits table<string, boolean>  by file name (lower case): whether the text holds it
+---@field hits table<string, Images.OrphanIndex.Hit|false>  by file name: whether the text holds it
 
 ---Per scanned root: a link from the root (`/docs/a.png`) is resolved against it, so the links of one
 ---document are another list below another root. A tree view scans one root per tree it shows.
@@ -555,22 +552,6 @@ local function image_extensions()
   return out
 end
 
----The front matter of a document: from a first line `---` or `+++` to the next one.
----@param text string
----@return string|nil
-local function front_matter(text)
-  local fence, from = text:match("^\239?\187?\191?%s*([-+][-+][-+])[ \t]*\r?\n()")
-  if fence ~= "---" and fence ~= "+++" then return nil end
-  local stop = text:find("\n" .. fence, from - 1, true)
-  return stop and text:sub(from, stop) or nil
-end
-
----Addresses of a file in a repository at GitHub, by host: the repository and the path in it.
-local GITHUB = {
-  ["raw.githubusercontent.com/"] = "^[^/]+/([^/]+)/(.+)$",
-  ["github.com/"] = "^[^/]+/([^/]+)/%a+/(.+)$", -- `raw` and `blob`
-}
-
 ---What a text links. Only what can be an image is kept.
 ---@param text string
 ---@param doc_dir string
@@ -578,7 +559,7 @@ local GITHUB = {
 ---@param pause fun()
 ---@return Images.OrphanIndex.DocLinks links  without the size and time of a file
 local function text_links(text, doc_dir, root, pause)
-  local links = { targets = {}, names = {}, urls = {}, endings = {}, stems = {}, includes = {}, front = front_matter(text) }
+  local links = { targets = {}, names = {}, stems = {}, includes = {} }
   local images, seen = image_extensions(), {}
   ---@param name string
   local function is_image(name)
@@ -621,20 +602,6 @@ local function text_links(text, doc_dir, root, pause)
   after_each(text, "url(", pause, function(rest) -- CSS in a `style`
     add((rest:match("^[^)\r\n]*"):gsub("^%s*[\"']?", ""):gsub("[\"']?%s*$", "")))
   end)
-  pause()
-  local lower = text:lower()
-  pause()
-  computed_names(lower, images, pause, function(ending)
-    links.endings[ending] = true
-  end)
-  for host, form in pairs(GITHUB) do
-    after_each(lower, host, pause, function(rest)
-      local url = rest:match("^[^\r\n\"'<>)]*")
-      if url:find("(", 1, true) then url = rest:match("^[^\r\n\"'<>]*") end
-      local repo, path = url:match(form)
-      if repo then links.urls[#links.urls + 1] = { repo = repo, path = path } end
-    end)
-  end
   after_each(text, "[[", pause, function(rest)
     local inner = rest:match("^[^%]]+%]%]")
     for _, name in ipairs(inner and M.wiki_names_in_line("[[" .. inner) or {}) do
@@ -678,6 +645,15 @@ local function doc_links(path, doc_dir, root, cache, pause)
   return links
 end
 
+---Where the links of a document start from, when what its links mean is certain (see `CODE_DOCUMENTS`).
+---@param path string
+---@param dir string  the folder of the document
+---@return string|nil
+local function link_dir(path, dir)
+  local ext = (path:match("%.(%w+)$") or ""):lower()
+  return M.DOC_EXTENSIONS[ext] and not M.CODE_DOCUMENTS[ext] and dir or nil
+end
+
 ---The links in documents that are open with unsaved changes: an image pasted a moment ago is linked
 ---there and not on disk yet. They count in addition to what the file on disk links.
 ---@param root string normalized
@@ -692,10 +668,9 @@ local function unsaved_links(root, pause)
       local ext = (path:match("%.([%w]+)$") or ""):lower()
       if M.is_document(ext) and vim.startswith(M.file_key(path), M.file_key(root):gsub("/*$", "/")) then
         local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-        if M.DOC_EXTENSIONS[ext] then out[#out + 1] = text_links(text, path:match("^(.*)/[^/]+$") or root, root, pause) end
-        if not M.DOC_EXTENSIONS[ext] or M.CODE_DOCUMENTS[ext] then
-          texts[#texts + 1] = { text = text, tex = M.TEXT_EXTENSIONS[ext] }
-        end
+        local dir = path:match("^(.*)/[^/]+$") or root
+        if M.DOC_EXTENSIONS[ext] then out[#out + 1] = text_links(text, dir, root, pause) end
+        texts[#texts + 1] = { text = text, tex = M.TEXT_EXTENSIONS[ext], dir = link_dir(path, dir) }
       end
     end
   end
@@ -711,26 +686,34 @@ local function same_file(a, b)
   return real_a ~= nil and real_b ~= nil and M.file_key(M.norm(real_a)) == M.file_key(M.norm(real_b))
 end
 
----Take out of `orphans` every image whose name may be one that a document puts together, or that it links
----without the extension.
+---Take out of `orphans` every image that a document links without the extension.
 ---@param orphans table<string, true>
 ---@param all_links Images.OrphanIndex.DocLinks[]
-local function drop_computed(orphans, all_links)
-  local endings = {}
-  for _, links in ipairs(all_links) do
-    for ending in pairs(links.endings) do
-      endings[ending] = true
-    end
-  end
+local function drop_stems(orphans, all_links)
   for image in pairs(orphans) do
     local stem = vim.fn.tolower(image:match("([^/]+)%.[^./]*$") or "")
     for _, links in ipairs(all_links) do
       if links.stems[stem] then orphans[image] = nil end
     end
-    for ending in pairs(endings) do
-      if vim.endswith(vim.fn.tolower(image), ending) then orphans[image] = nil end
+  end
+end
+
+---Whether a link to one of `files` may mean `image`, which has the name of one of them: it leads to no file, or to
+---the image by another way. `/img/a.png` starts at the top of the site, which may be any folder (`public`,
+---`static`): also one of several that hold such a file.
+---@param image string
+---@param files string[]  the readings of one link
+---@return boolean
+local function may_mean(image, files)
+  local there = false
+  for _, file in ipairs(files) do
+    if vim.endswith(M.file_key(image), file) then return true end
+    if uv.fs_stat(file) then
+      if same_file(file, image) then return true end
+      there = true
     end
   end
+  return not there
 end
 
 ---Take out of `orphans` what a link of the same name may mean: one that leads to no file, or to the image
@@ -747,26 +730,11 @@ local function drop_doubtful(orphans, all_links, pause)
     table.insert(by_name[name], image)
   end
   if not next(by_name) then return end
-  ---`/img/a.png` starts at the top of the site, which may be any folder (`public`, `static`): also one of several
-  ---that hold such a file.
-  ---@param image string
-  ---@param files string[]
-  local function from_site(image, files)
-    return vim.iter(files):any(function(file)
-      return vim.endswith(M.file_key(image), file)
-    end)
-  end
   for _, links in ipairs(all_links) do
     for _, files in ipairs(links.targets) do
       for _, file in ipairs(files) do
-        local images = by_name[(file:match("([^/]+)$") or ""):lower()]
-        if images then
-          local there = vim.iter(files):find(function(f)
-            return uv.fs_stat(f) ~= nil
-          end)
-          for _, image in ipairs(images) do
-            if not there or from_site(image, files) or same_file(there, image) then orphans[image] = nil end
-          end
+        for _, image in ipairs(by_name[(file:match("([^/]+)$") or ""):lower()] or {}) do
+          if may_mean(image, files) then orphans[image] = nil end
         end
       end
       pause()
@@ -779,9 +747,42 @@ end
 ---@field path? string  the file it is in ...
 ---@field text? string  ... or the text itself
 ---@field tex? boolean  search for the name without its extension too
+---@field dir? string  the folder its links start from: a link to another file of the same name is no hit then
 
 ---How much of a text is searched in one step.
 local SEARCH_BYTES = 256 * 1024
+
+---How far before a name the beginning of the link is looked for.
+local LEAD_BYTES = 512
+
+---What stands right before the target of a link.
+local LINK_LEADS = { "%]%(%s*<?$", "%]:%s*<?$", "%f[%w]from%s*[\"']$", "%f[%w]import%s*[\"']$", "%f[%w]require%(%s*[\"']$" }
+for _, attribute in ipairs({ "src", "href", "poster", "data" }) do
+  LINK_LEADS[#LINK_LEADS + 1] = "%f[%w]" .. attribute .. "%s*=%s*[\"']?$"
+end
+
+---The files that the link means whose target ends with the name from `first` to `last`, or nil when the name stands
+---somewhere else: in the text, in a shortcode, in a web address.
+---@param text string
+---@param first integer
+---@param last integer
+---@param dir string
+---@param root string
+---@return string[]|nil
+local function linked_files(text, first, last, dir, root)
+  local before = text:sub(math.max(1, first - LEAD_BYTES), first - 1)
+  local start = before:match(".*()[%s\"'`<>()%[%]{}|=]")
+  if not start then return nil end
+  local lead = before:sub(math.max(1, start - 32), start):lower()
+  local is_link = vim.iter(LINK_LEADS):any(function(pattern)
+    return lead:find(pattern) ~= nil
+  end)
+  -- a shortcode looks its file up in folders of its own
+  if not is_link or before:find("{[{%%][^}]*$") then return nil end
+  local target = before:sub(start + 1) .. text:sub(first, last)
+  if target:find("^%a[%w+.-]+:") then return nil end
+  return M.target_files(target, dir, root)
+end
 
 ---The spellings of a file name in a text, lower case: as it is, encoded for a URL, escaped for TeX and HTML.
 ---@param name string
@@ -796,38 +797,104 @@ local function spellings(name)
     (lower:gsub("_", "\\_")),
     (lower:gsub("&", "&amp;")),
     (lower:gsub("'", "\\'")),
+    -- Sphinx and MyST choose the format themselves, a shell or a glob takes several
+    (lower:gsub("%.[^.]*$", ".*")),
+    (lower:gsub("%.[^.]*$", ".{")),
   }
 end
+
+---Every argument of a TeX command in `text` that may be the name of a file without its extension
+---(`\includegraphics[width=5cm]{img/plot}`), as Markdown, Quarto and notebooks allow it too.
+---@param text string  lower case
+---@param pause fun()
+---@param add fun(stem: string)
+local function tex_arguments(text, pause, add)
+  if not text:find("\\", 1, true) then return end
+  text = text:gsub("\\([_&%%#$])", "%1")
+  ---@param argument string
+  local function add_argument(argument)
+    local function add_path(path)
+      add((vim.trim(path):gsub("^[\"']", ""):gsub("[\"']$", ""):gsub("%.$", ""):match("([^/]*)$")))
+    end
+    add_path(argument)
+    if not argument:find("[,=]") then return end
+    for part in argument:gmatch("[^,=]+") do -- `\epsfig{file=plot,width=5cm}`
+      add_path(part)
+    end
+  end
+  after_each(text, "\\", pause, function(rest)
+    if not rest:find("^%a") or not rest:find("[%]}]") then return end
+    local behind = rest:match("^%a+([^%[%]{}]*)[%]}]") -- `{\figures/plot}`
+    if behind then add_argument(behind) end
+    for argument in rest:gmatch("[%[{]([^%[%]{}]*)[%]}]") do
+      add_argument(argument)
+    end
+  end)
+end
+
+---What a search found out about a name: true, or the files that each link with this name may mean (see `may_mean`).
+---@alias Images.OrphanIndex.Hit true|string[][]
 
 ---Make a search for many file names at once: it stops at every image extension in the text and looks up what
 ---stands before it, so that its time does not grow with the number of names.
 ---@param names table<string, true>
+---@param root string
 ---@param pause fun()
----@return fun(text: string, tex?: boolean): table<string, true> search  answers the names the text holds
-local function name_search(names, pause)
-  local by_spelling, extensions, lengths, longest = {}, {}, {}, 0
+---@return fun(source: Images.OrphanIndex.Source, text: string): table<string, Images.OrphanIndex.Hit> search  answers the names the text holds
+local function name_search(names, root, pause)
+  local by_spelling, by_stem, extensions, lengths, longest = {}, {}, { [".*"] = true, [".{"] = true }, {}, 0
   for name in pairs(names) do
     for _, spelling in ipairs(spellings(name)) do
       by_spelling[spelling] = by_spelling[spelling] or {}
       by_spelling[spelling][name] = true
       lengths[#spelling] = true
       longest = math.max(longest, #spelling)
+      local stem = spelling:gsub("%.[^.]*$", "")
+      by_stem[stem] = by_stem[stem] or {}
+      by_stem[stem][name] = true
     end
     extensions[vim.fn.tolower(name:match("%.[^.]*$") or name)] = true
   end
-  return function(text, tex)
-    local found = {}
+  return function(source, text)
+    local found, seen = {}, {} ---@type table<string, Images.OrphanIndex.Hit>, table<string, true>
+    ---@param of table<string, true>|nil
+    local function hit(of)
+      for name in pairs(of or {}) do
+        found[name] = true
+      end
+    end
+    ---@param of table<string, true>
+    ---@param files string[]
+    local function hit_link(of, files)
+      for name in pairs(of) do
+        local key = name .. "\0" .. table.concat(files, "\0")
+        if found[name] ~= true and not seen[key] then
+          found[name] = found[name] or {}
+          table.insert(found[name], files)
+        end
+        seen[key] = true
+      end
+    end
     local from = 1
     while from <= #text do
       -- the parts overlap by the longest name and what `computed` looks at; without the zero bytes of UTF-16, which `tolower` refuses
-      local part = vim.fn.tolower((text:sub(from, from + SEARCH_BYTES + 2 * longest + 256):gsub("%z", "")))
+      local written = text:sub(from, from + SEARCH_BYTES + 2 * longest + 256)
+      local part = vim.fn.tolower((written:gsub("%z", "")))
+      -- a place in `part` is the same one in the text, which is needed for the case of a path
+      local dir = #part == #written and source.dir or nil
       for extension in pairs(extensions) do
         local _, stop = part:find(extension, 1, true)
         while stop do
           for length in pairs(lengths) do
             local here = length <= stop and by_spelling[part:sub(stop - length + 1, stop)]
-            for name in pairs(here or {}) do
-              found[name] = true
+            if here then
+              local last = from + stop - 1
+              local files = dir and linked_files(text, last - length + 1, last, dir, root)
+              if files then
+                hit_link(here, files)
+              else
+                hit(here)
+              end
             end
           end
           pause()
@@ -839,13 +906,15 @@ local function name_search(names, pause)
           if vim.endswith(vim.fn.tolower(name), ending) then found[name] = true end
         end
       end)
-      for spelling, of in pairs(tex and by_spelling or {}) do
-        if part:find(spelling:gsub("%.[^.]*$", ""), 1, true) then
-          for name in pairs(of) do
-            found[name] = true
-          end
+      if source.tex then
+        for stem, of in pairs(by_stem) do
+          if part:find(stem, 1, true) then hit(of) end
+          pause()
         end
-        pause()
+      else
+        tex_arguments(part, pause, function(stem)
+          hit(by_stem[stem])
+        end)
       end
       from = from + SEARCH_BYTES
       pause()
@@ -856,9 +925,10 @@ end
 
 ---Where the cache keeps the names found in a file; its links are under the path itself.
 ---@param path string
+---@param dir? string  see `Images.OrphanIndex.Source`
 ---@return string
-local function names_key(path)
-  return path .. "\0names"
+local function names_key(path, dir)
+  return path .. (dir and "\0names beside links" or "\0names")
 end
 
 ---The files that documents take in, to search their text for names: whatever folder their links start from.
@@ -900,10 +970,11 @@ end
 ---Take out of `orphans` every image whose name one of `sources` holds.
 ---@param orphans table<string, true>
 ---@param sources Images.OrphanIndex.Source[]
+---@param root string
 ---@param cache table<string, Images.OrphanIndex.TextFile>  by path
 ---@param pause fun()
 ---@return string|nil unread  a file that could not be read: nothing is known then
-local function drop_named(orphans, sources, cache, pause)
+local function drop_named(orphans, sources, root, cache, pause)
   ---@type table<string, string[]>  file name -> the images of that name
   local by_name = {}
   for image in pairs(orphans) do
@@ -916,13 +987,13 @@ local function drop_named(orphans, sources, cache, pause)
   for name in pairs(by_name) do
     all[name] = true
   end
-  local search_all = name_search(all, pause)
+  local search_all = name_search(all, root, pause)
   for _, source in ipairs(sources) do
     local hits
     if source.path then
       local st = uv.fs_stat(source.path)
       if not st or st.size > M.MAX_DOC_BYTES then return source.path end
-      local key = names_key(source.path)
+      local key = names_key(source.path, source.dir)
       local known = cache[key]
       if not known or known.size ~= st.size or known.sec ~= st.mtime.sec or known.nsec ~= st.mtime.nsec then
         known = { size = st.size, sec = st.mtime.sec, nsec = st.mtime.nsec, hits = {} }
@@ -934,66 +1005,28 @@ local function drop_named(orphans, sources, cache, pause)
       if next(new) then
         local text = read_text(source.path, st.size)
         if not text then return source.path end
-        local found = name_search(new, pause)(text, source.tex)
+        local found = name_search(new, root, pause)(source, text)
         for name in pairs(new) do
-          known.hits[name] = found[name] == true
+          known.hits[name] = found[name] or false
         end
         cache[key] = known
       end
       hits = known.hits
     else
-      hits = search_all(source.text, source.tex)
+      hits = search_all(source, source.text)
     end
     for name, images in pairs(by_name) do
-      if hits[name] then
-        for _, image in ipairs(images) do
-          if image ~= source.path then orphans[image] = nil end -- an SVG may hold its own name
+      local hit = hits[name]
+      for _, image in ipairs(hit and images or {}) do
+        local used = hit == true and image ~= source.path -- an SVG may hold its own name
+        for _, files in ipairs(hit ~= true and hit or {}) do
+          used = used or may_mean(image, files)
         end
+        if used then orphans[image] = nil end
       end
     end
     pause()
   end
-end
-
----@param path string
----@return string|nil
-local function read_small(path)
-  local st = uv.fs_stat(path)
-  if not st or st.type ~= "file" then return nil end
-  local fd = uv.fs_open(path, "r", 292)
-  if not fd then return nil end
-  local text = uv.fs_read(fd, st.size, 0)
-  uv.fs_close(fd)
-  return type(text) == "string" and text or nil
-end
-
----The names of the repositories in `dirs` (folders that hold a `.git`): of their remotes and of the folder.
----@param dirs string[]
----@return table<string, true>|nil names  lower case; nil: a repository does not say, any may be meant
-local function repository_names(dirs)
-  local names, known = {}, #dirs > 0
-  for _, dir in ipairs(dirs) do
-    local git = dir .. "/.git"
-    local link = read_small(git) -- a worktree or a submodule: a file that says where the folder is
-    local target = link and link:match("^gitdir:%s*([^\r\n]+)")
-    if target then
-      git = M.collapse((target:match("^/") or target:match("^%a:")) and M.norm(target) or dir .. "/" .. target)
-      local common = read_small(git .. "/commondir")
-      common = common and vim.trim(common)
-      if common then git = M.collapse((common:match("^/") or common:match("^%a:")) and M.norm(common) or git .. "/" .. common) end
-    end
-    local remotes = 0
-    for url in (read_small(git .. "/config") or ""):gmatch("url%s*=%s*([^\r\n]+)") do
-      local name = vim.trim(url):gsub("/+$", ""):gsub("%.git$", ""):match("([^/:\\]+)$")
-      if name then
-        names[name:lower()] = true
-        remotes = remotes + 1
-      end
-    end
-    if remotes == 0 then known = false end
-    names[vim.fs.basename(dir):lower()] = true
-  end
-  return known and names or nil
 end
 
 ---The scan as a coroutine body: `pause()` is called between steps and may yield.
@@ -1017,7 +1050,6 @@ local function run(root, pause, opts)
   local linked_images = {}
   ---@type Images.OrphanIndex.Source[]
   local sources = {}
-  local repositories = { vim.fs.root(root, ".git") }
   local queue, head = { root }, 1
   while queue[head] do
     local dir = queue[head]
@@ -1041,7 +1073,6 @@ local function run(root, pause, opts)
         local st = uv.fs_lstat(path)
         kind = st and st.type
       end
-      if name == ".git" and dir ~= repositories[1] then repositories[#repositories + 1] = dir end
       if kind == "directory" then
         -- a link to a folder is not followed: it may point back up
         if not M.SKIP_DIRS[name] and not M.SKIP_HIDDEN[name] then queue[#queue + 1] = path end
@@ -1113,7 +1144,7 @@ local function run(root, pause, opts)
       end
       seen[doc] = true
       read = read + 1
-      if M.CODE_DOCUMENTS[(doc:match("%.([%w]+)$") or ""):lower()] then sources[#sources + 1] = { path = doc } end
+      sources[#sources + 1] = { path = doc, dir = link_dir(doc, doc_dir) }
       all_links[#all_links + 1] = links
       pause()
     end
@@ -1122,6 +1153,7 @@ local function run(root, pause, opts)
     -- documents that are gone leave the cache
     for _, source in ipairs(sources) do
       seen[names_key(source.path)] = true
+      seen[names_key(source.path, source.dir)] = true
     end
     for doc in pairs(cache) do
       if not seen[doc] then cache[doc] = nil end
@@ -1132,8 +1164,8 @@ local function run(root, pause, opts)
   vim.list_extend(all_links, unsaved)
   vim.list_extend(sources, unsaved_texts)
   for _, extra in ipairs(opts.texts or {}) do
-    local tex = M.TEXT_EXTENSIONS[extra.ext or ""]
-    if tex ~= nil or M.CODE_DOCUMENTS[extra.ext or ""] then sources[#sources + 1] = { text = extra.text, tex = tex } end
+    local ext = extra.ext or ""
+    sources[#sources + 1] = { text = extra.text, tex = M.TEXT_EXTENSIONS[ext], dir = link_dir("." .. ext, extra.dir) }
     all_links[#all_links + 1] = text_links(extra.text, extra.dir, root, pause)
   end
   for _, path in ipairs(linked_images) do
@@ -1173,18 +1205,10 @@ local function run(root, pause, opts)
       end
     end
     drop_doubtful(orphans, all_links, pause)
-    drop_computed(orphans, all_links)
+    drop_stems(orphans, all_links)
     if next(orphans) then
-      local own = repository_names(repositories)
-      for _, links in ipairs(all_links) do
-        local text = { links.front }
-        for _, url in ipairs(links.urls) do
-          if not own or own[url.repo] then text[#text + 1] = url.path end
-        end
-        if text[1] then sources[#sources + 1] = { text = table.concat(text, "\n") } end
-      end
       vim.list_extend(sources, included(docs, all_links, root))
-      local unread = drop_named(orphans, sources, cache, pause)
+      local unread = drop_named(orphans, sources, root, cache, pause)
       if unread then
         orphans, partial, reason = {}, true, "document too large or not readable: " .. unread
       end

@@ -17,8 +17,7 @@ return function(H)
     fd:close()
     return path
   end
-  local config = '[remote "origin"]\n\turl = git@github.com:someone/my-site.git\n'
-  write(".git/config", config)
+  write(".git/config", "[core]\n")
   write("docs/doc.md", "nothing\n")
   for _, name in ipairs({ "pic.png", "My Pic.png", "a_b.png", "Öl Bild.png", "Größe.png", "left.png" }) do
     write("docs/assets/" .. name)
@@ -54,6 +53,8 @@ return function(H)
     { "front.md", "+++\r\ncover = 'pic.png'\r\n+++\r\ntext", "pic.png" },
     { "own.md", "![](" .. raw .. "my-site/main/docs/assets/pic.png)", "pic.png" },
     { "own.md", "![](" .. raw .. "My-Site/main/docs/assets/My%20Pic.png?raw=1)", "My Pic.png" },
+    { "own.md", "![](" .. raw .. "other/main/pic.png)", "pic.png" },
+    { "own.md", "![](https://example.org/pic.png)", "pic.png" },
     { "own.md", "![](https://github.com/someone/my-site/blob/main/docs/assets/pic.png?raw=true)", "pic.png" },
     { "inline.html", "<div style=\"background: url('docs/assets/pic.png')\">", "pic.png" },
     { ".github/style.css", "pic.png", "pic.png" },
@@ -68,9 +69,7 @@ return function(H)
   -- what does not name one
   for _, case in ipairs({
     { "guide.rst", "docs/assets/pic", "without the extension: only TeX does that" },
-    { "text.md", "pic.png in the text of a document is no link", "prose" },
-    { "own.md", "![](" .. raw .. "other/main/pic.png)", "another repository" },
-    { "own.md", "![](https://example.org/pic.png)", "another web address" },
+    { "text.md", "docs/assets/pic", "nor does prose" },
   }) do
     local path = write(case[1], case[2] .. "\n")
     H.eq((found()), all, case[3])
@@ -85,14 +84,6 @@ return function(H)
   H.falsy(with_variable:find("|pic.png", 1, true), "displayed by a variable")
   H.contains(with_variable, "left.png")
   vim.uv.fs_unlink(variable)
-
-  -- a repository that does not say what it is called: any may be meant
-  local foreign = write("own.md", "![](" .. raw .. "other/main/pic.png)\n")
-  write(".git/config", "[core]\n")
-  H.falsy(found():find("|pic.png", 1, true), "no remote is known")
-  write(".git/config", config)
-  H.contains((found()), "|pic.png", "fixture: known again")
-  vim.uv.fs_unlink(foreign)
 
   -- a file that is open with changes, and one the search starts from
   local css = write("style.css", "a {}\n")
@@ -136,7 +127,7 @@ return function(H)
   H.eq(index.stats.docs_read, read_before, "without reading")
   write("docs/assets/new.png")
   H.contains((found()), "new.png", "a name that is new is looked up")
-  H.eq(index.stats.docs_read, read_before + 1)
+  H.eq(index.stats.docs_read, read_before + 2, "in style.css and doc.md")
   write("style.css", "pic.png and new.png\n")
   H.eq((found()), (all:gsub("|pic.png", "")), "a changed file is read again")
 
