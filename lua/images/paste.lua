@@ -958,12 +958,31 @@ end
 --- update. Routing through a tempname means the worst case on any failure is
 --- an orphaned tempname; `file` itself is only ever touched by `move_file`'s
 --- atomic rename, after `ok` is already known to be `true`.
+---
+--- The clipboard gives a PNG. For a file of another format it is converted
+--- first (ImageMagick): PNG bytes named `photo.jpg` are refused by programs that
+--- go by the name. Where that is not possible — no ImageMagick, an SVG, no image
+--- file at all — the replacement is refused before the clipboard is read.
 ---@param path string|nil nil = the image under the cursor
 ---@return nil
 function M.replace(path)
   local file = require("images.resolve").path_or_cursor(path)
   if not file then
     notify().warn("no image under the cursor or at the given path")
+    return
+  end
+
+  -- a symbolic link is followed when the file is replaced, so the name behind it says the format
+  local real = vim.uv.fs_realpath(file) or file
+  local format = vim.fn.fnamemodify(real, ":e"):lower()
+  local shown = vim.fn.fnamemodify(file, ":~")
+  if format == "svg" or not require("images.resolve").is_image(real) then
+    local why = format == "svg" and "an SVG holds a drawing, the clipboard a PNG" or "not an image file"
+    notify().error(("not replaced: %s (%s)"):format(shown, why))
+    return
+  end
+  if format ~= "png" and not require("images.proc").has_magick() then
+    notify().error(("not replaced: %s (writing .%s needs ImageMagick, `magick` not found)"):format(shown, format))
     return
   end
 
@@ -984,14 +1003,26 @@ function M.replace(path)
       notify().warn(err or "replacement failed")
       return
     end
-    local moved, move_err = move_file(tmp, file)
-    if not moved then
-      pcall(vim.uv.fs_unlink, tmp)
-      notify().error(("could not replace the file: %s (%s)"):format(file, move_err or "unknown error"))
-      return
+    ---@param new string|nil the finished file, in the format of `file`
+    ---@param new_err string|nil
+    local function put(new, new_err)
+      local moved, move_err = false, new_err
+      if new then
+        moved, move_err = move_file(new, file)
+      end
+      if not moved then
+        if new then pcall(vim.uv.fs_unlink, new) end
+        notify().error(("could not replace the file: %s (%s)"):format(file, move_err or "unknown error"))
+        return
+      end
+      if prior then pcall(vim.uv.fs_chmod, file, prior.mode) end
+      notify().info("replaced: " .. shown)
     end
-    if prior then pcall(vim.uv.fs_chmod, file, prior.mode) end
-    notify().info("replaced: " .. vim.fn.fnamemodify(file, ":~"))
+    if format == "png" then return put(tmp) end
+    require("images.convert").png_to_temp(tmp, format, function(converted, convert_err)
+      pcall(vim.uv.fs_unlink, tmp)
+      put(converted, convert_err)
+    end)
   end)
 end
 
