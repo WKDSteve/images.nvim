@@ -110,6 +110,23 @@ return function(H)
   H.eq(rels(index.scan_sync(odd).orphans), "odd/assets/left.png", "brackets with a title, #, % and parentheses")
   vim.fn.delete(odd, "rf")
 
+  -- a folder that cannot be read may hold the document that links an image: no verdict then
+  local real_scandir = vim.uv.fs_scandir
+  local reason
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.uv.fs_scandir = function(dir)
+    if vim.endswith(dir, "/wiki") then return nil, reason .. ": " .. dir, reason end
+    return real_scandir(dir)
+  end
+  reason = "EACCES"
+  local denied = index.scan_sync(root)
+  reason = "ENOENT"
+  local gone = index.scan_sync(root)
+  vim.uv.fs_scandir = real_scandir
+  H.eq(rels(denied.orphans), "", "an unreadable folder: no image is called unused")
+  H.eq(denied.partial, true, "...and the scan says it is not complete")
+  H.eq(gone.partial, false, "a folder that vanished during the walk is no reason")
+
   -- a link that is typed but not written yet counts: the image was pasted a moment ago
   local open = vim.fn.bufadd(root .. "/doc.md")
   vim.fn.bufload(open)
