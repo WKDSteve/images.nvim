@@ -66,7 +66,7 @@ Delete an image link while editing and the file is left behind on disk
 — nothing in this plugin deletes a file just because a link to it
 disappeared, and rightly so (an accidental undo of the deletion, with the
 file already gone, would be much worse). Periodically, `:Image orphans`
-finds every file in `paste.dir` that no link currently points to and
+finds every file in `paste.dir` that no document of the project links and
 offers to delete them one at a time. Worth running before a commit that
 touched a lot of images, not on every save.
 
@@ -202,12 +202,11 @@ Line scanning routes through markdown.nvim's scanner when that plugin is
 present, and falls back to a plain `![alt](target)` pattern when it is not.
 Only the first reads HTML targets, so a captioned image — an `<img>` inside a
 `<figure>` block, the usual way to caption in Markdown — is visible to
-`:Image zen`, `gallery`, `orphans` and the hover float in the first case and
+`:Image zen`, `gallery` and the hover float in the first case and
 invisible in the second.
 
-The practical consequence is the one to remember: **`orphans` gets more
-accurate when markdown.nvim is present**, and a document full of `<figure>`
-blocks will report differently depending on whether it is.
+`:Image orphans` does not depend on it: it offers files for deletion, so it
+reads HTML itself.
 
 The cursor on a `<figcaption>` draws the image the caption belongs to, because
 `under_cursor` asks `figure_at()` when the line itself carries no target.

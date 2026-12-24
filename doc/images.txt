@@ -323,10 +323,14 @@ Calling |images.setup()| is optional when using `opts`.
                         so is a factor above 8 (`200` is a percentage typo).
                         Animated images are read by their first frame.
 
-:Image orphans          Find image files in `paste.dir` that no link in the
-                        buffer points to anymore, and offer to delete one.
-                        Only considers `paste.dir`, not the whole project —
-                        the one directory this plugin itself writes into.
+:Image orphans          Find image files in `paste.dir` that no document of
+                        the project (the repository, else the working
+                        directory or the document's folder) links anymore,
+                        and offer to delete one. Only considers images in
+                        `paste.dir`, the one directory this plugin itself
+                        writes into. In doubt an image is in use: when the
+                        project cannot be read to the end, nothing is offered
+                        and the message says why.
                         Deletion always asks for confirmation first.
 
 :Image pickers [{scope}] [{dir}]
@@ -887,8 +891,8 @@ images.redact({path})                                        *images.redact()*
                 could not be determined (ImageMagick missing).
 
 images.orphans()                                             *images.orphans()*
-                Find images in `paste.dir` without a referencing link and
-                offer one for deletion (with confirmation).
+                Find images in `paste.dir` that no document of the project
+                links and offer one for deletion (with confirmation).
 
 images.browse({scope}, {arg})                                *images.browse()*
                 Scan for images under {scope} ("cfile"|"cwd"|"path") and show
