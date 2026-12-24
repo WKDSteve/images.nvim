@@ -68,6 +68,8 @@ return function(H)
     ['![](assets/a.png "a title")'] = "a.png",
     ["[pic]: assets/a.png"] = "a.png",
     ['<img src="assets/a.png">'] = "a.png",
+    ["<img src=assets/a.png>"] = "a.png",
+    ["<img src=assets/a.png alt=shot>"] = "a.png",
     ["![[a.png]]"] = "a.png",
   }) do
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, { line })
