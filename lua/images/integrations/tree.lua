@@ -423,19 +423,43 @@ function M.prune()
   if gone then rebuild() end
 end
 
----Judge `path` once more, now: the table is as old as the last scan, and a document written since may
----link the image. The widest root that covers it is walked in one go (the links of unchanged documents
----come from the cache, so this asks every document for its time and reads the changed ones).
----@param path string normalized
----@return boolean orphan  false also when the walk was cut short: no proof, no delete
-function M.still_orphan(path)
-  local widest
-  for root in pairs(scans) do
-    if below(path, root) and (not widest or #root < #widest) then widest = root end
+---Judge `paths` once more, now, the way `:Image orphans` does: the table is as old as the last scan, and a
+---document written since may link an image. All documents of the project are read again, also those above the
+---root the tree shows.
+---@param paths string[] normalized
+---@return table<string, true> orphans  an image is missing also when the walk was cut short: no proof, no delete
+local function judge(paths)
+  local index = require("images.orphan_index")
+  ---@type table<string, table<string, true>>  root -> the folders of the images below it
+  local by_root = {}
+  for _, path in ipairs(paths) do
+    local dir = vim.fs.dirname(path)
+    local root = require("images.orphans").project_root(dir)
+    for shown in pairs(scans) do
+      if below(path, shown) and #shown < #root then root = shown end
+    end
+    if not M.too_wide(root) then
+      by_root[root] = by_root[root] or {}
+      by_root[root][dir] = true
+    end
   end
-  if not widest or M.too_wide(widest) then return false end
-  local result = require("images.orphan_index").scan_sync(widest)
-  return not result.partial and result.orphans[path] == true
+  local out = {}
+  for root, dirs in pairs(by_root) do
+    local result = index.scan_sync(root, { dirs = vim.tbl_keys(dirs), fresh = true })
+    if not result.partial then
+      for path in pairs(result.orphans) do
+        out[path] = true
+      end
+    end
+  end
+  return out
+end
+
+---Whether `path` is still unreferenced, see `judge`.
+---@param path string normalized
+---@return boolean orphan
+function M.still_orphan(path)
+  return judge({ path })[path] == true
 end
 
 ---The trash of the tree, when filetree.nvim is loaded and has one that works here: it asks in the
@@ -464,18 +488,20 @@ end
 ---@return string[] targets  the images that were up for deletion (handed to the tree, or asked about)
 function M.delete(paths)
   local norm = require("images.orphan_index").norm
-  local targets, stale = {}, 0
+  local marked, targets, stale = {}, {}, 0
   for _, path in ipairs(paths) do
     path = norm(path)
-    if M.is_orphan(path) then
-      if M.still_orphan(path) then
-        targets[#targets + 1] = path
-      else
-        stale = stale + 1
-      end
+    if M.is_orphan(path) then marked[#marked + 1] = path end
+  end
+  local unused = judge(marked)
+  for _, path in ipairs(marked) do
+    if unused[path] then
+      targets[#targets + 1] = path
+    else
+      stale = stale + 1
     end
   end
-  if stale > 0 then
+  local function say_stale()
     say(
       ("%d image%s linked by now, or the project could not be read to the end: not deleted"):format(
         stale,
@@ -486,6 +512,7 @@ function M.delete(paths)
     -- the table said otherwise: bring it up to date
     M.rescan()
   end
+  if stale > 0 then say_stale() end
   if #targets == 0 then return targets end
 
   local trash = tree_trash()
@@ -506,15 +533,23 @@ function M.delete(paths)
   )
   if vim.fn.confirm(question, "&Delete\n&Cancel", 2) ~= 1 then return targets end
   local orphans = require("images.orphans")
+  -- the question may have been open for long
+  unused = judge(targets)
   local deleted = 0
+  stale = 0
   for _, path in ipairs(targets) do
-    local ok, err = orphans.delete(path)
-    if ok then
-      deleted = deleted + 1
+    if not unused[path] then
+      stale = stale + 1
     else
-      say(("could not delete %s: %s"):format(path, tostring(err)), vim.log.levels.WARN)
+      local ok, err = orphans.delete(path)
+      if ok then
+        deleted = deleted + 1
+      else
+        say(("could not delete %s: %s"):format(path, tostring(err)), vim.log.levels.WARN)
+      end
     end
   end
+  if stale > 0 then say_stale() end
   if deleted > 0 then
     M.prune()
     -- a tree shows a file that is gone until it is told

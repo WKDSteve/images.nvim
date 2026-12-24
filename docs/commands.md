@@ -212,7 +212,7 @@ touched a lot of images, not on every save.
   changes and the open buffer: Markdown links and reference definitions, `src`,
   `srcset`, `href` and `poster` in HTML, `![[name.png]]`, escaped names
   (`my%20pic.png`). Folders `node_modules`, `target`, `dist`, `build` and those of version
-  control are not entered. CSS, front matter and source code are not read.
+  control and tools (`.git`, `.cache`, `.venv`, …) are not entered. CSS, front matter and source code are not read.
 - **In doubt an image is in use.** A link that leads to no file counts for every
   image of that name. When a folder or a document cannot be read, or the project
   has more than 50,000 entries, nothing is offered and the message says why.
