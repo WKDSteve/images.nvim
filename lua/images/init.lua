@@ -163,7 +163,7 @@ function M.show(path)
     return true
   end
 
-  local file = require("images.resolve").to_path(path)
+  local file = require("images.resolve").typed_path(path)
   if not file then
     notify().error("image not found: " .. tostring(path))
     return false
@@ -340,7 +340,7 @@ end
 function M.info(path)
   local file
   if path then
-    file = require("images.resolve").to_path(path)
+    file = require("images.resolve").typed_path(path)
   else
     local target = require("images.resolve").under_cursor()
     file = target and target.path

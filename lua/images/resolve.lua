@@ -175,8 +175,12 @@ function M.to_path(target, buf)
   -- Only `~` and environment variables are wanted here, which is all
   -- expand_path does.
   local expanded = require("lib.nvim.cross.fs.expand_path")(target)
-  if vim.uv.fs_stat(expanded) then return normalize(vim.fn.fnamemodify(expanded, ":p")) end
+  if expanded:match("^[/\\]") or expanded:match("^%a:[/\\]") then
+    return vim.uv.fs_stat(expanded) and normalize(vim.fn.fnamemodify(expanded, ":p")) or nil
+  end
 
+  -- The document's directory before the working directory: a link means the
+  -- file beside its document, also when the cwd holds one of the same name.
   local bases = {}
   local name = vim.api.nvim_buf_get_name(buf or 0)
   if name ~= "" then bases[#bases + 1] = vim.fn.fnamemodify(name, ":p:h") end
@@ -278,6 +282,20 @@ function M.under_cursor()
   return resolve_target(cfile, lnum)
 end
 
+--- Resolve a path the user typed (`:Image replace assets/a.png`): relative to
+--- the working directory, as every command reads it and as `<Tab>` completed it.
+--- Only what is not there is read like a link (`M.to_path`, the document's
+--- directory first).
+---@param path string
+---@return string|nil absolute path, if the file exists
+function M.typed_path(path)
+  if not path:match("^%a+://") then
+    local expanded = require("lib.nvim.cross.fs.expand_path")(path)
+    if vim.uv.fs_stat(expanded) then return normalize(vim.fn.fnamemodify(expanded, ":p")) end
+  end
+  return M.to_path(path)
+end
+
 --- Resolve `path`, or the image under the cursor when it is `nil` — the same
 --- pattern `:Image replace`, `:Image zen` and `:Image export` all need
 --- ("explicit path or cursor target"), in one place rather than duplicated
@@ -285,7 +303,7 @@ end
 ---@param path string|nil
 ---@return string|nil absolute path
 function M.path_or_cursor(path)
-  if path then return M.to_path(path) end
+  if path then return M.typed_path(path) end
   local target = M.under_cursor()
   return target and target.path
 end
