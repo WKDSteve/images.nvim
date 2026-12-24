@@ -1,13 +1,14 @@
 ---@module 'images.ignored'
 ---@brief Which folders of a project git ignores.
 ---@description
---- `images.orphan_index` reads a folder named `build` or `dist` only when it belongs to the project. All of them are
---- asked about in one call of `git check-ignore`; the names go through its standard input, so that neither their number
+--- `images.orphan_index` reads a folder named `build` or `dist` only when it belongs to the project. All of them in one
+--- repository are asked about in one call of `git check-ignore` (it fails for a folder in a submodule, which is a
+--- repository of its own); the names go through its standard input, so that neither their number
 --- nor a character in them matters. An answer that is not clear is none.
 
 local M = {}
 
----After how many milliseconds git is stopped.
+---How long git may take for all the answers of one search, in milliseconds.
 M.TIMEOUT_MS = 10000
 
 ---What a Neovim that git started (as the editor for a message) has in its environment about that one call, and what
@@ -54,9 +55,10 @@ end
 
 ---@param root string
 ---@param names string[]
+---@param limit integer  milliseconds
 ---@return string[] argv
 ---@return table opts
-local function call(root, names)
+local function call(root, names, limit)
   local env = vim.fn.environ()
   for _, name in ipairs(FOREIGN) do
     env[name] = nil
@@ -68,7 +70,7 @@ local function call(root, names)
     env = env,
     clear_env = true,
     text = false,
-    timeout = M.TIMEOUT_MS,
+    timeout = limit,
   }
 end
 
@@ -99,20 +101,22 @@ end
 ---The folders among `names` that git ignores; nil and the reason when it does not say. The editor waits.
 ---@param root string
 ---@param names string[]  relative to `root`
+---@param limit integer  milliseconds
 ---@return table<string, true>|nil ignored
 ---@return string|nil why
-function M.ask(root, names)
-  local res = require("images.proc").sync(call(root, names))
+function M.ask(root, names, limit)
+  local res = require("images.proc").sync(call(root, names, limit))
   return read(res, names)
 end
 
 ---`M.ask` while the editor goes on.
 ---@param root string
 ---@param names string[]
+---@param limit integer  milliseconds
 ---@param done fun(ignored: table<string, true>|nil, why: string|nil)  called later, on the main loop
 ---@return fun() stop
-function M.ask_later(root, names, done)
-  local argv, opts = call(root, names)
+function M.ask_later(root, names, limit, done)
+  local argv, opts = call(root, names, limit)
   local process = require("images.proc").async(
     argv,
     opts,

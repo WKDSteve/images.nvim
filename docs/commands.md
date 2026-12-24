@@ -220,7 +220,8 @@ touched a lot of images, not on every save.
   version control and tools (`.git`, `.cache`, `.venv`, …) are not entered.
 - **`build`, `dist` and `target`** are read when git does not ignore them, and skipped when it does or the project is no git
   repository. Images in there are never offered. `node_modules` is always skipped; when git does not ignore
-  it nothing is offered, and the message names it. Git is asked once in a search, for all of them. When it gives no clear answer
+  it nothing is offered, and the message names it. Git is asked once in a search for all of them,
+  and once more in each submodule that has one. When it gives no clear answer
   nothing is offered either.
 - **A linked folder** (symbolic link, junction) is not followed. When it leads out of the project or into a folder that is not
   entered, documents behind it may use an image: nothing is offered, and the message names the link and its target. One that

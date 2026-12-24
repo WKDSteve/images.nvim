@@ -82,7 +82,7 @@ function H.git_ignores(says)
     return out
   end
   ignored.ask = ask
-  ignored.ask_later = function(root, names, done)
+  ignored.ask_later = function(root, names, _, done)
     vim.schedule(function()
       done(ask(root, names))
     end)
