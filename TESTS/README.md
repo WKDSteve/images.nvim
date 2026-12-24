@@ -66,6 +66,7 @@ testing sheets report . --from ir.json             # what is left for a person (
 | `images.tree-orphan-delete` | "Delete this unreferenced image" from the menu: the tree's own question, No and Yes, the trash a folder; the line, the badge and the counts go |
 | `images.tree-orphan-delete-program` | Which program the real trash backend starts for the image (`powershell`, `trash`, `gio` as recording stand-ins) |
 | `images.tree-orphan-delete-system-trash` | A tree without a trash: the question of images.nvim, No and Yes, the image goes to the trash of the system |
+| `images.orphans-while-typing` | `:Image orphans` while the user writes on: no key is lost to the list, a second call, `cancel`, and the last look before the image goes |
 | `images.orphans-typed-ahead` | Keys typed while the editor looks for unused images answer neither the question in the tree nor the one of `:Image! orphans` |
 | `images.tree-zen-open` | `<CR>` on an image with the tree's text preview open: the preview goes first, the zen float opens with no `magick` started, its picture sent once (not again for its own WinResized), `images.show` not used |
 
@@ -125,6 +126,7 @@ Everything else with real branching logic has an assertion-based spec.
 | `integrations/picker.lua` | `picker_integration_spec.lua` | Item shaping |
 | `ocr.lua` | `ocr_spec.lua` | Binary discovery, language parsing |
 | `orphans.lua` | `orphans_spec.lua` | Orphan detection |
+| `orphan_job.lua`, `orphans.lua`, `integrations/tree.lua` | `orphans_async_spec.lua` | The search in the background: one at a time, stopped, failed, a user who went on elsewhere, and a project that changes during the last look |
 | `orphan_index.lua`, `integrations/tree.lua` | `orphan_tree_spec.lua` | Unreferenced images of a whole project (what counts, a partial walk names nothing, the scan in slices) and the decorator `orphan` at lib.nvim's tree registry: no scan before a tree subscribes, `get` with every way to the disk closed, rescans after a written document and a file operation, the roots the tree names (one scan per root, a root below another, the working directory as the fallback), and the two actions (delete through the trash of a tree or after a question of its own, judged again right before; look again) |
 | the own tree of filetree.nvim | `tree_drive.lua` (a hand run, not in the suite) | `FILETREE_NVIM_DIR=<checkout> nvim --clean --headless -u NONE -l TESTS/tree_drive.lua`: the orphan badge in the real tree, the two actions picked from the menu (look again on a folder, delete through the tree's trash with No and Yes), and that `<Tab>`, `<CR>` and the menu entries "Image info" / "OCR" of an image node reach images.nvim with the node's path. filetree.nvim is no dependency, so its checkout never decides about this suite |
 | `paste.lua` | `paste_target_spec.lua` | Filename sanitising and target-path resolution |

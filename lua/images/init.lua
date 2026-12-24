@@ -662,11 +662,20 @@ function M.redact(path)
   return require("images.redact").open(path)
 end
 
+--- How long a list nobody was there to see is shown without a new search, in milliseconds.
+local KEEP_FOUND_MS = 5 * 60 * 1000
+--- What a search found whose user had gone on elsewhere when it ended.
+---@type { buf: integer, name: string, orphans: Images.Orphan[], root: string|nil, at: integer }|nil
+local found_orphans = nil
+
 --- Find image files in the target directory that no document of the project links
 --- any more, and offer to move one to the trash. Only after explicit confirmation —
 --- *finding* orphaned images should be risk-free, even if `:Image orphans` is
 --- run twice by accident. A file the trash does not take stays where it is; deleting for good
 --- is `:Image! orphans` (`opts.permanent`), which needs someone to answer its question.
+---
+--- The search runs in slices while the editor goes on (`images.orphan_job`: one at a time, and
+--- `:Image orphans cancel` stops it). The list opens only for somebody who still waits for it.
 ---@param opts? { permanent?: boolean }
 ---@return nil
 function M.orphans(opts)
@@ -675,20 +684,34 @@ function M.orphans(opts)
     notify().warn("nothing is deleted for good without a user interface to ask in")
     return
   end
+  local job, question = require("images.orphan_job"), require("images.question")
   local buf = vim.api.nvim_get_current_buf()
-  local orphans, reason, root = require("images.orphans").find(buf)
-  if reason then
-    notify().warn("cannot look for orphaned images, " .. reason)
-    return
-  end
-  if #orphans == 0 then
-    notify().info("no orphaned images found")
-    return
-  end
 
   ---@param o Images.Orphan
   local function format_item(o)
     return o.rel
+  end
+
+  ---Move or delete `choice`: it is unused and was so a moment ago.
+  ---@param choice Images.Orphan
+  local function remove(choice)
+    if permanent then
+      local ok, err = require("images.orphans").delete(choice.path, choice.stamp)
+      if ok then
+        notify().info("deleted for good: " .. choice.rel)
+      else
+        notify().error(("could not delete: %s (%s)"):format(choice.rel, err))
+      end
+      return
+    end
+    require("images.orphans").trash(choice.path, choice.stamp, function(ok, err)
+      if ok then
+        notify().info("moved to the trash: " .. choice.rel)
+      else
+        local hint = vim.uv.fs_lstat(choice.path) and ", " .. require("images.orphans").for_good() or ""
+        notify().error(("not moved to the trash: %s (%s)%s"):format(choice.rel, err, hint))
+      end
+    end)
   end
 
   ---@param choice Images.Orphan|nil
@@ -699,50 +722,74 @@ function M.orphans(opts)
     local function delete_if_confirmed(confirmed)
       if not confirmed then return end
       -- the list is as old as the questions: a document written meanwhile may link the image
-      local still = vim.api.nvim_buf_is_valid(buf) and require("images.orphans").find(buf) or {}
-      local unused = vim.iter(still):any(function(o)
-        return o.path == choice.path
+      local started = job.start("making sure no document links " .. choice.rel, function(finish)
+        return require("images.orphans").search(buf, finish, { steady = true })
+      end, function(still, why)
+        if not still then return end -- stopped
+        local unused = vim.iter(still):any(function(o)
+          return o.path == choice.path
+        end)
+        if unused then return remove(choice) end
+        notify().warn(("not deleted: %s (%s)"):format(choice.rel, why or "linked by now, or gone"))
       end)
-      if not unused then
-        notify().warn("linked by now, or the project could not be read to the end, not deleted: " .. choice.rel)
-        return
-      end
-      if permanent then
-        local ok, err = require("images.orphans").delete(choice.path, choice.stamp)
-        if ok then
-          notify().info("deleted for good: " .. choice.rel)
-        else
-          notify().error(("could not delete: %s (%s)"):format(choice.rel, err))
-        end
-        return
-      end
-      require("images.orphans").trash(choice.path, choice.stamp, function(ok, err)
-        if ok then
-          notify().info("moved to the trash: " .. choice.rel)
-        else
-          local hint = vim.uv.fs_lstat(choice.path) and ", " .. require("images.orphans").for_good() or ""
-          notify().error(("not moved to the trash: %s (%s)%s"):format(choice.rel, err, hint))
-        end
-      end)
+      if not started then notify().warn("not deleted: " .. choice.rel) end
     end
 
-    local question = permanent and "Delete '%s' for good? It does not go to the trash." or "Move '%s' to the trash?"
-    require("images.question").ask(
-      question:format(choice.rel),
-      permanent and "delete for good" or "move to the trash",
-      delete_if_confirmed
-    )
+    local text = permanent and "Delete '%s' for good? It does not go to the trash." or "Move '%s' to the trash?"
+    question.ask(text:format(choice.rel), permanent and "delete for good" or "move to the trash", delete_if_confirmed)
   end
 
-  local k = kit()
-  local title = ("%d orphaned image(s)"):format(#orphans)
-  if root then title = ("%s, no link below %s"):format(title, vim.fn.fnamemodify(root, ":~")) end
-  require("images.question").drop_typed() -- what was typed during the search picks nothing
-  if k and k.select then
-    k.select({ items = orphans, title = title, format_item = format_item, on_select = on_pick })
-  else
-    vim.ui.select(orphans, { prompt = title, format_item = format_item }, on_pick)
+  ---@param orphans Images.Orphan[]
+  ---@param root string|nil
+  local function offer(orphans, root)
+    local k = kit()
+    local title = ("%d orphaned image(s)"):format(#orphans)
+    if root then title = ("%s, no link below %s"):format(title, vim.fn.fnamemodify(root, ":~")) end
+    question.drop_typed() -- what was typed during the search picks nothing
+    if k and k.select then
+      k.select({ items = orphans, title = title, format_item = format_item, on_select = on_pick })
+    else
+      vim.ui.select(orphans, { prompt = title, format_item = format_item }, on_pick)
+    end
   end
+
+  local name = vim.api.nvim_buf_get_name(buf)
+  local kept = found_orphans
+  if kept and kept.buf == buf and kept.name == name then
+    found_orphans = nil
+    local there = vim.tbl_filter(function(o)
+      return o.stamp ~= nil and require("images.orphans").stamp(o.path) == o.stamp
+    end, kept.orphans)
+    if #there > 0 and (vim.uv.hrtime() - kept.at) / 1e6 < KEEP_FOUND_MS then return offer(there, kept.root) end
+  end
+
+  local place ---@type Images.Place
+  -- not before the menu or command line this was called from is gone
+  vim.schedule(function()
+    place = question.place()
+  end)
+  job.start("looking for orphaned images", function(finish)
+    return require("images.orphans").search(buf, finish)
+  end, function(orphans, reason, root)
+    if not orphans then return end -- stopped
+    if reason then
+      notify().warn("cannot look for orphaned images, " .. reason)
+    elseif #orphans == 0 then
+      notify().info("no orphaned images found")
+    elseif question.still_there(place, true) then
+      offer(orphans, root)
+    else
+      -- the list would take the keys that are meant for what the user does now
+      found_orphans = { buf = buf, name = name, orphans = orphans, root = root, at = vim.uv.hrtime() }
+      notify().info(
+        ("%d orphaned image(s) found for %s, `:%s orphans` there shows them"):format(
+          #orphans,
+          vim.fs.basename(name),
+          require("images.config").get().command or "Image"
+        )
+      )
+    end
+  end)
 end
 
 --- Browse images below a scope and pick one, with a live preview when

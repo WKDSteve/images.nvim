@@ -407,6 +407,14 @@ function M.register(cfg)
       },
 
       {
+        path = { "orphans", "cancel" },
+        desc = "Stop the search for unused images that is running",
+        run = function()
+          require("images.orphan_job").cancel()
+        end,
+      },
+
+      {
         path = { "calibrate" },
         desc = "Measure this terminal's image placement (test card, nudged into place); the result is stored",
         run = function()

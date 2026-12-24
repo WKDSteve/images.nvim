@@ -244,9 +244,9 @@ to delete them for good). What counts as the project
 and as a link: [commands.md](../commands.md#image-orphans--image-orphans).
 
 - **Module:** `images/orphans.lua` (`M.find`, `M.project_root`, `M.trash`, `M.delete`),
-  `images/orphan_index.lua` (the search), `images/init.lua`
-  (`M.orphans`)
-- **Usercmds:** `:Image orphans`, `:Image! orphans` ([usercmds](../BINDINGS.md#user-commands))
+  `images/orphan_index.lua` (the search), `images/orphan_job.lua` (one at a time, and how to stop it),
+  `images/init.lua` (`M.orphans`)
+- **Usercmds:** `:Image orphans`, `:Image! orphans`, `:Image orphans cancel` ([usercmds](../BINDINGS.md#user-commands))
 
 ## Image metadata
 

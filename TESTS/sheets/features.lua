@@ -88,6 +88,12 @@ return {
     docs = "docs/FEATURES/INTEGRATIONS.md",
   },
   {
+    id = "images.orphans-command",
+    title = ":Image orphans looks for unused images while the editor goes on, and offers to move one to the trash",
+    surface = { ":Image orphans", ":Image orphans cancel" },
+    docs = "docs/commands.md",
+  },
+  {
     id = "images.tree-orphan-badge",
     title = "In a tree view an image no document links carries a badge, and its folders count such images",
     surface = { "config:tree" },
