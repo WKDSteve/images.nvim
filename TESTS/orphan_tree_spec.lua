@@ -110,6 +110,25 @@ return function(H)
   H.eq(rels(index.scan_sync(odd).orphans), "odd/assets/left.png", "brackets with a title, #, % and parentheses")
   vim.fn.delete(odd, "rf")
 
+  -- raw HTML in a written document: every entry of a srcset, and a value on another line than its name
+  local html = root .. "/html"
+  write(
+    "html/page.html",
+    '<img src=\r\n  "assets/one.png"\r\n  srcset="assets/two.png 1x,\r\n    assets/three.png 2x">\r\n<img src="assets/\r\nfour.png">\r\n'
+      .. '<img src="x.png>\r\n<img src="assets/five.png">\r\n' -- a forgotten quote hides nothing behind it
+  )
+  for _, name in ipairs({ "one", "two", "three", "four", "five", "left" }) do
+    write("html/assets/" .. name .. ".png")
+  end
+  H.eq(rels(index.scan_sync(html).orphans), "html/assets/left.png", "srcset, and src over several lines")
+  -- the same in a buffer with unsaved changes
+  local html_buf = vim.fn.bufadd(html .. "/page.html")
+  vim.fn.bufload(html_buf)
+  vim.api.nvim_buf_set_lines(html_buf, 0, 0, false, { "<img src=", '  "assets/left.png">' })
+  H.eq(rels(index.scan_sync(html).orphans), "", "typed over two lines and not written yet")
+  vim.api.nvim_buf_delete(html_buf, { force = true })
+  vim.fn.delete(html, "rf")
+
   -- a document that is a symbolic link: its links count, read from the link's folder and from its own
   local outside = vim.fn.tempname()
   vim.fn.mkdir(outside .. "/deep", "p")
