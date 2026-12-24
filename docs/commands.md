@@ -223,7 +223,8 @@ touched a lot of images, not on every save.
   web addresses are no files.
 - **In doubt an image is in use.** A name that is put together when the page is built
   (`${name}-dark.png`, `import.meta.glob("./*.png")`) counts for every image it may be. A link that leads to no file counts for every
-  image of that name. When a folder or a document cannot be read, a
+  image of that name, and `/assets/a.png` for every `…/assets/a.png`: the top of the site may be
+  `public` or `static`. When a folder or a document cannot be read, a
   document is larger than 16 MiB, or the project
   has more than 50,000 entries, nothing is offered and the message says why.
 - The image is judged once more right before it is deleted.

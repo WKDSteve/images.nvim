@@ -156,6 +156,11 @@ return function(H)
   keeps("page.qmd", "![](assets/pic)")
   keeps("page.md", "![](<assets/PIC>)")
   keeps("page.md", "![](assets/pi)", all)
+  -- ── from the top of the site, which may be another folder than that of the project ──
+  local top = write("assets/pic.png")
+  keeps("page.md", "![](/assets/pic.png)")
+  keeps("page.md", "![](../assets/pic.png)", all)
+  vim.uv.fs_unlink(top)
 
   vim.fn.delete(root, "rf")
 end
