@@ -9,7 +9,7 @@ running on:
 
 | Check | Answers |
 | --- | --- |
-| **output** | Is `nvim_ui_send` available at all — without it no image can be drawn, on any terminal |
+| **output** | Is `nvim_ui_send` (Neovim 0.12+) available at all — without it no image can be drawn, on any terminal |
 | **terminal** | Which terminal was detected, and whether it is believed to speak OSC 1337 (or whether support is only being assumed via `display.assume_supported`); whether that came from the environment or from the terminal's own XTVERSION reply, and a warning when the two disagree |
 | **clipboard** | Which platform-specific tool `:Image paste` will use — `powershell.exe` on Windows, `pngpaste` on macOS, `wl-paste`/`xclip` on Linux |
 | **screenshot** | Whether `:Image screenshot` has a tool to call on this platform; its absence only costs that one command, `:Image paste` keeps working either way |

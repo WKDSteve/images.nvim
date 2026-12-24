@@ -56,8 +56,10 @@ address and load it when it is asked for by itself.
 ==============================================================================
 2. REQUIREMENTS                                          *images-requirements*
 
-    - Neovim 0.11+ for |vim.base64|
-    - API level 14 for |nvim_ui_send()|
+    - Neovim 0.11+; pictures are drawn from Neovim 0.12 on, which has
+      |nvim_ui_send()| (API level 14). On 0.11 block graphics stand in for them
+      (|images-ascii-config|), except in `:Image compare` and `:Image redact`;
+      pasting, converting, exporting, OCR and the orphan search work.
     - A terminal that implements OSC 1337 (WezTerm, iTerm2, Konsole)
     - lib.nvim  https://github.com/WKDSteve/lib.nvim
 
