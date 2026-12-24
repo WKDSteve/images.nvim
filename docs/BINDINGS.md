@@ -18,7 +18,7 @@ completion and this table all come from the same spec.
 | `:Image info [path]` | — | Format, dimensions and file size |
 | `:Image paste [env\|abs\|rel\|repos] [name] [path=<mode>\|<prefix>]` | — | Save the clipboard image next to the document and insert the link, then put the cursor into the link's empty alt text in insert mode; with `name`, use that filename directly; the mode word (or `path=`) picks how the link spells out the location (`env` = rooted at `$NVIM_CONFIG_DIR`/`$REPOS_DIR`/your own variables; default `paste.default_path_mode`, `"relative"`) |
 | `:Image screenshot` | — | Take a screenshot interactively and insert the link — skips the clipboard step |
-| `:Image replace [path]` | — | Overwrite an image with the clipboard, keep the link |
+| `:Image replace [path]` | — | Overwrite an image with the clipboard (converted to its format), keep the link |
 | `:Image export [path]` | — | Export an image as PDF next to the source file (via `pdfport.nvim` if installed, else needs ImageMagick) |
 | `:'<,'>Image export [--out=<pdf>]` | — | All local images in the range as one multi-page PDF, pages in link order |
 | `:Image redact [path]` | — | Censor mode in a zen window: mark boxes (left-button drag, or `v` + hjkl + `<CR>`), `u` removes the last, `w` blacks them out into a new file (needs ImageMagick) |

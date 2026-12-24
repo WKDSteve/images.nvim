@@ -173,7 +173,10 @@ the proven two-step fallback.
 ### `:Image replace [path]`
 
 Overwrite an existing image file with the clipboard image, keeping the link
-that already points at it.
+that already points at it. The file keeps its format: for anything but a PNG the
+clipboard image is converted first, which needs ImageMagick (transparent areas
+become white in a JPEG or BMP). Without it, for an SVG, and when the conversion
+fails, the command says so and the old file stays as it was.
 
 ### `:Image redact [path]`
 
