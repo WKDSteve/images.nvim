@@ -67,7 +67,7 @@ Delete an image link while editing and the file is left behind on disk
 disappeared, and rightly so (an accidental undo of the deletion, with the
 file already gone, would be much worse). Periodically, `:Image orphans`
 finds every file in `paste.dir` that no document of the project links and
-offers to delete them one at a time. Worth running before a commit that
+offers to move them to the trash one at a time. Worth running before a commit that
 touched a lot of images, not on every save.
 
 ## Redacting a screenshot before sharing it

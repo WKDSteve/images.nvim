@@ -329,7 +329,7 @@ Calling |images.setup()| is optional when using `opts`.
 :Image orphans          Find image files in `paste.dir` that no document of
                         the project (the repository, else the working
                         directory or the document's folder) links anymore,
-                        and offer to delete one. Only considers images in
+                        and offer to move one to the trash. Only considers images in
                         `paste.dir`, not those in a "Resources" folder
                         (`paste.existing_dir_names`). In doubt an image is in use: its name
                         anywhere in the text of a document, a style sheet, a
@@ -338,7 +338,11 @@ Calling |images.setup()| is optional when using `opts`.
                         which exists), and when the
                         project cannot be read to the end, nothing is offered
                         and the message says why.
-                        Deletion always asks for confirmation first.
+                        It always asks first. A file the trash does not take
+                        stays where it is.
+
+:Image! orphans         The same, but the image is deleted for good. Refused
+                        without a user interface to ask in.
 
 :Image pickers [{scope}] [{dir}]
                         Browse image files under {scope} ("cfile": the
@@ -904,9 +908,10 @@ images.redact({path})                                        *images.redact()*
                 if no image was found or the image's pixel dimensions
                 could not be determined (ImageMagick missing).
 
-images.orphans()                                             *images.orphans()*
+images.orphans({opts})                                       *images.orphans()*
                 Find images in `paste.dir` that no document of the project
-                links and offer one for deletion (with confirmation).
+                links and offer to move one to the trash (with confirmation).
+                {opts}: `permanent = true` deletes it for good instead.
 
 images.browse({scope}, {arg})                                *images.browse()*
                 Scan for images under {scope} ("cfile"|"cwd"|"path") and show

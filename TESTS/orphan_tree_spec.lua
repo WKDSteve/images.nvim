@@ -514,7 +514,20 @@ return function(H)
   H.falsy(delete.when({ path = root .. "/doc.md" }), "nor to a document")
   H.falsy(delete.when({}), "nor to a node without a path")
 
-  -- no tree with a trash here: one question of its own, and "no" deletes nothing
+  -- no tree with a trash here: one question of its own, and "no" moves nothing. The trash of the system is a double.
+  local sent = {}
+  local bin = root .. "/node_modules/" -- a folder that is not searched
+  ---@type fun(path: string, cb: fun(ok: boolean, err?: string))
+  local send = function(image, cb)
+    cb(vim.uv.fs_rename(image, bin .. vim.fs.basename(image)) == true)
+  end
+  local trash_before = package.loaded["lib.nvim.fs.trash"]
+  package.loaded["lib.nvim.fs.trash"] = {
+    trash = function(image, cb)
+      sent[#sent + 1] = image
+      send(image, cb)
+    end,
+  }
   local confirm, notify = vim.fn.confirm, vim.notify
   local asked, said = {}, {}
   local answer = 2
@@ -527,6 +540,7 @@ return function(H)
   end
   delete.run({ { path = root .. "/assets/new.png" } })
   H.eq(#asked, 1, "it asks")
+  H.contains(asked[1], "to the trash")
   H.contains(asked[1], "new.png")
   H.ok(vim.uv.fs_stat(root .. "/assets/new.png"), "cancel: the image stays")
   H.ok(decorator.get(root .. "/assets/new.png"), "and its badge")
@@ -543,7 +557,14 @@ return function(H)
     end,
   })
   delete.run({ { path = root .. "/assets/new.png" }, { path = root .. "/assets/a.png" }, { path = root .. "/doc.md" } })
-  H.eq(vim.uv.fs_stat(root .. "/assets/new.png"), nil, "the unreferenced image is deleted")
+  H.ok(
+    vim.wait(5000, function()
+      return changed_fired > 0
+    end, 1),
+    "the trash is through"
+  )
+  H.eq(vim.uv.fs_stat(root .. "/assets/new.png"), nil, "the unreferenced image is gone")
+  H.ok(vim.uv.fs_stat(bin .. "new.png"), "to the trash")
   H.ok(vim.uv.fs_stat(root .. "/assets/a.png"), "a linked image in the selection is left alone")
   H.ok(vim.uv.fs_stat(root .. "/doc.md"), "and so is a document")
   H.eq(decorator.get(root .. "/assets/new.png"), nil, "the badge is gone at once")
@@ -589,6 +610,7 @@ return function(H)
   H.eq(#asked, 1, "it asked")
   H.ok(vim.uv.fs_stat(root .. "/assets/third.png"), "linked while the question was open: not deleted")
   H.contains((said[1] or {}).message or "", "linked by now")
+  H.eq(table.concat(sent, "|"), root .. "/assets/new.png", "the trash was handed nothing else")
   vim.uv.fs_unlink(late_doc)
   tree.rescan()
   H.ok(
@@ -597,6 +619,54 @@ return function(H)
     end, 5),
     "fixture: unreferenced again"
   )
+
+  -- several: the trash takes the first, fails for the second, and the third is linked while it is at work
+  for _, name in ipairs({ "m1", "m2", "m3", "m4" }) do
+    write("assets/" .. name .. ".png")
+  end
+  tree.rescan()
+  H.ok(vim.wait(5000, function()
+    return decorator.get(root .. "/assets/m4.png") ~= nil
+  end, 5))
+  asked, said, sent, answer = {}, {}, {}, 1
+  local works, judged_ms = send, tree.JUDGED_MS
+  tree.JUDGED_MS = -1 -- every image is judged anew, as after a slow trash
+  send = function(image, cb)
+    if image:find("m2", 1, true) then
+      write("meanwhile.md", "![](assets/m3.png)\n")
+      return cb(false, "no such device")
+    end
+    if image:find("m1", 1, true) then write("assets/m4.png", "written anew") end
+    works(image, cb)
+  end
+  delete.run(vim.tbl_map(function(name)
+    return { path = root .. "/assets/" .. name .. ".png" }
+  end, { "m1", "m2", "m3", "m4" }))
+  H.ok(
+    vim.wait(5000, function()
+      return #said == 2
+    end, 5),
+    "both are said once: " .. vim.inspect(said)
+  )
+  tree.JUDGED_MS, send = judged_ms, works
+  H.eq(#asked, 1, "one question for all")
+  H.eq(table.concat(vim.tbl_map(vim.fs.basename, sent), "|"), "m1.png|m2.png", "the others are not handed over")
+  H.contains(said[1].message, "1 image is linked by now")
+  H.contains(
+    said[2].message,
+    "not moved to the trash: m2.png (no such device), m4.png (it has changed since it was looked at), left where it is; `:Image! orphans`"
+  )
+  H.eq(vim.uv.fs_stat(root .. "/assets/m1.png"), nil)
+  for _, name in ipairs({ "m2", "m3", "m4" }) do
+    H.ok(vim.uv.fs_stat(root .. "/assets/" .. name .. ".png"), name .. " stays")
+    vim.uv.fs_unlink(root .. "/assets/" .. name .. ".png")
+  end
+  vim.uv.fs_unlink(root .. "/meanwhile.md")
+  package.loaded["lib.nvim.fs.trash"] = trash_before
+  tree.rescan()
+  H.ok(vim.wait(5000, function()
+    return decorator.get(root .. "/assets/m4.png") == nil
+  end, 5))
 
   -- the tree shows a folder of the project: a document above it links the image
   local project = index.norm(vim.uv.fs_realpath(vim.fn.tempname():match("^(.*)[/\\]")) or "") .. "/project"

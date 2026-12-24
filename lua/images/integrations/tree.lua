@@ -31,7 +31,8 @@
 ---
 ---   images.orphan.delete  on an image that carries the badge: delete it. Through the tree's own trash
 ---                         where the tree has one (what its delete key does: its question, its undo),
----                         else for good after a question of its own. The image is judged once more
+---                         else through the trash of the system after a question of its own; never for
+---                         good: what the trash does not take stays. The image is judged once more
 ---                         right before, and the badge goes without a scan of the project: an image
 ---                         that is gone after a file operation loses it at once (`prune`)
 ---   images.orphan.rescan  on a folder: look for unreferenced images again, and say how many there are
@@ -50,6 +51,9 @@ M.RESCAN = "images.orphan.rescan"
 
 ---How long after the last change a scan starts, in milliseconds.
 M.DEBOUNCE_MS = 400
+
+---How long the verdict on several images holds while they go to the trash one after the other, in milliseconds.
+M.JUDGED_MS = 1000
 
 ---@class Images.Tree.Opts
 ---@field badge? string  The text of the badge (default "orphan").
@@ -482,8 +486,9 @@ end
 ---
 ---Where the tree has a trash they are handed to it (`delete_current({ paths })`, what its own delete
 ---key does: its question, its undo). It answers later; the badges go when it says that files changed
----(`User FiletreeChanged`, see `prune`). Without one they are deleted for good after one question for
----all of them, and the badges go at once.
+---(`User FiletreeChanged`, see `prune`). Without one they go to the trash of the system, one after the other,
+---after one question for all of them, and the badges go when the last one is through. What the trash does not
+---take stays where it is.
 ---@param paths string[]
 ---@return string[] targets  the images that were up for deletion (handed to the tree, or asked about)
 function M.delete(paths)
@@ -522,39 +527,55 @@ function M.delete(paths)
     return targets
   end
 
-  local names = {}
+  local orphans = require("images.orphans")
+  local names, stamps = {}, {}
   for _, path in ipairs(targets) do
-    names[#names + 1] = "  " .. (path:match("([^/]+)$") or path)
+    names[#names + 1] = "  " .. vim.fs.basename(path)
+    stamps[path] = orphans.stamp(path)
   end
-  local question = ("Delete %s for good (no document links %s)?\n%s"):format(
+  local question = ("Move %s to the trash (no document links %s)?\n%s"):format(
     #targets == 1 and "this image" or (#targets .. " images"),
     #targets == 1 and "it" or "them",
     table.concat(names, "\n")
   )
-  if vim.fn.confirm(question, "&Delete\n&Cancel", 2) ~= 1 then return targets end
-  local orphans = require("images.orphans")
-  -- the question may have been open for long
-  unused = judge(targets)
-  local deleted = 0
+  if vim.fn.confirm(question, "&Trash\n&Cancel", 2) ~= 1 then return targets end
+
+  local moved, failed = 0, {}
   stale = 0
-  for _, path in ipairs(targets) do
-    if not unused[path] then
-      stale = stale + 1
-    else
-      local ok, err = orphans.delete(path)
-      if ok then
-        deleted = deleted + 1
-      else
-        say(("could not delete %s: %s"):format(path, tostring(err)), vim.log.levels.WARN)
-      end
+  local judged_at
+  local function finish()
+    if stale > 0 then say_stale() end
+    if failed[1] then
+      say(("not moved to the trash: %s, %s"):format(table.concat(failed, ", "), orphans.for_good()), vim.log.levels.WARN)
     end
-  end
-  if stale > 0 then say_stale() end
-  if deleted > 0 then
+    if moved == 0 then return end
     M.prune()
     -- a tree shows a file that is gone until it is told
     pcall(vim.api.nvim_exec_autocmds, "User", { pattern = "FileopsChanged", modeline = false })
   end
+  ---@param at integer
+  local function step(at)
+    local path = targets[at]
+    if not path then return finish() end
+    -- the question may have been open for long, and so may the trash take for the images before
+    if not judged_at or (vim.uv.hrtime() - judged_at) / 1e6 > M.JUDGED_MS then
+      unused = judge(vim.list_slice(targets, at))
+      judged_at = vim.uv.hrtime()
+    end
+    if not unused[path] then
+      stale = stale + 1
+      return step(at + 1)
+    end
+    orphans.trash(path, stamps[path], function(ok, err)
+      if ok then
+        moved = moved + 1
+      else
+        failed[#failed + 1] = ("%s (%s)"):format(vim.fs.basename(path), err)
+      end
+      step(at + 1)
+    end)
+  end
+  step(1)
   return targets
 end
 
