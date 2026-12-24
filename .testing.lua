@@ -66,7 +66,8 @@ return {
   -- UI_NVIM_DIR, FILETREE_NVIM_DIR: how ui.nvim and filetree.nvim reach the test sheets from the worktree of
   -- `ci commit`, where they are no siblings (TESTS/minimal_init.lua names them, TESTS/sheets/_helpers.lua adds them).
   -- GOPATH_NVIM_DIR: the same for gopath.nvim, which TESTS/resolve_spec.lua adds (soft dependency of the plugin).
-  env_allow = { "MAGICK_*", "UI_NVIM_DIR", "FILETREE_NVIM_DIR", "GOPATH_NVIM_DIR", "LIB_FS_HELPER_TEST" },
+  -- SNACKS_NVIM_DIR: snacks.nvim for the sheet of its picker (images.browse-snacks; a skip without it).
+  env_allow = { "MAGICK_*", "UI_NVIM_DIR", "FILETREE_NVIM_DIR", "GOPATH_NVIM_DIR", "SNACKS_NVIM_DIR", "LIB_FS_HELPER_TEST" },
   -- Findings the minimal conformance editor cannot avoid (docs/CONFORMANCE.md of testing.nvim); reviewed 2026-10-14.
   conformance = {
     -- gated: a failed check makes `scripts/test.sh conformance` exit 1

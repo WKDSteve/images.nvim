@@ -52,6 +52,9 @@ up like a dependency (`$FILETREE_NVIM_DIR` / `$UI_NVIM_DIR`, `.deps/<name>`,
 without them a sheet is a reported skip (`n/a`), which is red on CI, where the
 workflow checks both out below `.deps/`.
 
+`images.browse-snacks` needs snacks.nvim (`$SNACKS_NVIM_DIR`, `.deps/snacks.nvim`
+or a sibling checkout) and is a skip without it, also on CI.
+
 ```sh
 bash scripts/test.sh --file sheets                 # all sheets (writes a missing snapshot)
 testing sheets step images.tree-orphan-delete --run --format=text   # one sheet, step by step
