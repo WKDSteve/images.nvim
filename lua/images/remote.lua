@@ -71,6 +71,54 @@ function M.placeholder(url, how)
   return { M.label(url), "a picture from the net, not loaded", how }
 end
 
+--- The last part of a picture's name, for a title: of a file its name, of an address what may be shown of it.
+---@param picture string file or address
+---@return string
+function M.tail(picture)
+  if not M.is_remote(picture) then return vim.fn.fnamemodify(picture, ":t") end
+  local label = M.label(picture)
+  local name = label:match("([^/]+)$") or ""
+  return (name == "" or name:find("^?")) and label or name
+end
+
+--- A picture from the net in a window that waits for it.
+---@class Images.Remote.Net
+---@field url string
+---@field state "idle"|"loading"|"failed"
+---@field err string|nil
+---@field handle Images.Remote.Handle|nil the running download
+
+--- What a window writes in place of the picture `net`, one entry per line.
+---@param net Images.Remote.Net
+---@param key string|nil the key that loads it, when there is one
+---@return string[]
+function M.describe(net, key)
+  if net.state == "loading" then return { M.label(net.url), "loading …" } end
+  if net.state == "failed" and cfg().display.remote.enabled then
+    return { M.label(net.url), "not loaded: " .. (net.err or "no reason given"), key and (key .. " tries again") or nil }
+  end
+  return M.placeholder(net.url, key and (key .. " loads it") or nil)
+end
+
+--- Ask for the picture `net` stands for and keep its state. `on_change(path)` runs when the answer is there, without
+--- a path when it failed; it may run before this returns (a picture in the cache).
+---@param net Images.Remote.Net
+---@param on_change fun(path: string|nil)
+---@return nil
+function M.load(net, on_change)
+  net.state, net.err = "loading", nil
+  local answered = false
+  local handle = M.fetch(net.url, function(path, err)
+    answered = true
+    net.handle = nil
+    if not path then
+      net.state, net.err = "failed", err
+    end
+    on_change(path)
+  end)
+  if not answered then net.handle = handle end
+end
+
 ---@return string
 local function cache_dir()
   local dir = vim.fn.stdpath("cache") .. "/images.nvim/remote"

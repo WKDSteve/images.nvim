@@ -94,16 +94,10 @@ end
 ---@field on_select ImagesNvim.ZenOnSelect|nil a host takes a confirmed selection instead of a child window (`:Image redact`)
 ---@field label (fun(view: ImagesNvim.ZenView): string|nil)|nil a host's part of the title, after the name
 ---@field canvas Images.Canvas|nil block graphics in place of terminal pictures
----@field net ImagesNvim.ZenNet|nil the picture from the net this window stands for, while it is not loaded (`file` is "" then)
+---@field net Images.Remote.Net|nil the picture from the net this window stands for, while it is not loaded (`file` is "" then)
 ---@field list string[]|nil the pictures `next` and `prev` page through, files and addresses; nil until they are asked for
 ---@field index integer|nil which of them is shown
 ---@field source integer|nil the buffer whose links are the list
-
----@class ImagesNvim.ZenNet
----@field url string
----@field state "idle"|"loading"|"failed"
----@field err string|nil
----@field handle Images.Remote.Handle|nil the running download
 
 --- What a host does with a confirmed selection (`opts.on_select` of `M.open`):
 --- `rect` is in the original's pixels, `cell` the size one window cell covered
@@ -250,17 +244,6 @@ function M.help_keys(view)
   return view and keys_of(view, "help") or {}
 end
 
---- The last part of a picture's name, for the title. Of an address only what
---- may be shown (`images.remote.label`).
----@param origin ImagesNvim.ZenOrigin
----@return string
-local function tail(origin)
-  if not origin.url then return vim.fn.fnamemodify(origin.file, ":t") end
-  local label = require("images.remote").label(origin.url)
-  local name = label:match("([^/]+)$") or ""
-  return name:find("^[?…]") and label or (name ~= "" and name or label)
-end
-
 --- The zoom factor as the title shows it: `2.3×`, `2×`; nil at the whole picture.
 ---@param view ImagesNvim.ZenView
 ---@return string|nil
@@ -281,7 +264,8 @@ function M.legend(view)
   view = view or active()
   if not view then return nil, nil end
   -- The original's name: a selection's file is a crop in the cache (`sel-<hash>.png`).
-  local parts = { tail(view.origin or { file = view.file, x = 0, y = 0 }) }
+  local origin = view.origin or { file = view.file }
+  local parts = { require("images.remote").tail(origin.url or origin.file) }
   local label = view.label and view.label(view)
   if label and label ~= "" then parts[#parts + 1] = label end
   if not legend_on() then return " " .. table.concat(parts, " · ") .. " ", nil end
@@ -441,17 +425,7 @@ local show
 ---@return nil
 local function show_net(view)
   if view.help or view.hidden then return end
-  local remote = require("images.remote")
-  local net = assert(view.net)
-  local key = keys_of(view, "load")[1]
-  local lines
-  if net.state == "loading" then
-    lines = { remote.label(net.url), "loading …" }
-  elseif net.state == "failed" and cfg().display.remote.enabled then
-    lines = { remote.label(net.url), "not loaded: " .. (net.err or "no reason given"), key and (key .. " tries again") or nil }
-  else
-    lines = remote.placeholder(net.url, key and (key .. " loads it") or nil)
-  end
+  local lines = require("images.remote").describe(assert(view.net), keys_of(view, "load")[1])
   update_legend(view)
   note(view, lines)
 end
@@ -1450,7 +1424,7 @@ local function open_view(file, opts)
 
   local blocks = opts.blocks or (parent ~= nil and parent.canvas ~= nil)
   local origin = opts.origin or { file = file, x = 0, y = 0, url = opts.url }
-  local title = " " .. tail(origin) .. " "
+  local title = " " .. require("images.remote").tail(origin.url or origin.file) .. " "
   local win, buf = require("lib.nvim.window.make_scratch")({
     width = width,
     height = height,
@@ -1632,21 +1606,13 @@ function M.load()
   local net = view and view.net
   if not (view and net) then return false end
   if net.state == "loading" then return true end
-  net.state, net.err = "loading", nil
-  local answered = false
-  local handle = require("images.remote").fetch(net.url, function(path, err)
-    answered = true
+  require("images.remote").load(net, function(path)
     -- The window may be gone or show another picture by now.
     if not alive(view) or view.net ~= net then return end
-    net.handle = nil
     if path then return put(view, path, net.url, true) end
-    net.state, net.err = "failed", err
     show(view)
   end)
-  if not answered then
-    net.handle = handle
-    show(view)
-  end
+  if view.net == net and net.state == "loading" then show(view) end
   return true
 end
 
