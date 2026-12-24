@@ -99,6 +99,40 @@ return function(H)
     pcall(vim.api.nvim_buf_delete, buf, { force = true })
   end
 
+  -- ── 2a. two pastes within one second keep both pictures ──────────────────
+  do
+    local root = vim.fn.tempname()
+    vim.fn.mkdir(root, "p")
+    local buf = make_buf(root)
+    vim.api.nvim_set_current_buf(buf)
+    local real_time = os.time
+    ---@diagnostic disable-next-line: duplicate-set-field
+    os.time = function()
+      return 1700000000
+    end
+    for _, content in ipairs({ "first", "second" }) do
+      paste.paste_with_name(buf, nil, function(out, cb)
+        local fd = assert(io.open(out, "wb"))
+        fd:write(content)
+        fd:close()
+        cb(true)
+      end)
+    end
+    os.time = real_time
+
+    local contents = {}
+    for _, file in ipairs(vim.fn.readdir(root .. "/assets")) do
+      local fd = assert(io.open(root .. "/assets/" .. file, "rb"))
+      contents[fd:read("*a")] = file
+      fd:close()
+    end
+    H.ok(contents.first and contents.second, "both pictures are on disk: " .. vim.inspect(contents))
+    local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+    H.contains(text, contents.first or "-", "the first link names the first picture")
+    H.contains(text, contents.second or "-", "the second link names the second")
+    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+  end
+
   -- ── 2b. "Ressourcen" (German) is recognised too, case-insensitively ──────
   do
     local root = vim.fn.tempname()
