@@ -37,9 +37,10 @@ A terminal that ships its own tool works as well: `imgcat picture.png`
 (iTerm2) or `wezterm imgcat picture.png` (WezTerm).
 
 If that shows nothing, the terminal does not implement OSC 1337. With
-ImageMagick installed, `:Image show`/hover already fall back to a
-block-character rendering (`display.ascii_fallback`); without it, this plugin
-cannot help. If `imgcat` works but Neovim draws nothing, run
+ImageMagick installed, `:Image show`/hover, `zen`, `gallery` and the preview of
+`pickers` already fall back to a block-character rendering
+(`display.ascii_fallback`); without it, this plugin cannot help. `redact` and
+`compare` have no such fallback. If `imgcat` works but Neovim draws nothing, run
 `:checkhealth images`.
 
 A multiplexer is the other common cause — tmux needs
@@ -194,12 +195,11 @@ Expected. `display.remote.enabled` defaults to `false` on purpose: opening a
 document should not make an outbound request on its own. Set it to `true` to
 allow the download.
 
-## `:Image gallery` / `compare` silently skip a remote link
+## A picture from the net is only an address in the gallery or zen window
 
-Expected for now — only the single-image `show`/hover path resolves remote
-images. A link with a URL target is treated like any other unresolvable link by
-the scanning commands, so a gallery can legitimately look sparser than the
-buffer's link count.
+Expected: listing pictures and turning pages sends no request. `<CR>` on it
+loads that one — see [configuration.md](configuration.md#displayremote). If the
+placeholder names `display.remote.enabled`, remote images are off.
 
 ## A PDF entry in another plugin's picker previews as bytes
 

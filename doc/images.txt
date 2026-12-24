@@ -50,7 +50,8 @@ see |images-ascii-config|.
 
 Remote images (http://…, https://…) are supported by |:Image| show and by
 hovering a markdown link, but off by default — see |images-remote-config|.
-`:Image gallery`/`compare`/`pickers`/`zen` do not resolve remote images yet.
+`:Image gallery`/`list`/`compare`/`pickers`/`zen` show such a picture as its
+address and load it when it is asked for by itself.
 
 ==============================================================================
 2. REQUIREMENTS                                          *images-requirements*
@@ -124,14 +125,17 @@ Calling |images.setup()| is optional when using `opts`.
 :Image list             Collect every image link in the buffer and offer them
                         in a picker (lib.nvim's UI kit when available, else
                         |vim.ui.select()|). With a single hit, shows it
-                        directly. Accepts a range:
+                        directly, unless it is a remote picture. Accepts a
+                        range:
                         `:'<,'>Image list` scans only the selection.
 
 :Image gallery [{cols}] Show every image of the buffer side by side in a grid.
                         Without {cols} the column count is derived from the
                         number of images, capped at four — beyond that the
                         tiles get too small to read. With a range, only the
-                        images in that range.
+                        images in that range. With remote pictures, or as
+                        block graphics, a window: `hjkl` choose, <CR> loads
+                        or enlarges, `x` stops loading, `q` closes.
 
 :Image next             Jump to the next image link of the buffer and show it.
 :Image prev             Same, backwards. Both wrap around. The first call in a
@@ -381,6 +385,9 @@ Calling |images.setup()| is optional when using `opts`.
                         on focus loss like one. <S-Up>/<S-Down> in the
                         window step it through `display.zen.sizes` (2/3,
                         90%, full screen by default).
+                        `n`/`p` turn to the document's next/previous image.
+                        {path} may be an http(s) URL, see
+                        |images-remote-config|.
 
 :Image draw {position} [{path}]
                         Draw {path} — or the image under the cursor — at a
@@ -720,8 +727,9 @@ improves, never enables" (see |images-magick|). Without it, or with
 capability warning fires once per session and a draw is still attempted
 (the detection is a heuristic, see above).
 
-Scope is deliberately narrow, same boundary as remote images below: only
-`:Image show`/hover get it, not `gallery`/`compare`/`pickers`/`zen`.
+`:Image zen`, `:Image gallery` and the preview of `:Image pickers` draw the
+same blocks into their own window. `:Image redact` and `:Image compare` do
+not: they need the real picture, and say so.
 
                                                         *images-remote-config*
 `display.remote.enabled` (default false) allows |:Image| show and hover to
@@ -739,9 +747,14 @@ after every redirect) are refused unless
 plugin itself, within http(s), five hops at most. Uses `curl` if found, else
 `wget`; neither present is reported as an error, not a silent no-op.
 
-Only the single-image path resolves remote images — `:Image gallery`,
-`compare`, `pickers` and `zen` do not (yet); a remote link inside a buffer is
-simply not found when those scan for images.
+A request needs an explicit call for exactly that picture: `:Image show`,
+hover or `:Image zen` on it, choosing it in `:Image list` or `pickers`,
+choosing the second picture in `compare`, or <CR> on its address in the
+gallery and the zen window. Listing, moving through a list, previews and
+paging (`n`/`p` in the zen window) ask nobody and show the address, without
+user, password, query and fragment. Commands that need a file (`info`,
+`export`, `redact`, `replace`, `scale`, `convert`, `optimise`, `ocr`, `draw`)
+refuse a remote picture.
 
                                                     *images-screenshot-config*
 `display.screenshot.windows_timeout_ms`/`.windows_poll_interval_ms` only
@@ -833,8 +846,8 @@ images.list({first}, {last})                                   *images.list()*
                 the line range {first}..{last}.
 
 images.gallery({paths}, {columns})                         *images.gallery()*
-                Show {paths} side by side. With {paths} nil, every image of
-                the current buffer. {columns} nil derives the grid from the
+                Show {paths} (files and http(s) URLs) side by side. With
+                {paths} nil, every image of the current buffer. {columns} nil derives the grid from the
                 image count. Returns boolean.
 
 images.step({delta})                                          *images.step()*
@@ -1095,10 +1108,9 @@ A URL says "remote images are disabled" ~
     Expected: `display.remote.enabled` defaults to false, on purpose (see
     |images-remote-config|). Set it to true to allow the download.
 
-`:Image gallery`/`compare` silently skip a remote link ~
-    Expected for now — only |images.show()|/hover resolve remote images.
-    A link with a URL target is treated the same as any other unresolvable
-    link by the scanning commands.
+A remote picture is only an address in the gallery or zen window ~
+    Expected: listing and paging send no request, <CR> on it loads it (see
+    |images-remote-config|).
 
 `:Image screenshot` times out on Windows without an obvious reason ~
     There is no documented way to make the modern Snipping Tool write
