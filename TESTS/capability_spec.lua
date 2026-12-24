@@ -8,6 +8,14 @@
 return function(H)
   local terminal = require("images.terminal")
 
+  -- What the environment says is checked, not what this Neovim can send.
+  local real_available = terminal.available
+  local can_send = true
+  ---@diagnostic disable-next-line: duplicate-set-field
+  terminal.available = function()
+    return can_send
+  end
+
   -- Save the environment and restore it at the end, so the specs stay
   -- independent of one another.
   local saved = {}
@@ -29,6 +37,18 @@ return function(H)
     terminal.reset_capability()
     return terminal.capability(force)
   end
+
+  -- ── A Neovim without `nvim_ui_send` (0.11): no terminal helps, and it says so ──
+  can_send = false
+  vim.env.WEZTERM_PANE = "x"
+  for _, force in ipairs({ false, true }) do
+    local none = fresh(force)
+    H.falsy(none.ok, "no picture without nvim_ui_send, assume_supported = " .. tostring(force))
+    H.contains(none.reason or "", "nvim_ui_send", "... and the reason names it")
+    H.contains(none.hint or "", "update Neovim", "... and what helps")
+  end
+  vim.env.WEZTERM_PANE = nil
+  can_send = true
 
   -- ── Without any marker: not detected, but with a hint ────────────────────
   local cap = fresh(false)
@@ -164,5 +184,6 @@ return function(H)
   for _, k in ipairs(keys) do
     vim.env[k] = saved[k]
   end
+  terminal.available = real_available
   terminal.reset_capability()
 end

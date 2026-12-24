@@ -10,12 +10,16 @@ return function(H)
 
   local pending = {} ---@type table<string, fun()>
   local drawn = {} ---@type string[]
-  local real_fetch, real_draw = remote.fetch, terminal.draw
+  local real_fetch, real_draw, real_available = remote.fetch, terminal.draw, terminal.available
   ---@diagnostic disable-next-line: duplicate-set-field
   remote.fetch = function(url, on_done)
     pending[url] = function()
       on_done("/cache/" .. url:match("[^/]+$"), nil)
     end
+  end
+  ---@diagnostic disable-next-line: duplicate-set-field
+  terminal.available = function() -- nothing is really sent, so Neovim 0.11, which cannot, checks all of this too
+    return true
   end
   ---@diagnostic disable-next-line: duplicate-set-field
   terminal.draw = function(file)
@@ -59,7 +63,7 @@ return function(H)
     pending[url("a.png")]()
     H.eq(take(), "", ":Image clear also drops a picture that is still on its way")
   end)
-  remote.fetch, terminal.draw = real_fetch, real_draw
+  remote.fetch, terminal.draw, terminal.available = real_fetch, real_draw, real_available
   require("images.config").setup(nil)
   if not passed then error(failure, 0) end
 end

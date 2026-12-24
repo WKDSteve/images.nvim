@@ -20,6 +20,13 @@ return function(H)
   local terminal = require("images.terminal")
   local notify_mod = require("lib.nvim.notify")
 
+  -- what the environment says is checked, not what this Neovim can send (0.11 cannot send a picture)
+  local original_available = terminal.available
+  ---@diagnostic disable-next-line: duplicate-set-field
+  terminal.available = function()
+    return true
+  end
+
   local original_create = notify_mod.create
   local calls
   ---@diagnostic disable-next-line: duplicate-set-field
@@ -100,6 +107,7 @@ return function(H)
 
   -- Restore: real notify, real environment, neutral guard/capability state.
   notify_mod.create = original_create
+  terminal.available = original_available
   for _, k in ipairs(keys) do
     vim.env[k] = saved[k]
   end

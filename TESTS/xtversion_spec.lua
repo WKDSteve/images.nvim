@@ -64,13 +64,27 @@ return function(H)
   H.eq(xtversion.parse(nil), nil, "nil is not a reply")
 
   -- ── start: headless sends nothing ────────────────────────────────────────
+  -- The probe looks for `nvim_ui_send` (not in Neovim 0.11) before anything else: a double from here on, and what
+  -- happens without it.
+  local real_uis, real_send, real_available = vim.api.nvim_list_uis, vim.api.nvim_ui_send, terminal.available
+  ---@diagnostic disable-next-line: assign-type-mismatch
+  vim.api.nvim_ui_send = nil
+  xtversion.reset()
+  H.falsy(xtversion.start(), "a Neovim that cannot send: nothing is asked")
+  H.contains(xtversion.status().why or "", "nvim_ui_send", "...with the reason")
+  local function silent() end
+  vim.api.nvim_ui_send = silent
+  ---@diagnostic disable-next-line: duplicate-set-field
+  terminal.available = function()
+    return true
+  end
+
   xtversion.reset()
   H.falsy(xtversion.start(), "no UI attached: nothing is sent")
   H.eq(xtversion.status().state, "skipped", "...state skipped")
   H.contains(xtversion.status().why or "", "no UI", "...with the reason")
 
   -- With a (stubbed) UI the query goes out once and the reply is consumed.
-  local real_uis, real_send = vim.api.nvim_list_uis, vim.api.nvim_ui_send
   local sent = {}
   ---@diagnostic disable-next-line: duplicate-set-field
   vim.api.nvim_list_uis = function()
@@ -82,7 +96,7 @@ return function(H)
   end
   local function with_ui(fn)
     local ok, err = pcall(fn)
-    vim.api.nvim_list_uis, vim.api.nvim_ui_send = real_uis, real_send
+    vim.api.nvim_list_uis, vim.api.nvim_ui_send = real_uis, silent
     if not ok then error(err, 0) end
   end
 
@@ -246,7 +260,7 @@ return function(H)
         xtversion.start({})
         xtversion.on_response(reply)
       end)
-      vim.api.nvim_list_uis, vim.api.nvim_ui_send = real_uis, real_send
+      vim.api.nvim_list_uis, vim.api.nvim_ui_send = real_uis, silent
     end
     for k, v in pairs(env or {}) do
       vim.env[k] = v
@@ -385,7 +399,7 @@ return function(H)
   -- ── setup wires the answer to the memo ───────────────────────────────────
   -- A capability memoized before the reply must not outlive it.
   xtversion.reset()
-  vim.api.nvim_list_uis, vim.api.nvim_ui_send = real_uis, real_send
+  vim.api.nvim_list_uis, vim.api.nvim_ui_send = real_uis, silent
   require("images").setup({ deps_popup = false })
   terminal.reset_capability()
   H.falsy(terminal.capability(false).ok, "before the reply: not recognised (memoized)")
@@ -406,4 +420,5 @@ return function(H)
   for _, k in ipairs(keys) do
     vim.env[k] = saved[k]
   end
+  vim.api.nvim_ui_send, terminal.available = real_send, real_available
 end

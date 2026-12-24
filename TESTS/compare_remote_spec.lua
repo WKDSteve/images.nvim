@@ -15,6 +15,7 @@ return function(H)
     draw = anchor.draw,
     clear = terminal.clear,
     capability = terminal.capability,
+    can_draw = terminal.available,
     kit = package.loaded["ui.kit"],
     notify = vim.notify,
   }
@@ -27,6 +28,9 @@ return function(H)
         call.cancelled = true
       end,
     }
+  end
+  terminal.available = function() -- nothing is really sent, so Neovim 0.11, which cannot, checks all of this too
+    return true
   end
   anchor.draw = function(_, _, path, opts)
     -- without `keep` the real one clears first
@@ -175,7 +179,7 @@ return function(H)
   vim.cmd.stopinsert()
   vim.cmd.cd(vim.fn.fnameescape(cwd))
   remote.fetch, anchor.draw = real.fetch, real.draw
-  terminal.clear, terminal.capability = real.clear, real.capability
+  terminal.clear, terminal.capability, terminal.available = real.clear, real.capability, real.can_draw
   package.loaded["ui.kit"], vim.notify = real.kit, real.notify
   require("images.guard").reset()
   config.setup(nil)
