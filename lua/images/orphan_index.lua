@@ -116,6 +116,10 @@ end
 ---How long one slice of a background scan may run, in milliseconds.
 M.SLICE_MS = 8
 
+---From how many folders the links of one document may start: its own and those of the links that lead to it. With more
+---of them nothing is an orphan.
+M.MAX_READINGS = 64
+
 ---How often a scan is made in all while the project keeps changing.
 M.TRIES = 3
 
@@ -178,9 +182,10 @@ end
 ---@param target string  as written in the document
 ---@param doc_dir string normalized
 ---@param root string    normalized
+---@param relative? string[]  gets the target, decoded, when it starts from the folder of the document
 ---@return string|nil path
 ---@return string|nil from_root
-function M.target_path(target, doc_dir, root)
+function M.target_path(target, doc_dir, root, relative)
   -- `<path with spaces>` and `path "title"`, also both
   target = require("images.resolve").link_destination(target)
   target = target:gsub("(%.%w+)%s+[\"'].*$", "%1")
@@ -197,6 +202,7 @@ function M.target_path(target, doc_dir, root)
   if target:match("^%a:/") then return M.collapse(M.norm(target)) end
   if target:sub(1, 1) == "/" then return M.collapse(target), M.collapse(root .. target) end
   if target:sub(1, 1) == "~" then return nil end
+  if relative then relative[#relative + 1] = target end
   return M.collapse(doc_dir .. "/" .. target)
 end
 
@@ -250,15 +256,16 @@ end
 ---@param target string  as written in the document
 ---@param doc_dir string normalized
 ---@param root string    normalized
+---@param relative? string[]  see `M.target_path`
 ---@return string[]
-function M.target_files(target, doc_dir, root)
+function M.target_files(target, doc_dir, root, relative)
   local out = {}
   -- `file:///home/me/a.png`, `file:///C:/a.png`
   target = target:gsub("^%s*[fF][iI][lL][eE]:/*", "/"):gsub("^/(%a:/)", "%1")
   -- the home folder of whoever wrote it: no path here, but the name counts (see the module description)
   if target:match("^~[^/\\]*[/\\]") then target = "./" .. target end
   local function add(text)
-    local path, from_root = M.target_path(text, doc_dir, root)
+    local path, from_root = M.target_path(text, doc_dir, root, relative)
     if path then out[#out + 1] = path end
     if from_root then out[#out + 1] = from_root end
   end
@@ -551,6 +558,8 @@ end
 ---@field names string[]  the file names it embeds the Obsidian way, lower case
 ---@field stems table<string, true>  last parts of link targets without an extension, lower case
 ---@field includes string[]  documents it takes in, as written
+---@field dir string  the folder its links start from
+---@field climbs string[][]  the readings of the links among them that go up, see `climbs_of`
 
 ---What is known of a file whose text is searched.
 ---@class Images.OrphanIndex.TextFile
@@ -582,6 +591,38 @@ function M.clear_cache(root)
   end
 end
 
+---A link that leaves the folder of its document upwards. Where that ends depends on the way the document was reached.
+---@class Images.OrphanIndex.Climb
+---@field ups integer      how many folders up
+---@field rests string[]   the readings of what follows, without `..`
+
+---What a target that starts from the folder of the document means there, when it goes up.
+---@param relative string[]  the readings of one target, see `M.target_path`
+---@return Images.OrphanIndex.Climb[]
+local function climbs_of(relative)
+  local out, by_ups = {}, {}
+  for _, target in ipairs(relative) do
+    local ups, parts = 0, {}
+    for part in target:gmatch("[^/]+") do
+      if part == ".." and not parts[1] then
+        ups = ups + 1
+      elseif part == ".." then
+        parts[#parts] = nil
+      elseif part ~= "." then
+        parts[#parts + 1] = part
+      end
+    end
+    if ups > 0 and parts[1] then
+      if not by_ups[ups] then
+        by_ups[ups] = { ups = ups, rests = {} }
+        out[#out + 1] = by_ups[ups]
+      end
+      table.insert(by_ups[ups].rests, M.file_key(table.concat(parts, "/")))
+    end
+  end
+  return out
+end
+
 ---The extensions of an image (`extensions` in the setup), lower case.
 ---@return table<string, true>
 local function image_extensions()
@@ -601,7 +642,7 @@ end
 ---@param pause fun()
 ---@return Images.OrphanIndex.DocLinks links  without the size and time of a file
 local function text_links(text, doc_dir, root, pause)
-  local links = { targets = {}, names = {}, stems = {}, includes = {} }
+  local links = { targets = {}, names = {}, stems = {}, includes = {}, climbs = {}, dir = doc_dir }
   local images, seen = image_extensions(), {}
   ---@param name string
   local function is_image(name)
@@ -622,8 +663,12 @@ local function text_links(text, doc_dir, root, pause)
     target = vim.trim(target):gsub("%s+", function(space)
       return #space > 16 and " " or nil
     end)
-    local files = vim.tbl_filter(is_image, vim.tbl_map(M.file_key, M.target_files(target, doc_dir, root)))
+    local relative = {}
+    local files = vim.tbl_filter(is_image, vim.tbl_map(M.file_key, M.target_files(target, doc_dir, root, relative)))
     if files[1] then links.targets[#links.targets + 1] = files end
+    if files[1] and relative[1] and table.concat(relative, "/"):find("..", 1, true) then
+      links.climbs[#links.climbs + 1] = relative
+    end
   end
   html_targets(text, add, pause)
   markdown_targets(text, add, pause)
@@ -867,6 +912,147 @@ local function drop_doubtful(orphans, all_links, pause)
       end
       pause()
     end
+  end
+end
+
+---@class Images.OrphanIndex.Ways
+---@field any boolean  whether a link leads to a folder of the project
+---The place where the way up from `dir` may part, and how far it goes on from there: the same for many documents.
+---@field from fun(dir: string, ups: integer): string, integer
+---The folders a link may start from besides that of its document, `ups` folders further up; nil when there are too many.
+---@field up fun(dir: string, ups: integer): string[]|nil
+
+---Where `..` leads in a document that is reached through a linked folder. No link is followed: from a folder it goes up
+---to the one above it, and to the one above every link that leads to it. That takes in links behind links, and a circle
+---comes back to a folder that is known.
+---@param inside { path: string, target: string }[]  the links to folders that were read
+---@param walked table<string, string>
+---@param known_as fun(path: string): string|nil  the name the walk has for a folder that is reached by a link
+---@param pause fun()
+---@return Images.OrphanIndex.Ways
+local function ways_up(inside, walked, known_as, pause)
+  local function parent(dir)
+    return dir:match("^(.*)/[^/]+$") or dir
+  end
+  local above = {} ---@type table<string, string[]>  file_key of a folder -> where the links to it lie
+  for _, link in ipairs(inside) do
+    local key = M.file_key(link.target)
+    above[key] = above[key] or {}
+    table.insert(above[key], parent(link.path))
+  end
+  ---@type table<string, { sets: string[][], plain: string[], few: boolean }>
+  local memo = {}
+  local ways = { any = inside[1] ~= nil }
+  function ways.from(dir, ups)
+    while ups > 0 and walked[M.file_key(dir)] and not above[M.file_key(dir)] do
+      dir, ups = parent(dir), ups - 1
+    end
+    return dir, ups
+  end
+  function ways.up(dir, ups)
+    if not ways.any then return {} end
+    dir, ups = ways.from(dir, ups)
+    local known = memo[dir]
+    if not known then
+      local start = { dir }
+      -- a buffer may have the name of the file behind a link
+      local real = not walked[M.file_key(dir)] and known_as(dir)
+      if real and real ~= dir then start[2] = real end
+      known = { sets = { [0] = start }, plain = { [0] = dir }, few = true }
+      memo[dir] = known
+    end
+    for level = #known.sets + 1, ups do
+      if not known.few then return nil end
+      local set, seen = {}, {}
+      local function add(to)
+        if not seen[M.file_key(to)] then set[#set + 1] = to end
+        seen[M.file_key(to)] = true
+      end
+      for _, from in ipairs(known.sets[level - 1]) do
+        add(parent(from))
+        for _, to in ipairs(above[M.file_key(from)] or {}) do
+          add(to)
+        end
+      end
+      known.sets[level], known.plain[level] = set, parent(known.plain[level - 1])
+      known.few = #set <= M.MAX_READINGS
+      pause()
+    end
+    if #known.sets[ups] > M.MAX_READINGS then return nil end
+    return vim.tbl_filter(function(to)
+      return to ~= known.plain[ups]
+    end, known.sets[ups])
+  end
+  return ways
+end
+
+---Whether a link that goes up may mean `image` in a document that is reached through a linked folder.
+---@param image string
+---@param climb Images.OrphanIndex.Climb
+---@param dir string  the folder of the document
+---@param ways Images.OrphanIndex.Ways
+---@return boolean|nil  nil: too many folders to start from
+local function may_mean_linked(image, climb, dir, ways)
+  local starts = ways.up(dir, climb.ups)
+  if not starts then return nil end
+  for _, start in ipairs(starts) do
+    local files = vim.tbl_map(function(rest)
+      return M.file_key(start) .. "/" .. rest
+    end, climb.rests)
+    if may_mean(image, files) then return true end
+  end
+  return false
+end
+
+---Take out of `orphans` what a link that goes up may mean in a document that is reached through a linked folder.
+---@param orphans table<string, true>
+---@param all_links Images.OrphanIndex.DocLinks[]
+---@param ways Images.OrphanIndex.Ways
+---@param pause fun()
+---@return string|nil dir  too many links lead to this one: nothing is known then
+local function drop_linked(orphans, all_links, ways, pause)
+  if not ways.any then return nil end
+  local by_name = {} ---@type table<string, string[]>
+  for image in pairs(orphans) do
+    local name = image:match("([^/]+)$"):lower()
+    by_name[name] = by_name[name] or {}
+    table.insert(by_name[name], image)
+  end
+  if not next(by_name) then return nil end
+  local asked = {} -- many documents link the same
+  ---@param climb Images.OrphanIndex.Climb
+  ---@param images string[]
+  ---@param dir string
+  ---@return boolean known
+  local function ask(climb, images, dir)
+    local from, ups = ways.from(dir, climb.ups)
+    local key = ("%s\0%d\0%s"):format(from, ups, table.concat(climb.rests, "\0"))
+    if asked[key] then return true end
+    asked[key] = true
+    for _, image in ipairs(images) do
+      if orphans[image] then
+        local used = may_mean_linked(image, climb, dir, ways)
+        if used == nil then return false end
+        if used then orphans[image] = nil end
+        pause()
+      end
+    end
+    return true
+  end
+  for _, links in ipairs(all_links) do
+    for _, relative in ipairs(links.climbs) do
+      local wanted = false
+      for _, target in ipairs(relative) do
+        wanted = wanted or by_name[(target:match("([^/]+)/*$") or ""):lower()] ~= nil
+      end
+      for _, climb in ipairs(wanted and climbs_of(relative) or {}) do
+        for _, rest in ipairs(climb.rests) do
+          local images = by_name[rest:match("([^/]+)$"):lower()]
+          if images and not ask(climb, images, links.dir) then return links.dir end
+        end
+      end
+    end
+    pause()
   end
 end
 
@@ -1244,8 +1430,10 @@ end
 ---@param docs string[]
 ---@param all_links Images.OrphanIndex.DocLinks[]  of `docs` in their order, then those of other texts
 ---@param root string
+---@param ways Images.OrphanIndex.Ways
 ---@return Images.OrphanIndex.Source[]
-local function included(docs, all_links, root)
+---@return string|nil dir  too many links lead to this one
+local function included(docs, all_links, root, ways)
   local by_name = {} ---@type table<string, string[]>
   local out, seen = {}, {}
   ---@param path string
@@ -1267,7 +1455,18 @@ local function included(docs, all_links, root)
         add(doc)
       end
       local doc_dir = docs[i] and docs[i]:match("^(.*)/[^/]+$") or root
-      for _, path in ipairs(M.target_files(target, doc_dir, root)) do
+      local relative = {}
+      local files = M.target_files(target, doc_dir, root, relative)
+      for _, climb in ipairs(climbs_of(relative)) do
+        local starts = ways.up(doc_dir, climb.ups)
+        if not starts then return out, doc_dir end
+        for _, start in ipairs(starts) do
+          for _, rest in ipairs(climb.rests) do
+            files[#files + 1] = start .. "/" .. rest
+          end
+        end
+      end
+      for _, path in ipairs(files) do
         local st = uv.fs_stat(path)
         if st and st.type == "file" and M.is_document((path:match("%.(%w+)$") or ""):lower()) then add(path) end
       end
@@ -1346,31 +1545,24 @@ local function drop_named(orphans, sources, root, cache, pause)
   end
 end
 
----The links to folders whose target the walk did not read: it lies outside of `root` or in a folder that is not entered.
----No link is followed, so a target is compared by where it really is, and a circle ends here.
----@param links string[]               links to folders below `root`
+---The name the walk has for the folder at `path`, by where it really is; nil when it was not read: it lies outside of
+---`root` or in a folder that is not entered.
 ---@param walked table<string, string> file_key of a folder that was read -> the folder
 ---@param root string                  normalized
----@param pause fun()
----@return { path: string, target: string|nil }[] missed  without a target: gone since the walk
-local function not_searched(links, walked, root, pause)
-  local missed = {}
+---@return fun(path: string): string|nil dir, string|nil target  no target: gone
+local function names_of(walked, root)
   -- the walk names its folders by `root`, which may itself be reached by a link
   local top = M.file_key(M.norm(uv.fs_realpath(root) or root))
-  for _, path in ipairs(links) do
+  local prefix = top:gsub("/*$", "/")
+  return function(path)
     local target = uv.fs_realpath(path)
-    target = target and M.norm(target)
-    local key = target and M.file_key(target)
-    local seen = false
-    if key == top then
-      seen = true
-    elseif key and vim.startswith(key, (top:gsub("/*$", "/"))) then
-      seen = walked[M.file_key(root):gsub("/*$", "/") .. key:sub(#top:gsub("/*$", "/") + 1)] ~= nil
-    end
-    if not seen then missed[#missed + 1] = { path = path, target = target } end
-    pause()
+    if not target then return nil end
+    target = M.norm(target)
+    local key = M.file_key(target)
+    if key == top then return root, target end
+    if not vim.startswith(key, prefix) then return nil, target end
+    return walked[M.file_key(root):gsub("/*$", "/") .. key:sub(#prefix + 1)], target
   end
-  return missed
 end
 
 ---The scan as a coroutine body: `pause()` is called between steps and may yield.
@@ -1429,7 +1621,7 @@ local function run(root, pause, opts)
         kind = st and st.type
       end
       if kind == "directory" then
-        -- a link to a folder is not followed, it may point back up (see `not_searched`)
+        -- a link to a folder is not followed, it may point back up (see `names_of`, `ways_up`)
         if not M.SKIP_DIRS[name] and not M.SKIP_HIDDEN[name] then queue[#queue + 1] = path end
       elseif kind == "file" then
         local ext = (name:match("%.([%w]+)$") or ""):lower()
@@ -1469,7 +1661,19 @@ local function run(root, pause, opts)
   end
 
   local linked ---@type string|nil
-  local missed = not partial and not_searched(linked_dirs, walked, root, pause) or {}
+  -- No link is followed. A circle ends here, since a target is compared by where it really is.
+  local missed, inside = {}, {}
+  local known_as = names_of(walked, root)
+  for _, path in ipairs(not partial and linked_dirs or {}) do
+    local dir, target = known_as(path)
+    if dir then
+      inside[#inside + 1] = { path = path, target = dir }
+    else
+      missed[#missed + 1] = { path = path, target = target }
+    end
+    pause()
+  end
+  local ways = ways_up(inside, walked, known_as, pause)
   if missed[1] then
     -- the documents behind it may link any image
     local path, target = missed[1].path, missed[1].target
@@ -1591,8 +1795,16 @@ local function run(root, pause, opts)
     end
     drop_doubtful(orphans, all_links, pause)
     drop_stems(orphans, all_links)
+    local crowded = drop_linked(orphans, all_links, ways, pause)
+    local more = {} ---@type Images.OrphanIndex.Source[]
+    if not crowded and next(orphans) then
+      more, crowded = included(docs, all_links, root, ways)
+    end
+    if crowded then
+      orphans, partial, reason = {}, true, "too many linked folders lead to a document: " .. crowded
+    end
     if next(orphans) then
-      for _, source in ipairs(included(docs, all_links, root)) do
+      for _, source in ipairs(more) do
         remember(source.path)
         sources[#sources + 1] = source
       end

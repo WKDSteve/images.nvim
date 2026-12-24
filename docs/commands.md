@@ -217,8 +217,10 @@ touched a lot of images, not on every save.
   are not entered.
 - **A linked folder** (symbolic link, junction) is not followed. When it leads out of the project or into a folder that is not
   entered, documents behind it may use an image: nothing is offered, and the message names the link and its target. One that
-  leads to a folder of the project changes nothing, nor does one inside of a folder that is not entered, one named
-  like such a folder, or one that leads nowhere. A linked file is read like any other.
+  leads to a folder of the project is no obstacle: a link in a document there that goes up (`../assets/a.png`) counts from
+  the folder of the document and from that of every link that leads to it (with more than 64 of them nothing is offered).
+  Neither is a link inside of a folder that is not entered, one named like such a folder, or one that leads nowhere. A
+  linked file is read like any other.
 - **The file name anywhere in the text is enough**, as it is or encoded
   (`my%20pic.png`), in any case: in a link, an `import`, a component, a shortcode, a
   MyST block, a web address, a sentence. So is `pic.*`, and as the argument of a TeX
