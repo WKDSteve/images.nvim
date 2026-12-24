@@ -319,6 +319,21 @@ return function(H)
       )
       H.falsy(vim.uv.fs_stat(calls[1].out), "…and no partial file is left behind")
 
+      -- A download whose program was killed: exit code 0 beside the signal, half a
+      -- file on disk. It must not be served from the cache for a day.
+      install()
+      behave = function(_, out, on_exit)
+        write(out, "half a pict")
+        vim.schedule(function()
+          on_exit({ code = 0, signal = 9, stdout = "", stderr = "" })
+        end)
+        return {}
+      end
+      path, err = fetch("https://img.example.com/images-nvim-killed.png")
+      H.falsy(path, "a killed download is no picture")
+      H.contains(err or "", "download failed", "...and is reported")
+      H.falsy(vim.uv.fs_stat(calls[1].out), "...with nothing left behind")
+
       -- A public-looking name that resolves to a private address.
       install()
       resolver = function()

@@ -108,7 +108,7 @@ end
 --- signal. Nobody may take that for success, so the code becomes the shell's: 128 + signal.
 ---@param res vim.SystemCompleted
 ---@return vim.SystemCompleted
-local function settle(res)
+function M.settle(res)
   if res.code == 0 and (res.signal or 0) ~= 0 then res.code = 128 + res.signal end
   return res
 end
@@ -122,7 +122,7 @@ end
 function M.sync(argv, opts)
   local ok, obj = pcall(vim.system, M.magick(argv), M.opts(opts))
   if not ok then return { code = -1, signal = 0, stdout = "", stderr = tostring(obj) }, false end
-  local res = settle(obj:wait())
+  local res = M.settle(obj:wait())
   return res, res.code == 124
 end
 
@@ -133,7 +133,7 @@ end
 ---@return vim.SystemObj|nil
 function M.async(argv, opts, on_exit)
   local ok, obj = pcall(vim.system, M.magick(argv), M.opts(opts), function(res)
-    on_exit(settle(res))
+    on_exit(M.settle(res))
   end)
   return ok and obj or nil
 end
