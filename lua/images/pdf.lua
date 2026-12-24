@@ -171,17 +171,33 @@ function M.page_png(path, opts, callback)
   end
   inflight[out] = { callback }
 
-  -- `output_path` rather than pdfport's tempname: the cache *is* the
-  -- destination, so there is nothing to move afterwards and nothing to clean
-  -- up on a caller's behalf. pdfport strips the `.png` again before handing
-  -- the base to pdftoppm, which appends it back.
-  require("pdfport").render_page(path, page, { dpi = dpi, output_path = out }, function(png, rerr)
+  -- `output_path` rather than pdfport's tempname: next to the cache entry, so
+  -- that the finished page only has to be renamed. Not the entry itself: a file
+  -- that exists is served, and pdftoppm writes this one bit by bit. pdfport
+  -- strips the `.png` again before handing the base to pdftoppm, which appends
+  -- it back.
+  local tmp = ("%s.tmp-%d-%d.png"):format(out, vim.uv.os_getpid(), vim.uv.hrtime() % 1e9)
+
+  ---@param png string|nil
+  ---@param rerr string|nil
+  local function answer(png, rerr)
     local waiters = inflight[out] or {}
     inflight[out] = nil
-    for _, cb in ipairs(waiters) do
-      cb(png, rerr)
+    if png and not vim.uv.fs_rename(png, out) then
+      png, rerr = nil, "could not store the rendered page"
     end
-  end)
+    if not png then pcall(vim.uv.fs_unlink, tmp) end
+    for _, cb in ipairs(waiters) do
+      -- one caller's error must not cost the others their answer
+      local ok, cb_err = pcall(cb, png and out or nil, rerr)
+      if not ok then vim.schedule(function()
+        error(cb_err, 0)
+      end) end
+    end
+  end
+
+  local ok, start_err = pcall(require("pdfport").render_page, path, page, { dpi = dpi, output_path = tmp }, answer)
+  if not ok then answer(nil, tostring(start_err)) end
 end
 
 return M
