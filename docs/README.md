@@ -16,6 +16,7 @@ is the short version of all of it; `:help images` is the same ground offline.
 | Page | Answers |
 | --- | --- |
 | [what-you-get.md](what-you-get.md) | The default commands and keymaps that carry most of the daily use |
+| [GLOSSARY.md](GLOSSARY.md) | The words this repository uses |
 | [scope.md](scope.md) | What it does and does not do — the four feature groups, and the four limits the OSC 1337 decision buys |
 | [configuration.md](configuration.md) | Every `setup()` option, its default, and what it is for. Including the three placement options, which are one topic rather than three |
 | [commands.md](commands.md) | Every `:Image` route with its arguments, ranges and examples — the usage, not the one-liner |
