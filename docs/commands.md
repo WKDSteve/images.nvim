@@ -214,7 +214,8 @@ touched a lot of images, not on every save.
   (`my%20pic.png`). Folders `node_modules`, `target`, `dist`, `build` and those of version
   control and tools (`.git`, `.cache`, `.venv`, …) are not entered. CSS, front matter and source code are not read.
 - **In doubt an image is in use.** A link that leads to no file counts for every
-  image of that name. When a folder or a document cannot be read, or the project
+  image of that name. When a folder or a document cannot be read, a
+  document is larger than 16 MiB, or the project
   has more than 50,000 entries, nothing is offered and the message says why.
 - The image is judged once more right before it is deleted.
 

@@ -144,6 +144,42 @@ return function(H)
   vim.fn.delete(root .. "/docs/resources", "rf")
   vim.fn.delete(root .. "/docs/Ressourcen", "rf")
 
+  -- ── large documents: read to the end, in time, and in slices ──────────────
+  local large = write("docs/large.html", ("x"):rep(3 * 1024 * 1024) .. '<img src="assets/pic.png">')
+  local rest, too_large = found()
+  H.eq(too_large, nil, "a document of 3 MiB is read")
+  H.contains(rest, "left.png")
+  H.falsy(rest:find("|pic.png", 1, true), "up to its last link")
+  -- one line, as a minifier writes it: what made every search start over at each hit
+  for _, filler in ipairs({ "](", "]: ", "[[", 'src="', "src=", "](x " }) do
+    write("docs/large.html", filler:rep(20000 / #filler) .. '"><img src="assets/pic.png">')
+    local started = vim.uv.hrtime()
+    rest = found()
+    H.contains(rest, "left.png")
+    H.falsy(rest:find("|pic.png", 1, true), "behind many " .. filler)
+    H.ok((vim.uv.hrtime() - started) / 1e9 < 1.5, "in time: " .. filler)
+  end
+  -- the scan of the tree hands the editor back inside of a document
+  write("docs/large.html", ('<a href="x.html">![](y.png)</a>'):rep(2000))
+  local slice, defer = index.SLICE_MS, vim.defer_fn
+  local steps, scanned = 0, nil
+  index.SLICE_MS = 0
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.defer_fn = function(fn, ms)
+    steps = steps + 1
+    return defer(fn, ms and 0)
+  end
+  index.scan(root, function(r)
+    scanned = r
+  end)
+  local finished = vim.wait(20000, function()
+    return scanned ~= nil
+  end, 1)
+  index.SLICE_MS, vim.defer_fn = slice, defer
+  H.ok(finished, "the scan ends")
+  H.ok(steps > 3500, "one document is many steps: " .. steps)
+  vim.uv.fs_unlink(large)
+
   -- ── a project that was not read to the end has no orphans, only a reason ──
   ---@param label string
   ---@param expected string
