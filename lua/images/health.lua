@@ -18,14 +18,21 @@ local function h_info(msg, advice)
   vim.health.info(msg)
 end
 
+--- Can this Neovim send a picture at all. 0.11 cannot and is supported all the same: a warning there, an error on a
+--- Neovim that should have the function. Exported for a spec, like `check_terminal`.
 ---@return nil
-local function check_output()
+function M.check_output()
   if vim.api.nvim_ui_send then
     vim.health.ok("`nvim_ui_send` available — images can be drawn")
+  elseif vim.fn.has("nvim-0.12") == 0 then
+    vim.health.warn(
+      "`nvim_ui_send` is missing: pictures are drawn from Neovim 0.12 on",
+      { "update to Neovim 0.12 or later for pictures — docs/installation.md lists what works on 0.11" }
+    )
   else
     vim.health.error(
-      "`nvim_ui_send` is missing (it came with Neovim 0.12)",
-      { "update to Neovim 0.12 or later — without this API no image can be drawn" }
+      "`nvim_ui_send` is missing, though Neovim has it since 0.12",
+      { "check this Neovim build — without this API no image can be drawn" }
     )
   end
 end
@@ -370,7 +377,7 @@ end
 ---@return nil
 function M.check()
   vim.health.start("images.nvim")
-  check_output()
+  M.check_output()
   M.check_terminal()
   check_clipboard()
   check_screenshot()
