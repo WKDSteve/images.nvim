@@ -195,6 +195,12 @@ Expected. `display.remote.enabled` defaults to `false` on purpose: opening a
 document should not make an outbound request on its own. Set it to `true` to
 allow the download.
 
+## A picture on `//server/share` is missing in the gallery, the list or zen
+
+A list of the pictures in a document does not look up links to `//server/…`: on Windows that goes to the network, and the
+same spelling is a web address in a page (`//cdn.example.org/a.png`). `:Image list` counts it among the unresolvable
+links. `:Image` with the cursor on the link shows it.
+
 ## A picture from the net is only an address in the gallery or zen window
 
 Expected: listing pictures and turning pages sends no request. `<CR>` on it
