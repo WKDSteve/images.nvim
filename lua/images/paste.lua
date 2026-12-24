@@ -73,6 +73,7 @@ end
 ---@param callback fun(ok: boolean, err: string|nil)
 ---@return nil
 local function clipboard_to_file(out, callback)
+  local proc = require("images.proc")
   local is_windows = require("lib.nvim.cross.platform.is_windows")()
 
   -- Windows normally goes through a persistent worker, not a fresh
@@ -149,6 +150,7 @@ local function clipboard_to_file(out, callback)
   -- `result.stdout`, only `result.stderr` for an error message, where the
   -- normalisation is harmless.
   vim.system(cmd, { text = not write_stdout }, function(result)
+    proc.settle(result) -- killed by a signal: a failure
     vim.schedule(function()
       if result.code == 3 then
         callback(false, "no image in the clipboard")
@@ -169,8 +171,15 @@ local function clipboard_to_file(out, callback)
           callback(false, "could not write file: " .. out)
           return
         end
-        fd:write(result.stdout)
-        fd:close()
+        -- A full disk shows up here and nowhere else: `M.replace` would move the
+        -- half file over the picture it replaces.
+        local written, write_err = fd:write(result.stdout)
+        local closed, close_err = fd:close()
+        if not (written and closed) then
+          pcall(vim.uv.fs_unlink, out)
+          callback(false, ("could not write file: %s (%s)"):format(out, tostring(write_err or close_err)))
+          return
+        end
       end
 
       finish_from_file(out, callback)
