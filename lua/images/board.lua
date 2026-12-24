@@ -102,15 +102,8 @@ end
 ---@param tile Images.Board.Tile
 ---@return Images.Viewport.Box
 local function picture_box(board, tile)
-  local box = inner(assert(tile.place))
-  local path = assert(tile.path)
-  local px = require("images.pixels").read(path)
-  -- A terminal keeps the shape by itself; blocks need the size, for an SVG from ImageMagick (remembered there).
-  if not px and board.blocks then px = require("images.info").collect(path) end
-  if not (px and px.width and px.height) then return box end
-  local fitted = require("images.viewport").image_box(box.cols, box.rows, 0, { x = 0, y = 0, w = px.width, h = px.height })
-  fitted.row_off, fitted.col_off = fitted.row_off + box.row_off, fitted.col_off + box.col_off
-  return fitted
+  -- A terminal keeps the shape by itself, so only blocks are worth asking for it.
+  return canvas.fit_box(assert(tile.path), inner(assert(tile.place)), board.blocks)
 end
 
 ---@param board Images.Board

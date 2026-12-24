@@ -236,6 +236,21 @@ function M.text(buf, ns, box, lines)
   end
 end
 
+--- The cells the picture at `path` takes inside `area`, in its own shape and centred: blocks are sampled for exactly
+--- that many cells, no terminal keeps the shape for them.
+---@param path string
+---@param area Images.Viewport.Box
+---@param ask boolean|nil ask ImageMagick, and wait for it, when the file's header does not say (an SVG); its answer is remembered
+---@return Images.Viewport.Box box `area` itself without a size
+function M.fit_box(path, area, ask)
+  local px = require("images.pixels").read(path)
+  if not px and ask then px = require("images.info").collect(path) end
+  if not (px and px.width and px.height) then return area end
+  local box = require("images.viewport").image_box(area.cols, area.rows, 0, { x = 0, y = 0, w = px.width, h = px.height })
+  box.row_off, box.col_off = box.row_off + area.row_off, box.col_off + area.col_off
+  return box
+end
+
 --- Whole pictures only: put the first line of `win` back to the top after somebody scrolled. The blocks are lines of
 --- the buffer, so the wheel would push them out of the window.
 ---@param win integer

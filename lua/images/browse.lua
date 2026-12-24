@@ -237,9 +237,68 @@ local function draw_in_window(file, winid, factor)
 end
 M.draw_in_window = draw_in_window
 
+--- The pictures of a scope: the files below `root`, then those from the net the current buffer links to -- not for
+--- `path <dir>`, which names a place on disk. Collecting them asks nobody for a picture.
+---@param scope string|nil
+---@param root string
+---@return string[] files and addresses
+function M.candidates(scope, root)
+  local found = M.scan(root)
+  if scope == "path" then return found end
+  local remote = require("images.remote")
+  for _, picture in ipairs(require("images.scan").pictures(0)) do
+    if remote.is_remote(picture) then found[#found + 1] = picture end
+  end
+  return found
+end
+
+--- An entry of such a list as it is shown.
+---@param root string
+---@param picture string file or address
+---@return string
+function M.entry(root, picture)
+  local remote = require("images.remote")
+  if remote.is_remote(picture) then return remote.label(picture) .. "  (net)" end
+  return picture:sub(#root + 2)
+end
+
+--- What the picker shows for the entry the cursor is on: never a request. A picture from the net is its address; in a
+--- terminal without pictures a file is drawn as block graphics, as `images.show` does.
+---@return fun(ctx: table) preview
+local function previewer()
+  local canvas ---@type Images.Canvas|nil the block graphics of the entry before
+  return function(ctx)
+    ctx.preview:reset()
+    -- `reset` has emptied the buffer. A picture still on its way is for the entry before.
+    if canvas then canvas:clear() end
+    local url = ctx.item.url
+    if url then
+      require("images.terminal").clear()
+      local lines = require("images.remote").placeholder(url, "<CR> loads and shows it")
+      ctx.preview:set_lines(require("images.canvas").wrap(lines, vim.api.nvim_win_get_width(ctx.win)))
+      return
+    end
+    if require("images.ascii").wanted() then
+      local buf = vim.api.nvim_win_get_buf(ctx.win)
+      if not canvas or canvas.buf ~= buf then canvas = require("images.canvas").new(buf, "browse") end
+      local area = {
+        cols = vim.api.nvim_win_get_width(ctx.win),
+        rows = vim.api.nvim_win_get_height(ctx.win),
+        row_off = 0,
+        col_off = 0,
+      }
+      canvas:paint(ctx.item.file, require("images.canvas").fit_box(ctx.item.file, area), function(ok, err)
+        if not ok then ctx.preview:notify(err or "the image cannot be drawn here", "warn", { item = false }) end
+      end)
+      return
+    end
+    if not draw_in_window(ctx.item.file, ctx.win) then ctx.preview:notify("the image cannot be drawn here", "warn") end
+  end
+end
+
 --- Open a picker with a live image preview via `snacks.picker`.
 ---@param root string
----@param files string[]
+---@param files string[] files and addresses
 local function open_snacks(root, files)
   local Picker = snacks_picker()
   if not Picker then
@@ -249,18 +308,20 @@ local function open_snacks(root, files)
 
   local items = {}
   for i, path in ipairs(files) do
-    items[i] = { text = path, file = path }
+    -- An address is no `file`: the picker would open it like one, and Neovim's netrw would download it.
+    local url = require("images.remote").is_remote(path)
+    items[i] = url and { text = M.entry(root, path), url = path } or { text = path, file = path }
   end
 
   Picker.pick({
     source = "images_browse",
     title = "Images: " .. root,
     items = items,
-    format = "file",
-    preview = function(ctx)
-      ctx.preview:reset()
-      if not draw_in_window(ctx.item.file, ctx.win) then ctx.preview:notify("the image cannot be drawn here", "warn") end
+    format = function(item, picker)
+      if item.url then return { { item.text } } end
+      return require("snacks.picker.format").file(item, picker)
     end,
+    preview = previewer(),
     -- `<Tab>` is snacks' own multi-select key (not wired up by images.nvim).
     -- `picker:selected({fallback=true})` returns the marked results, or — with
     -- nothing marked — the single highlighted one: several images make a
@@ -271,11 +332,11 @@ local function open_snacks(root, files)
       if #selected > 1 then
         local paths = {}
         for i, sel in ipairs(selected) do
-          paths[i] = sel.file
+          paths[i] = sel.url or sel.file
         end
         require("images").gallery(paths)
       elseif item then
-        require("images").show(item.file)
+        require("images").show(item.url or item.file)
       end
     end,
     -- The overlay belongs to the terminal, not to the picker window — on close
@@ -290,11 +351,11 @@ end
 --- Fallback without snacks: a plain selection with no live preview, the same
 --- pattern as `images.list`.
 ---@param root string
----@param files string[]
+---@param files string[] files and addresses
 local function open_select(root, files)
   ---@param path string
   local function format_item(path)
-    return path:sub(#root + 2)
+    return M.entry(root, path)
   end
 
   local function on_pick(choice)
@@ -310,7 +371,8 @@ local function open_select(root, files)
   vim.ui.select(files, { prompt = "Show image", format_item = format_item }, on_pick)
 end
 
---- Search for images below a scope and pick one to display.
+--- Search for images below a scope and pick one to display; the pictures from
+--- the net the current buffer links to are offered too (`M.candidates`).
 ---@param scope string|nil "cfile"|"cwd"|"path"; nil = "cwd"
 ---@param arg string|nil for scope="path": the target directory
 ---@return nil
@@ -321,13 +383,13 @@ function M.open(scope, arg)
     return
   end
 
-  local files = M.scan(root)
+  local files = M.candidates(scope, root)
   if #files == 0 then
     notify().info("no images found below: " .. root)
     return
   end
 
-  require("images.guard").check()
+  if not require("images.ascii").wanted() then require("images.guard").check() end
 
   if M.snacks_available() then
     open_snacks(root, files)

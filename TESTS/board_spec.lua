@@ -93,7 +93,6 @@ return function(H)
     local doc = vim.api.nvim_get_current_win()
     H.ok(images.gallery({ a, X, b, Y }), "a gallery with pictures from the net")
     H.ok(board.is_open(), "... is a window")
-    local win = vim.api.nvim_get_current_win()
     H.eq(shown(), "a.png b.png", "the files are drawn")
     H.contains(text(), "https://h.example/x.png?…", "the address stands in its tile")
     H.contains(text(), "<CR> loads it", "... with the key")
@@ -108,7 +107,7 @@ return function(H)
     H.ok(first.col + first.cols <= 1 + math.floor(vim.o.columns / 2), "the picture stays in its column")
     H.ok(second.rows > 3 and second.cols < second.rows * 2, "an upright picture keeps its shape")
     drawn = {}
-    win = vim.api.nvim_get_current_win()
+    local win = vim.api.nvim_get_current_win()
 
     -- ── moving ─────────────────────────────────────────────────────────────
     local path = {}
@@ -161,7 +160,11 @@ return function(H)
     H.eq(#asked, 4, "no request for it")
 
     -- ── a float over it closes ─────────────────────────────────────────────
-    local over = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), false, { relative = "editor", row = 5, col = 5, width = 9, height = 3 })
+    local over = vim.api.nvim_open_win(
+      vim.api.nvim_create_buf(false, true),
+      false,
+      { relative = "editor", row = 5, col = 5, width = 9, height = 3 }
+    )
     vim.api.nvim_win_close(over, true)
     H.eq(shown(), "a.png copy.png b.png c.png", "a float took cells away: drawn again")
 
