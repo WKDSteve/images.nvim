@@ -274,7 +274,7 @@ What counts:
   empty). Only images directly in a paste folder are judged: an icon somewhere else that the code loads
   is unlinked for a good reason.
 - An image is **referred to** when any document below the root of the tree links it: `![alt](target)`,
-  `[text](target)`, a reference definition `[label]: target`, `<img src="target">`, relative to the
+  `[text](target)`, a reference definition `[label]: target`, `<img src="target">` or `srcset="target 1x, …"` (also over several lines), relative to the
   document, absolute, or from the root (`/docs/a.png`); or embeds it the Obsidian way (`![[name.png]]`,
   which names a file wherever it lies). Every doubt goes one way: a link that might mean an image
   counts, because a badge on an image that is in use would invite deleting it.

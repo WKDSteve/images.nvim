@@ -48,7 +48,7 @@ end
 
 --- What the buffer links: files (`keys`) and the names it embeds the Obsidian way
 --- (`names`, lower case). Read the way the tree view's index reads a document
---- (`images.orphan_index`: `<img src>`, reference definitions, `%20`), plus what the
+--- (`images.orphan_index`: `<img src>`, `srcset`, reference definitions, `%20`), plus what the
 --- buffer displays. Every doubt goes one way: `:Image orphans` offers to delete.
 ---@param buf integer
 ---@return table<string, true> keys
@@ -61,14 +61,15 @@ local function referenced_in(buf)
   end
   local cwd = index.norm(vim.fn.getcwd())
   local doc_dir = index.norm(vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":p:h"))
-  for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
-    for _, target in ipairs(index.targets_in_line(line)) do
-      for _, base in ipairs({ doc_dir, cwd }) do
-        for _, file in ipairs(index.target_files(target, base, cwd)) do
-          keys[index.file_key(file)] = true
-        end
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  for _, target in ipairs(index.targets_in_text(table.concat(lines, "\n"))) do
+    for _, base in ipairs({ doc_dir, cwd }) do
+      for _, file in ipairs(index.target_files(target, base, cwd)) do
+        keys[index.file_key(file)] = true
       end
     end
+  end
+  for _, line in ipairs(lines) do
     for _, name in ipairs(index.wiki_names_in_line(line)) do
       names[name:lower()] = true
     end

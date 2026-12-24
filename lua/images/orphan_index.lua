@@ -11,8 +11,8 @@
 ---    empty). Only images directly in a paste folder are judged: an image anywhere else may well be
 ---    unlinked for a good reason (an icon the code loads)
 ---  - an image is referred to when any document below the root links it: `![alt](target)`,
----    `[text](target)`, a reference definition `[label]: target`, `<img src="target">`, relative to
----    the document, absolute, or from the root (`/docs/a.png`); or embeds it the Obsidian way,
+---    `[text](target)`, a reference definition `[label]: target`, `<img src="target">`, `srcset="target 1x, …"`,
+---    relative to the document, absolute, or from the root (`/docs/a.png`); or embeds it the Obsidian way,
 ---    `![[name.png]]`, which names a file wherever it lies. Remote targets are no files
 ---
 --- Every doubt goes one way: a link that might mean an image counts as one. A badge on an image that
@@ -152,8 +152,8 @@ function M.wiki_names_in_line(line)
   return out
 end
 
----Every link target of one line: Markdown links (markdown.nvim's scanner when it is there, see
----`images.resolve.links_in_line`), a reference definition (`[label]: target`) and the `src` of raw HTML.
+---Every Markdown link target of one line: links (markdown.nvim's scanner when it is there, see
+---`images.resolve.links_in_line`) and a reference definition (`[label]: target`).
 ---@param line string
 ---@return string[]
 function M.targets_in_line(line)
@@ -165,17 +165,83 @@ function M.targets_in_line(line)
       out[#out + 1] = link.target
     end
   end
-  if line:find("[sS][rR][cC]") then -- HTML names have no case
-    for target in line:gmatch('[sS][rR][cC]%s*=%s*"([^"]+)"') do
-      out[#out + 1] = target
+  return out
+end
+
+---No path is longer (an escaped one included); a `data:` image or the text after a forgotten quote is.
+local MAX_TARGET_BYTES = 4096
+
+---Every target of the `src` and `srcset` attributes in `text`, which may go over several lines: between
+---the name, the `=` and the value, and inside the value. Where a value can be read in more than one way
+---(a line break or a comma inside a name), every reading is a target.
+---@param text string
+---@return string[]
+function M.html_targets(text)
+  local out = {}
+  ---@param target string
+  local function add(target)
+    target = vim.trim(target)
+    if target ~= "" and #target <= MAX_TARGET_BYTES then out[#out + 1] = target end
+  end
+
+  ---@param value string
+  local function add_src(value)
+    if not value:find("[\r\n]") then return add(value) end
+    -- a browser drops the line break; an editor that wrapped the line put it where a space was, or
+    -- indented what follows
+    local parts = {}
+    for part in value:gmatch("[^\r\n]+") do
+      parts[#parts + 1] = vim.trim(part)
     end
-    for target in line:gmatch("[sS][rR][cC]%s*=%s*'([^']+)'") do
-      out[#out + 1] = target
+    add((value:gsub("[\r\n]", "")))
+    add(table.concat(parts))
+    add(table.concat(parts, " "))
+  end
+
+  ---`a.png 1x, b.png 2x`: a target runs to the next space, so it may hold commas (`a,b.png 1x`), and
+  ---`a.png,b.png` is meant as two. A name with spaces is wrong there, but it names the file all the same.
+  ---@param value string
+  local function add_srcset(value)
+    for word in value:gmatch("%S+") do
+      add((word:gsub("^,+", ""):gsub(",+$", "")))
     end
-    -- HTML needs no quotes around a value without spaces
-    for target in line:gmatch("[sS][rR][cC]%s*=%s*([^%s\"'>][^%s\"'>]*)") do
-      out[#out + 1] = target
+    for entry in value:gsub("[\r\n]", " "):gmatch("[^,]+") do
+      add(entry)
+      add((vim.trim(entry):gsub("%s[%d.]+[wxh]$", "")))
     end
+  end
+
+  -- HTML names have no case. The search goes on right behind the `=`, not behind the value: a forgotten
+  -- quote must not swallow the attributes after it.
+  local from = 1
+  while true do
+    local _, name_end = text:find("[sS][rR][cC]", from)
+    if not name_end then return out end
+    local _, set_end = text:find("^[sS][eE][tT]", name_end + 1)
+    local _, equals = text:find("^%s*=%s*", (set_end or name_end) + 1)
+    if equals then
+      local quote = text:match("^[\"']", equals + 1)
+      local value
+      if quote then
+        local close = text:find(quote, equals + 2, true)
+        value = close and text:sub(equals + 2, close - 1)
+      else
+        -- HTML needs no quotes around a value without spaces
+        value = text:match("^[^%s\"'>]+", equals + 1)
+      end
+      if value then (set_end and add_srcset or add_src)(value) end
+    end
+    from = (equals or name_end) + 1
+  end
+end
+
+---Every link target in `text`, a whole document.
+---@param text string
+---@return string[]
+function M.targets_in_text(text)
+  local out = M.html_targets(text)
+  for line in text:gmatch("[^\r\n]+") do
+    vim.list_extend(out, M.targets_in_line(line))
   end
   return out
 end
@@ -209,19 +275,19 @@ function M.clear_cache(root)
   end
 end
 
----What some lines link.
----@param lines fun(): string|nil  an iterator over the lines
+---What a text links.
+---@param text string
 ---@param doc_dir string
 ---@param root string
 ---@return Images.OrphanIndex.DocLinks links  without the size and time of a file
-local function text_links(lines, doc_dir, root)
+local function text_links(text, doc_dir, root)
   local links = { paths = {}, names = {} }
-  for line in lines do
-    for _, target in ipairs(M.targets_in_line(line)) do
-      for _, file in ipairs(M.target_files(target, doc_dir, root)) do
-        links.paths[#links.paths + 1] = M.file_key(file)
-      end
+  for _, target in ipairs(M.targets_in_text(text)) do
+    for _, file in ipairs(M.target_files(target, doc_dir, root)) do
+      links.paths[#links.paths + 1] = M.file_key(file)
     end
+  end
+  for line in text:gmatch("[^\r\n]+") do
     for _, name in ipairs(M.wiki_names_in_line(line)) do
       links.names[#links.names + 1] = name:lower()
     end
@@ -246,7 +312,7 @@ local function doc_links(path, doc_dir, root, cache)
   uv.fs_close(fd)
   if type(text) ~= "string" then return nil end
   M.stats.docs_read = M.stats.docs_read + 1
-  local links = text_links(text:gmatch("[^\r\n]+"), doc_dir, root)
+  local links = text_links(text, doc_dir, root)
   links.size, links.sec, links.nsec = st.size, st.mtime.sec, st.mtime.nsec
   cache[path] = links
   return links
@@ -263,8 +329,8 @@ local function unsaved_links(root)
       local path = M.norm(vim.api.nvim_buf_get_name(buf))
       local ext = (path:match("%.([%w]+)$") or ""):lower()
       if M.DOC_EXTENSIONS[ext] and vim.startswith(M.file_key(path), M.file_key(root):gsub("/*$", "/")) then
-        local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-        out[#out + 1] = text_links(vim.iter(lines), path:match("^(.*)/[^/]+$") or root, root)
+        local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+        out[#out + 1] = text_links(text, path:match("^(.*)/[^/]+$") or root, root)
       end
     end
   end
