@@ -1318,7 +1318,9 @@ local function drop_named(orphans, sources, root, cache, pause)
         if large and text and not M.PART_EXTENSIONS[(source.path:match("%.(%w+)$") or ""):lower()] then
           return source.path, "file too large to be searched"
         end
-        local found = text and name_search(new, root, pause)(source, text) or binary and {}
+        -- a search is dear to make: one for all files that are searched for every name
+        local search = next(known.hits) == nil and search_all or name_search(new, root, pause)
+        local found = text and search(source, text) or binary and {}
         if not found then return source.path end
         known.binary = binary
         for name in pairs(new) do
