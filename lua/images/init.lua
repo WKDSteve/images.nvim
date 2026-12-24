@@ -270,7 +270,8 @@ end
 ---@param last integer|nil 1-based last line
 ---@return nil
 function M.list(first, last)
-  local found, missing = require("images.scan").buffer(0, first, last)
+  local remote = require("images.remote")
+  local found, missing = require("images.scan").buffer(0, first, last, { remote = true })
 
   if #missing > 0 then
     notify().warn(("%d image link(s) unresolvable, e.g. %s"):format(#missing, require("images.remote").scrub(missing[1])))
@@ -279,13 +280,15 @@ function M.list(first, last)
     notify().info("no images in this buffer")
     return
   end
-  if #found == 1 then
+  -- One picture needs no choice -- unless showing it asks the net: that takes a choice of the user's.
+  if #found == 1 and not remote.is_remote(found[1].path) then
     M.show(found[1].path)
     return
   end
 
   ---@param item ImagesNvim.Target
   local function format_item(item)
+    if remote.is_remote(item.path) then return ("%4d  %s  (net)"):format(item.lnum, remote.label(item.path)) end
     return ("%4d  %s"):format(item.lnum, item.raw)
   end
 

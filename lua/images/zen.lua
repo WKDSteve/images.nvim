@@ -30,6 +30,13 @@
 --- in the very box the terminal would have drawn them in, so zoom, pan,
 --- selection, saving and copying work as ever.
 ---
+--- **A picture from the net** is loaded when it was named itself (`:Image zen`
+--- on its link or with its address). Reached by paging (`next`, `prev`) it is
+--- a placeholder with its address, and the `load` key asks for it: turning
+--- pages must not send requests. While it is not loaded `view.net` is set and
+--- the window has no file, so nothing here can take anything else for the
+--- picture. Closing the window or turning the page stops the download.
+---
 --- State is kept per window (`views`), not in module globals, so a later
 --- child window (a selection opened as its own zen) has somewhere to live.
 
@@ -87,6 +94,16 @@ end
 ---@field on_select ImagesNvim.ZenOnSelect|nil a host takes a confirmed selection instead of a child window (`:Image redact`)
 ---@field label (fun(view: ImagesNvim.ZenView): string|nil)|nil a host's part of the title, after the name
 ---@field canvas Images.Canvas|nil block graphics in place of terminal pictures
+---@field net ImagesNvim.ZenNet|nil the picture from the net this window stands for, while it is not loaded (`file` is "" then)
+---@field list string[]|nil the pictures `next` and `prev` page through, files and addresses; nil until they are asked for
+---@field index integer|nil which of them is shown
+---@field source integer|nil the buffer whose links are the list
+
+---@class ImagesNvim.ZenNet
+---@field url string
+---@field state "idle"|"loading"|"failed"
+---@field err string|nil
+---@field handle Images.Remote.Handle|nil the running download
 
 --- What a host does with a confirmed selection (`opts.on_select` of `M.open`):
 --- `rect` is in the original's pixels, `cell` the size one window cell covered
@@ -211,18 +228,37 @@ local function legend_on()
   return (cfg().display.zen or {}).legend ~= false
 end
 
---- The keys bound to `help` in `view`'s buffer, from the keymap registry: what
---- the footer advertises and what closes the list again.
+--- The keys bound to the action `name` in `view`'s buffer, from the keymap
+--- registry: what the frame and a placeholder may advertise.
+---@param view ImagesNvim.ZenView
+---@param name string
+---@return string[]
+local function keys_of(view, name)
+  local out = {}
+  for _, e in ipairs(require("lib.nvim.bindings.keymap").registered("images/zen")) do
+    if e.name == name and e.bound and e.lhs and e.buffer == view.buf then out[#out + 1] = e.lhs end
+  end
+  return out
+end
+
+--- The keys bound to `help`: what the footer advertises and what closes the
+--- list again.
 ---@param view ImagesNvim.ZenView|nil
 ---@return string[]
 function M.help_keys(view)
   view = view or active()
-  local out = {}
-  if not view then return out end
-  for _, e in ipairs(require("lib.nvim.bindings.keymap").registered("images/zen")) do
-    if e.name == "help" and e.bound and e.lhs and e.buffer == view.buf then out[#out + 1] = e.lhs end
-  end
-  return out
+  return view and keys_of(view, "help") or {}
+end
+
+--- The last part of a picture's name, for the title. Of an address only what
+--- may be shown (`images.remote.label`).
+---@param origin ImagesNvim.ZenOrigin
+---@return string
+local function tail(origin)
+  if not origin.url then return vim.fn.fnamemodify(origin.file, ":t") end
+  local label = require("images.remote").label(origin.url)
+  local name = label:match("([^/]+)$") or ""
+  return name:find("^[?…]") and label or (name ~= "" and name or label)
 end
 
 --- The zoom factor as the title shows it: `2.3×`, `2×`; nil at the whole picture.
@@ -245,10 +281,11 @@ function M.legend(view)
   view = view or active()
   if not view then return nil, nil end
   -- The original's name: a selection's file is a crop in the cache (`sel-<hash>.png`).
-  local parts = { vim.fn.fnamemodify((view.origin and view.origin.file) or view.file, ":t") }
+  local parts = { tail(view.origin or { file = view.file, x = 0, y = 0 }) }
   local label = view.label and view.label(view)
   if label and label ~= "" then parts[#parts + 1] = label end
   if not legend_on() then return " " .. table.concat(parts, " · ") .. " ", nil end
+  if view.index and view.list and #view.list > 1 then parts[#parts + 1] = ("picture %d of %d"):format(view.index, #view.list) end
   parts[#parts + 1] = zoom_label(view)
   if (view.depth or 1) > 1 then
     local deepest = 1
@@ -374,13 +411,16 @@ local function draw(view, path)
   if view.canvas then return paint(view, path) end
   if view.queued == path then return end
   view.queued = path
+  -- Which picture this draw belongs to: a page turned before it runs must not
+  -- get the old picture over the new page.
+  local origin = view.origin
   require("images.anchor").draw(view.win, "full", path, {
     defer = true,
     -- The key list may have opened, or the window gone, between this request
     -- and the tick the draw runs in (`+?` typed fast, a macro): the picture
     -- would then land on top of the list.
     skip_if = function()
-      return not alive(view) or view.help ~= nil or view.hidden == true
+      return not alive(view) or view.help ~= nil or view.hidden == true or view.origin ~= origin
     end,
     on_done = function(ok, err)
       if view.queued == path then view.queued = nil end
@@ -394,12 +434,35 @@ local function draw(view, path)
   end)
 end
 
+local show
+
+--- What stands in the window for a picture that is not loaded.
+---@param view ImagesNvim.ZenView
+---@return nil
+local function show_net(view)
+  if view.help or view.hidden then return end
+  local remote = require("images.remote")
+  local net = assert(view.net)
+  local key = keys_of(view, "load")[1]
+  local lines
+  if net.state == "loading" then
+    lines = { remote.label(net.url), "loading …" }
+  elseif net.state == "failed" and cfg().display.remote.enabled then
+    lines = { remote.label(net.url), "not loaded: " .. (net.err or "no reason given"), key and (key .. " tries again") or nil }
+  else
+    lines = remote.placeholder(net.url, key and (key .. " loads it") or nil)
+  end
+  update_legend(view)
+  note(view, lines)
+end
+
 --- Show `view.rect` of the image: the file itself when the whole picture is
 --- visible, else its crop -- cut first if it is not on disk yet.
 ---@param view ImagesNvim.ZenView
 ---@return nil
-local function show(view)
+function show(view)
   if not alive(view) then return end
+  if view.net then return show_net(view) end
   local vp = require("images.viewport")
   if not (view.px and view.rect) or vp.is_full(view.px, view.rect) then return draw(view, view.file) end
 
@@ -412,6 +475,7 @@ local function show(view)
   if view.cropping then return end
 
   view.cropping = true
+  local origin = view.origin
   local out = crop_file("", key or view.file)
   require("images.convert").crop(view.file, vp.geometry(rect), out, FIRST_FRAME, function(path, err)
     view.cropping = false
@@ -422,6 +486,9 @@ local function show(view)
       arm_cleanup()
     end
     if not alive(view) then return end
+    -- The page was turned meanwhile: whatever became of this cut, it is the
+    -- turn of the picture that is there now.
+    if view.origin ~= origin then return show(view) end
     if not path then
       -- One failure ends zoom for this window (an animated GIF, for one:
       -- `magick` writes a file per frame and none under the name asked for).
@@ -491,6 +558,37 @@ function M.dimensions_for(file, zen_cfg)
   return require("images.scale").fit_cells(max_w, max_h, px)
 end
 
+--- Room for the lines of a placeholder; a small editor gives less.
+local NET_WIDTH, NET_HEIGHT = 64, 9
+
+--- The window size for what `view` shows now: its picture, or a placeholder.
+---@param net boolean
+---@param file string
+---@param box { width: number, height: number }
+---@return integer width
+---@return integer height
+local function size_for(net, file, box)
+  if not net then return M.dimensions_for(file, box) end
+  local max_w, max_h = M.dimensions(box)
+  return math.min(max_w, NET_WIDTH), math.min(max_h, NET_HEIGHT)
+end
+
+--- Give `view`'s window the size its picture wants in `box`, centred.
+---@param view ImagesNvim.ZenView
+---@param box { width: number, height: number }
+---@return boolean ok
+local function fit_window(view, box)
+  local width, height = size_for(view.net ~= nil, view.file, box)
+  -- The same caps `lib.nvim.window.make_scratch` applies on open, so the
+  -- full-screen step still leaves the border and the command line visible.
+  width = math.min(width, require("lib.nvim.window.max_float_width")())
+  height = math.min(height, math.max(1, vim.o.lines - 4))
+  if not pcall(vim.api.nvim_win_set_config, view.win, { width = width, height = height }) then return false end
+  view.box = box
+  require("lib.nvim.window.center")(view.win)
+  return true
+end
+
 --- The configured size steps, without invalid entries; the defaults when none
 --- is left.
 ---@param zen_cfg ImagesNvim.ZenConfig|nil
@@ -543,14 +641,7 @@ function M.resize(dir)
   view.drag = nil
   local box = M.next_size(view.box, valid_sizes(cfg().display.zen), dir)
   if not box then return false end
-  local width, height = M.dimensions_for(view.file, box)
-  -- The same caps `lib.nvim.window.make_scratch` applies on open, so the
-  -- full-screen step still leaves the border and the command line visible.
-  width = math.min(width, require("lib.nvim.window.max_float_width")())
-  height = math.min(height, math.max(1, vim.o.lines - 4))
-  if not pcall(vim.api.nvim_win_set_config, view.win, { width = width, height = height }) then return false end
-  view.box = box
-  require("lib.nvim.window.center")(view.win)
+  if not fit_window(view, box) then return false end
   -- The previous, larger picture is still on the terminal around the window.
   require("images.terminal").clear()
   show(view)
@@ -571,11 +662,24 @@ local function tell_once(reason)
   notify().warn(reason)
 end
 
+--- Whether `view` stands for a picture that is not loaded; says so, since there
+--- is nothing to zoom, select, save or copy then.
+---@param view ImagesNvim.ZenView
+---@return boolean
+local function not_loaded(view)
+  if not view.net then return false end
+  local key = keys_of(view, "load")[1]
+  local text = view.net.state == "loading" and "the picture is still loading"
+    or ("the picture is not loaded%s"):format(key and (", " .. key .. " loads it") or "")
+  pcall(vim.api.nvim_echo, { { text } }, false, {})
+  return true
+end
+
 --- Whether `view` can show anything but the whole picture; says why not, once.
 ---@param view ImagesNvim.ZenView
 ---@return boolean
 local function zoomable(view)
-  if view.broken then return false end
+  if view.broken or not_loaded(view) then return false end
   if not (view.px and view.rect) then
     tell_once("zoom: this image does not say how large it is")
     return false
@@ -774,6 +878,7 @@ local HELP_GROUPS = {
   { title = "Mouse", actions = { "wheel_in", "wheel_out", "drag" } },
   { title = "Select", actions = { "select_drag", "select", "back" } },
   { title = "Save", actions = { "save", "yank" } },
+  { title = "Pictures", actions = { "next", "prev", "load" } },
   { title = "Window", actions = { "grow", "shrink", "help" } },
 }
 
@@ -971,6 +1076,24 @@ local ACTIONS = {
       M.back()
     end,
   },
+  next = {
+    desc = "the next picture of the document or gallery (a count: that many)",
+    rhs = function()
+      M.page(vim.v.count1)
+    end,
+  },
+  prev = {
+    desc = "the previous picture",
+    rhs = function()
+      M.page(-vim.v.count1)
+    end,
+  },
+  load = {
+    desc = "load the picture from the net (otherwise: take the selection)",
+    rhs = function()
+      if not M.load() then M.select_confirm() end
+    end,
+  },
   save = {
     desc = "save what is shown as a PNG next to the original (full resolution)",
     rhs = function()
@@ -1016,6 +1139,9 @@ local ORDER = {
   "select",
   "select_drag",
   "back",
+  "next",
+  "prev",
+  "load",
   "save",
   "yank",
   "wheel_in",
@@ -1092,14 +1218,52 @@ local PLAIN_KEEPS = { grow = true, shrink = true, help = true }
 --- would hand out the picture the host is working on (for `:Image redact`, the
 --- original with the boxes not burned in yet).
 ---@type table<string, true>
-local HOSTED_DROPS = { back = true, save = true, yank = true }
+local HOSTED_DROPS = { back = true, save = true, yank = true, next = true, prev = true, load = true }
+
+--- What a part cut from a picture leaves unbound: it is no picture of the
+--- document, and never one that is still to be loaded.
+---@type table<string, true>
+local PART_DROPS = { next = true, prev = true, load = true }
+
+--- Actions younger than most configurations, with keys somebody may have
+--- given to another action long ago. Those keep them.
+local YIELDS = { "next", "prev", "load" }
+
+--- `user` without the keys of `YIELDS` that another action has.
+---@param user table|false|nil
+---@return table|false|nil
+local function yield_keys(user)
+  if type(user) ~= "table" then return user end
+  local function list(lhs)
+    return type(lhs) == "table" and lhs or { lhs or nil }
+  end
+  local taken = {}
+  for name, lhs in pairs(user) do
+    if not vim.tbl_contains(YIELDS, name) then
+      for _, key in ipairs(list(lhs)) do
+        if type(key) == "string" then taken[termcodes(key)] = true end
+      end
+    end
+  end
+  user = vim.deepcopy(user)
+  for _, name in ipairs(YIELDS) do
+    local lhs = user[name]
+    if lhs == nil then lhs = ACTIONS[name].default end
+    local free = vim.tbl_filter(function(key)
+      return type(key) == "string" and not taken[termcodes(key)]
+    end, list(lhs))
+    user[name] = #free > 0 and free or false
+  end
+  return user
+end
 
 ---@param buf integer
 ---@param keys table|false|nil `display.zen.keys`
 ---@param plain boolean|nil bind only `PLAIN_KEEPS`
 ---@param hosted boolean|nil leave `HOSTED_DROPS` unbound
+---@param part boolean|nil leave `PART_DROPS` unbound
 ---@return nil
-local function map_keys(buf, keys, plain, hosted)
+local function map_keys(buf, keys, plain, hosted, part)
   apply_defaults()
   -- `false` binds nothing; anything that is not a table means "the defaults".
   local user = nil
@@ -1108,10 +1272,12 @@ local function map_keys(buf, keys, plain, hosted)
   elseif type(keys) == "table" then
     user = keys
   end
-  if (plain or hosted) and user ~= false then
+  user = yield_keys(user)
+  if (plain or hosted or part) and user ~= false then
     user = vim.deepcopy(user or {})
     for _, name in ipairs(ORDER) do
-      if (plain and not PLAIN_KEEPS[name]) or (hosted and HOSTED_DROPS[name]) then user[name] = false end
+      local dropped = (plain and not PLAIN_KEEPS[name]) or (hosted and HOSTED_DROPS[name]) or (part and PART_DROPS[name])
+      if dropped then user[name] = false end
     end
   end
   -- A host's window is there to select in: `keys = false`, or a disabled
@@ -1199,8 +1365,8 @@ function M.overlaps(other, win)
   return t1 <= b2 and t2 <= b1 and l1 <= r2 and l2 <= r1
 end
 
--- Defined in the Selection section below; `open_view` needs both.
-local end_select, map_fixed_keys
+-- Defined further below; `open_view` needs them.
+local end_select, map_fixed_keys, drop_net
 
 --- Set while `M.close` takes the whole stack down, so a closing child does not
 --- bring its parent back for the moment before the parent closes too.
@@ -1251,6 +1417,10 @@ end
 ---@field plain? boolean no viewport keys (zoom, pan, mouse, selection, save/copy)
 ---@field origin? ImagesNvim.ZenOrigin where `file` sits in the original
 ---@field blocks? boolean block graphics instead of a terminal picture
+---@field url? string a picture from the net instead of `file`, which is "" then
+---@field list? string[] the pictures to page through
+---@field index? integer
+---@field source? integer the buffer to read them from when they are asked for
 
 --- Open a zen window on `file`. Without `opts.parent` every other zen window
 --- is closed first; with one, the parent is hidden (keeping its view) and the
@@ -1268,7 +1438,7 @@ local function open_view(file, opts)
       width = valid_fraction(opts.width, valid_fraction(zen_cfg.width, 0.9)),
       height = valid_fraction(opts.height, valid_fraction(zen_cfg.height, 0.85)),
     }
-  local width, height = M.dimensions_for(file, box)
+  local width, height = size_for(opts.url ~= nil, file, box)
 
   if parent then
     parent.hidden = true
@@ -1279,7 +1449,8 @@ local function open_view(file, opts)
   end
 
   local blocks = opts.blocks or (parent ~= nil and parent.canvas ~= nil)
-  local title = " " .. vim.fn.fnamemodify((opts.origin and opts.origin.file) or file, ":t") .. " "
+  local origin = opts.origin or { file = file, x = 0, y = 0, url = opts.url }
+  local title = " " .. tail(origin) .. " "
   local win, buf = require("lib.nvim.window.make_scratch")({
     width = width,
     height = height,
@@ -1292,7 +1463,7 @@ local function open_view(file, opts)
     return false
   end
 
-  local px = require("images.pixels").read(file)
+  local px = not opts.url and require("images.pixels").read(file) or nil
   ---@type ImagesNvim.ZenView
   local view = {
     win = win,
@@ -1307,17 +1478,21 @@ local function open_view(file, opts)
     title = title,
     depth = parent and (parent.depth or 1) + 1 or 1,
     parent = parent,
-    origin = opts.origin or { file = file, x = 0, y = 0 },
+    origin = origin,
     -- A part opened from a plain window (through the Lua API) stays plain.
     plain = opts.plain or (parent and parent.plain) or false,
     on_select = opts.on_select,
     label = opts.label,
     canvas = blocks and require("images.canvas").new(buf, "zen") or nil,
+    net = opts.url and { url = opts.url, state = "idle" } or nil,
+    list = opts.list,
+    index = opts.index,
+    source = opts.source,
   }
   views[win] = view
   current = win
   if parent then parent.child = view end
-  map_keys(buf, zen_cfg.keys, view.plain, view.on_select ~= nil)
+  map_keys(buf, zen_cfg.keys, view.plain, view.on_select ~= nil, parent ~= nil)
   map_fixed_keys(view)
 
   -- One group per window: with a stack open, clearing a shared group would
@@ -1386,6 +1561,7 @@ local function open_view(file, opts)
     -- <C-w>p): the list would otherwise stay up over nothing.
     close_help(view)
     if view.canvas then view.canvas:clear() end
+    drop_net(view)
     -- A window closed while a selection sits on it (only a hidden window can
     -- be, e.g. by another plugin's "close all floats"): its descendants go
     -- with it, or its parent would come back under a still visible child.
@@ -1405,19 +1581,127 @@ local function open_view(file, opts)
     desc = "images.zen: clean up on close",
   })
 
+  -- Whoever opens a window on a picture from the net named that picture.
+  if view.net then M.load() end
   show(view)
   return true
 end
 
---- Show the image under the cursor (or at `path`) full-screen.
+-- ── Pictures from the net, and paging ──────────────────────────────────────
+
+--- Stop waiting for `view`'s download.
+---@param view ImagesNvim.ZenView
+drop_net = function(view)
+  local net = view.net
+  if net and net.handle then net.handle.cancel() end
+  view.net = nil
+end
+
+--- Put another picture into `view`'s window: a file, or an address as a
+--- placeholder. The window stays, only its size follows.
+---@param view ImagesNvim.ZenView
+---@param file string "" for an address
+---@param url string|nil
+---@param waiting boolean|nil `file` is what this window's own address was waiting for
+---@return nil
+local function put(view, file, url, waiting)
+  drop_net(view)
+  end_select(view)
+  view.drag = nil
+  view.broken = false
+  view.draw_failed = nil
+  view.file = file
+  view.origin = { file = file, x = 0, y = 0, url = url }
+  if url and not waiting then view.net = { url = url, state = "idle" } end
+  view.px = not view.net and require("images.pixels").read(file) or nil
+  view.rect = view.px and require("images.viewport").full(view.px) or nil
+  if view.canvas then view.canvas:clear() end
+  if vim.api.nvim_buf_is_valid(view.buf) then vim.api.nvim_buf_clear_namespace(view.buf, NOTE_NS, 0, -1) end
+  fit_window(view, view.box)
+  -- One picture cannot be taken off the terminal alone. In another tab there
+  -- is nothing of this window on screen.
+  if vim.api.nvim_win_get_tabpage(view.win) == vim.api.nvim_get_current_tabpage() then require("images.terminal").clear() end
+  show(view)
+end
+
+--- Load the picture the active window has a placeholder for. This, and opening
+--- the window on an address, are the only requests zen makes.
+---@return boolean asked false when the window waits for no picture
+function M.load()
+  local view = active()
+  local net = view and view.net
+  if not (view and net) then return false end
+  if net.state == "loading" then return true end
+  net.state, net.err = "loading", nil
+  local answered = false
+  local handle = require("images.remote").fetch(net.url, function(path, err)
+    answered = true
+    -- The window may be gone or show another picture by now.
+    if not alive(view) or view.net ~= net then return end
+    net.handle = nil
+    if path then return put(view, path, net.url, true) end
+    net.state, net.err = "failed", err
+    show(view)
+  end)
+  if not answered then
+    net.handle = handle
+    show(view)
+  end
+  return true
+end
+
+--- The pictures `view` pages through, read from its document when they are
+--- first asked for.
+---@param view ImagesNvim.ZenView
+---@return string[]
+local function pages(view)
+  if view.list then return view.list end
+  local source = view.source
+  view.list = source and vim.api.nvim_buf_is_valid(source) and require("images.scan").pictures(source) or {}
+  local here = view.origin.url or vim.fs.normalize(view.origin.file)
+  for i, picture in ipairs(view.list) do
+    if picture == here or vim.fs.normalize(picture) == here then view.index = i end
+  end
+  return view.list
+end
+
+--- Turn `delta` pictures on in the active window, round the ends. Asks nothing
+--- of the net: a picture from there is a placeholder, whether or not it was
+--- loaded before.
+---@param delta integer
+---@return boolean changed
+function M.page(delta)
+  local view = active()
+  if not view or view.parent or view.child or view.plain or view.on_select then return false end
+  local list = pages(view)
+  if #list == 0 or (#list == 1 and view.index) then
+    notify().info("no other picture in this document")
+    return false
+  end
+  -- A picture that is not in the document itself: forwards to the first one.
+  local from = view.index or (delta > 0 and 0 or 1)
+  view.index = (from - 1 + delta) % #list + 1
+  local picture = list[view.index]
+  if require("images.remote").is_remote(picture) then
+    put(view, "", picture)
+  else
+    put(view, picture)
+  end
+  return true
+end
+
+--- Show the image under the cursor (or at `path`) full-screen; a picture from
+--- the net (a link to one, or its address) is loaded into the window.
 ---
+--- `opts.list` and `opts.index` say what `next` and `prev` page through (the
+--- gallery's pictures); without them it is the links of the current buffer.
 --- `opts.width`/`opts.height` (fractions of the editor) open the window at a
 --- size of its own instead of `display.zen.width`/`height`; `M.resize` steps
 --- on from there through `display.zen.sizes`. `opts.viewport = false` opens a
 --- plain window: only its size, `?` and closing are bound, no zoom, pan, mouse,
 --- selection or save/copy (a host that wants the picture and nothing more).
 ---
---- `opts.on_select` hands a confirmed selection to the caller instead of
+--- `opts.on_select` (local files only) hands a confirmed selection to the caller instead of
 --- opening it (see `ImagesNvim.ZenOnSelect`); such a window binds no `back`,
 --- `save` or `yank`, and always binds the two selection keys (with
 --- `keys = false` too: selecting is what such a window is for).
@@ -1425,24 +1709,41 @@ end
 --- opens the window even where the terminal does not look image-capable,
 --- instead of showing block graphics: for a host that needs the real picture.
 ---@param path string|nil nil = the image under the cursor
----@param opts { width?: number, height?: number, viewport?: boolean, on_select?: ImagesNvim.ZenOnSelect, label?: fun(view: ImagesNvim.ZenView): string|nil, fallback?: boolean }|nil
+---@param opts { width?: number, height?: number, viewport?: boolean, on_select?: ImagesNvim.ZenOnSelect, label?: fun(view: ImagesNvim.ZenView): string|nil, fallback?: boolean, list?: string[], index?: integer }|nil
 ---@return boolean ok
 function M.open(path, opts)
-  local file = require("images.resolve").path_or_cursor(path)
+  opts = opts or {}
+  local resolve, remote = require("images.resolve"), require("images.remote")
+  -- A host works on a file of the user's, never on a copy in the cache.
+  local file, why
+  if opts.on_select then
+    file, why = resolve.path_or_cursor(path)
+  else
+    file = resolve.picture(path)
+  end
   if not file then
-    notify().warn("no image found")
+    notify().warn(why or "no image found")
+    return false
+  end
+  local url = remote.is_remote(file) and file or nil
+  if url and not cfg().display.remote.enabled then
+    -- As `:Image show`: said, and no window that could only repeat it.
+    notify().error(table.concat(remote.placeholder(url), ": "))
     return false
   end
 
   -- The same rule as `images.show`: where the terminal probably cannot draw
   -- and the block-graphics fallback is there, show that instead of an empty
   -- window. Otherwise draw anyway (`images.guard`: detection is a heuristic).
-  opts = opts or {}
   local blocks = opts.fallback ~= false and require("images.ascii").wanted()
   if not blocks then require("images.guard").check() end
 
   -- Replace an already open zen window (stack and all) rather than stacking.
-  return open_view(file, {
+  return open_view(url and "" or file, {
+    url = url,
+    list = opts.list,
+    index = opts.index,
+    source = vim.api.nvim_get_current_buf(),
     width = opts.width,
     height = opts.height,
     plain = opts.viewport == false,
@@ -1485,6 +1786,7 @@ end
 
 ---@class ImagesNvim.ZenOrigin
 ---@field file string the original image
+---@field url string|nil its address when it came from the net: `file` is then the copy in the cache ("" before it is loaded), read from but never written to or beside
 ---@field x integer where this window's file starts in it, source pixels
 ---@field y integer
 
@@ -1553,6 +1855,7 @@ local function begin_select(view, r, c, by_keys)
     pcall(vim.api.nvim_echo, { { "cutting the selection …" } }, false, {})
     return false
   end
+  if not_loaded(view) then return false end
   if not (view.px and view.rect) then
     tell_once("select: this image does not say how large it is")
     return false
@@ -1590,7 +1893,7 @@ function M.open_selection(view, rect)
       arm_cleanup()
     end
     -- Stale by now: the window is gone, already has a child, or is hidden.
-    if not alive(view) or view.child or view.hidden then return end
+    if not alive(view) or view.child or view.hidden or view.origin ~= origin then return end
     if not path then
       notify().error(err or "could not cut the selection")
       return
@@ -1600,7 +1903,7 @@ function M.open_selection(view, rect)
     -- a new selection gives its frame colour back, the key list closes.
     end_select(view)
     close_help(view)
-    open_view(path, { parent = view, origin = { file = origin.file, x = in_original.x, y = in_original.y } })
+    open_view(path, { parent = view, origin = { file = origin.file, x = in_original.x, y = in_original.y, url = origin.url } })
   end)
   return true
 end
@@ -1925,7 +2228,14 @@ end
 ---@return boolean started
 function M.save()
   local view = active()
-  if not view then return false end
+  if not view or not_loaded(view) then return false end
+  if view.origin.url then
+    -- "Next to the original" would be the cache.
+    notify().warn(
+      "a picture from the net has no folder to save a part in, gy copies it: " .. require("images.remote").label(view.origin.url)
+    )
+    return false
+  end
   if shows_whole_original(view) then
     notify().info("this is the whole original: " .. view.origin.file)
     return false
@@ -2000,7 +2310,7 @@ end
 ---@return boolean started
 function M.yank()
   local view = active()
-  if not view then return false end
+  if not view or not_loaded(view) then return false end
   local ok, copy = pcall(require, "lib.nvim.cross.copy_image_to_clipboard")
   if not ok then
     tell_once("copying an image needs a newer lib.nvim (cross.copy_image_to_clipboard)")

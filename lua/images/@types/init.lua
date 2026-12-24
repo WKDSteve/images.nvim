@@ -227,6 +227,9 @@
 ---@field select_drag? string|string[]|false press that starts selecting a part with the mouse; release opens it (default `<LeftMouse>`)
 ---@field select?     string|string[]|false select a part by keyboard: hjkl/HJKL move the corner, <CR> opens, <Esc> drops (default `v`)
 ---@field back?       string|string[]|false from a selection back to the window it was cut from (default `<BS>`)
+---@field next?       string|string[]|false the next picture of the document or gallery (default `n`)
+---@field prev?       string|string[]|false the previous one (default `p`)
+---@field load?       string|string[]|false load the picture from the net the window has a placeholder for; else take the selection (default `<CR>`)
 ---@field save?       string|string[]|false save what is shown as a PNG, full resolution, next to the original (default `gs`)
 ---@field yank?       string|string[]|false copy what is shown to the clipboard as an image (default `gy`)
 
