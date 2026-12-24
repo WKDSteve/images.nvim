@@ -152,4 +152,37 @@ return function(H)
   vim.system = real_system
   H.eq(sync_code, 137, "sync: killed by signal 9 is a failure")
   H.eq(async_code, 137, "async: likewise")
+
+  -- ── a program that cannot be started still answers, once ───────────────────
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.system = function()
+    error("ENOENT: no such file or directory")
+  end
+  local answers = {}
+  local handle = proc.async({ "convert", "a.png", "b.png" }, nil, function(done)
+    answers[#answers + 1] = done
+  end)
+  local info_answers = 0
+  local real_has = proc.has_magick
+  proc.has_magick = function()
+    return true
+  end
+  H.tmpdir(function(dir)
+    local fd = assert(io.open(dir .. "/a.png", "wb"))
+    fd:write("x")
+    fd:close()
+    require("images.info").collect_async(dir .. "/a.png", function()
+      info_answers = info_answers + 1
+    end)
+    vim.wait(1000, function()
+      return #answers > 0 and info_answers > 0
+    end, 5)
+    vim.wait(30)
+  end)
+  vim.system, proc.has_magick = real_system, real_has
+  H.eq(handle, nil, "no process")
+  H.eq(#answers, 1, "on_exit is called once")
+  H.ok(answers[1] and answers[1].code ~= 0, "...with a failure")
+  H.contains(answers[1] and answers[1].stderr or "", "ENOENT", "...and the reason")
+  H.eq(info_answers, 1, "a reader of the metadata gets one answer, not two")
 end
