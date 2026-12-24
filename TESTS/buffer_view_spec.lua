@@ -182,7 +182,7 @@ return function(H)
       H.falsy(saved_as, label .. " is refused")
       H.contains(tostring(saveas_err), "++bin", label .. ": the message says what to do")
       H.eq(vim.api.nvim_get_current_buf(), picture, label .. ": the same buffer")
-      H.eq(vim.api.nvim_buf_get_name(picture), before, label .. ": under its old name")
+      H.eq(real(vim.api.nvim_buf_get_name(picture)), real(before), label .. ": under its old name")
       H.eq(real(view.file_of(0)), real(file), label .. ": still showing the picture")
       H.eq(vim.bo.buftype, "nofile")
       H.eq(
@@ -195,7 +195,7 @@ return function(H)
     end
     -- typed, not called: there an error does not end the command
     vim.api.nvim_feedkeys(vim.keycode(":silent! saveas " .. vim.fn.fnameescape(fresh) .. "<CR>"), "xt", false)
-    H.eq(vim.api.nvim_buf_get_name(picture), before, "typed: under its old name")
+    H.eq(real(vim.api.nvim_buf_get_name(picture)), real(before), "typed: under its old name")
     H.eq(vim.uv.fs_stat(fresh), nil, "no file came into being")
     H.eq(read(other), PNG, "an existing file is not overwritten")
     H.eq(read(waiting), PNG, "nor the one of a listed buffer")
