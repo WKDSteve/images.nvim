@@ -282,6 +282,15 @@ local function check_deps()
 end
 
 ---@return nil
+local function check_picker()
+  if require("images.browse").snacks_available() then
+    vim.health.ok("`snacks.picker` found — `:Image browse` previews the pictures in it")
+  else
+    vim.health.info("`snacks.nvim` not present — `:Image browse` lists the files without a live preview")
+  end
+end
+
+---@return nil
 ---Points to `:Lib deps show images.nvim`. Not a per-tool report: magick,
 ---tesseract and pdftoppm -- the whole of docs/install.json -- are already
 ---covered above by M.check_imagemagick()/check_ocr()/check_pdf(), with
@@ -390,6 +399,7 @@ function M.check()
   check_config()
   check_calibration()
   check_deps()
+  check_picker()
   check_lib_deps()
 end
 
