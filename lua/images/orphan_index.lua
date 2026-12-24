@@ -450,17 +450,21 @@ end
 ---What an extension stands behind when the name before it is put together at run time: `${name}.png`, `{{ x }}.png`,
 ---`plot%02d.png`, `name + ".png"`, `paste0("plot", i, ".png")`. The second result is what is fixed of the name.
 ---@param before string  the text before the extension, lower case
+---@param after string  the text behind it
 ---@return string|nil fixed
-local function computed(before)
+local function computed(before, after)
   -- `.*` first: it finds the last one without trying every place before it
   local start = before:match(".*()[/\\%s\"'`]") or 0
   local token = before:sub(start + 1)
   local fixed = token:match("}([^}]*)$") or token:match("%%0?%d?[ds](.*)$") -- not `%20d`
   if fixed then return fixed end
-  -- the end of a name that begins with a quote, and something is joined before it (`+`, `..`, `,`, `.`)
+  -- the end of a name that begins with a quote, and something is joined before it (`+`, `..`, `.`, or `,` in a call)
   if not before:find("^[\"'`]", start) then return nil end
   local rest = before:sub(math.max(1, start - 32), start)
-  if rest:find("[+.,&~]%s*[\"'`]$") and rest:find("[%w_%)%]}][%s+.,&~]+[\"'`]$") then return token end
+  if rest:find("[%w_%)%]}\"'`]%s*[+.&~]+%s*[\"'`]$") then return token end
+  local listed = rest:find(",%s*[\"'`]$")
+    and (before:find("paste") or before:find("concat") or before:find("join") or after:find("^.%s*%]%s*%.join"))
+  if listed then return token end
 end
 
 ---The ends of the image names in `text` that are only known when it runs, see `computed`. A search for files
@@ -474,8 +478,8 @@ local function computed_names(lower, extensions, pause, add)
     local dotted = "." .. extension
     local at = lower:find(dotted, 1, true)
     while at do
-      if not lower:find("^%w", at + #dotted) then
-        local fixed = computed(lower:sub(math.max(1, at - 128), at - 1))
+      if not lower:find("^%.?%w", at + #dotted) then -- `x.png.part` is no image
+        local fixed = computed(lower:sub(math.max(1, at - 128), at - 1), lower:sub(at + #dotted, at + #dotted + 32))
         if fixed then add(fixed .. dotted) end
       end
       pause()
