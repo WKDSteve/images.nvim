@@ -175,6 +175,16 @@ local function arm_cleanup()
   })
 end
 
+--- The file a crop is written to. The process id is part of the name: every
+--- Neovim deletes its own crops at exit, and another one may show the same
+--- part of the same picture.
+---@param kind string "" for a zoomed view, "sel-" for a selection, "yank-" for a copy
+---@param key string
+---@return string
+local function crop_file(kind, key)
+  return ("%s/%s%s-%d.png"):format(crop_dir(), kind, vim.fn.sha256(key), vim.uv.os_getpid())
+end
+
 ---@param file string
 ---@param rect Images.Viewport.Rect
 ---@return string|nil
@@ -351,7 +361,7 @@ local function show(view)
   if view.cropping then return end
 
   view.cropping = true
-  local out = ("%s/%s.png"):format(crop_dir(), vim.fn.sha256(key or view.file))
+  local out = crop_file("", key or view.file)
   require("images.convert").crop(view.file, vp.geometry(rect), out, FIRST_FRAME, function(path, err)
     view.cropping = false
     -- Recorded before anything else, so a crop finishing after its window
@@ -1513,7 +1523,7 @@ function M.open_selection(view, rect)
   local origin = view.origin
   local in_original = { x = origin.x + rect.x, y = origin.y + rect.y, w = rect.w, h = rect.h }
   local key = crop_key(origin.file, in_original)
-  local out = ("%s/sel-%s.png"):format(crop_dir(), vim.fn.sha256(key or (origin.file .. vp.geometry(in_original))))
+  local out = crop_file("sel-", key or (origin.file .. vp.geometry(in_original)))
   pcall(vim.api.nvim_echo, { { "cutting the selection …" } }, false, {})
   require("images.convert").crop(origin.file, vp.geometry(in_original), out, FIRST_FRAME, function(path, err)
     view.cutting = false
@@ -1965,7 +1975,7 @@ function M.yank()
     return false
   end
   local key = crop_key(original, rect)
-  local out = ("%s/yank-%s.png"):format(crop_dir(), vim.fn.sha256(key or (original .. require("images.viewport").geometry(rect))))
+  local out = crop_file("yank-", key or (original .. require("images.viewport").geometry(rect)))
   local cached = key and crops["yank\0" .. key]
   if cached and vim.uv.fs_stat(cached) then
     to_clipboard(cached)
