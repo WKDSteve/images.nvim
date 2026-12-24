@@ -194,17 +194,41 @@ local function existing_path(target, buf)
   return nil
 end
 
+--- What a link that starts with `/` means to a site generator (`/assets/a.png`
+--- in Hugo and others), when there is no such file on this computer: a file
+--- below the project, else below the document's folder or the working directory.
+---@param target string link text, taken as a path
+---@param buf integer|nil
+---@return string|nil absolute path, if the file exists
+local function below_project(target, buf)
+  if not target:match("^/[^/]") then return nil end
+  local bases = {}
+  local name = vim.api.nvim_buf_get_name(buf or 0)
+  if name ~= "" then
+    local doc_dir = require("images.orphan_index").norm(vim.fn.fnamemodify(name, ":p:h"))
+    bases = { require("images.orphans").project_root(doc_dir), doc_dir }
+  end
+  bases[#bases + 1] = vim.uv.cwd()
+  for _, base in ipairs(bases) do
+    if vim.uv.fs_stat(base .. target) then return normalize(base .. target) end
+  end
+  return nil
+end
+
 --- Resolve a relative path. Uses markdown.nvim's resolver when present — it
 --- already knows several base directories and normalises Windows paths
---- correctly. Otherwise the buffer's directory, then cwd.
+--- correctly. Otherwise the buffer's directory, then cwd. An absolute path that
+--- does not exist is looked for below the project (see `below_project`).
 ---@param target string
 ---@param buf integer|nil buffer whose directory to resolve against
+---@param typed boolean|nil a path from the user, not a link: absolute means absolute
 ---@return string|nil absolute path, if the file exists
-function M.to_path(target, buf)
+function M.to_path(target, buf, typed)
   if target:match("^%a+://") then
     return nil -- remote URLs are not downloaded (yet)
   end
   local path = existing_path(target, buf)
+  if not path and not typed then path = below_project(target, buf) end
   if path or not target:find("%%%x%x") then return path end
   -- `my%20image.png`: the spelling Markdown wants for a name with a space, and
   -- the one other editors write. The literal name came first: `50%25.png` can
@@ -213,7 +237,9 @@ function M.to_path(target, buf)
     return string.char(tonumber(hex, 16))
   end)
   if decoded:find("[%z\1-\31]") then return nil end
-  return existing_path(decoded, buf)
+  path = existing_path(decoded, buf)
+  if not path and not typed then path = below_project(decoded, buf) end
+  return path
 end
 
 --- Resolve a raw target (link text or `<cfile>`) into a `Target`.
@@ -314,7 +340,7 @@ function M.typed_path(path)
     local expanded = require("lib.nvim.cross.fs.expand_path")(path)
     if vim.uv.fs_stat(expanded) then return normalize(vim.fn.fnamemodify(expanded, ":p")) end
   end
-  return M.to_path(path)
+  return M.to_path(path, nil, true)
 end
 
 --- Resolve `path`, or the image under the cursor when it is `nil` — the same
