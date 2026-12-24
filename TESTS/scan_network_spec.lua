@@ -20,7 +20,9 @@ return function(H)
   for _, name in ipairs({ "fs_stat", "fs_lstat", "fs_realpath", "fs_scandir", "fs_open", "getaddrinfo" }) do
     real[name] = vim.uv[name]
     vim.uv[name] = function(what, ...)
-      if type(what) == "string" and what:find("far.example", 1, true) and not vim.startswith(what, root) then went[#went + 1] = name .. " " .. what end
+      if type(what) == "string" and what:find("far.example", 1, true) and not vim.startswith(what, root) then
+        went[#went + 1] = name .. " " .. what
+      end
       return real[name](what, ...)
     end
   end

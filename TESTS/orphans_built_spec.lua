@@ -226,14 +226,79 @@ return function(H)
     says = nothing
     finds("", "linked folder not searched: " .. root .. "/build -> " .. top .. "/outside", "and is not ignored")
 
+    -- ── submodules: each is asked itself, git fails for a folder of one ─────
     project()
+    write("dist/y.md", "nothing\n")
     write("mod/.git", "gitdir: ../.git/modules/mod\n")
-    write("mod/dist/y.md", "![](../../docs/assets/plot.png)\n")
+    write("mod/dist/y.md", "nothing\n")
+    write("mod/node_modules/y.md", "nothing\n")
+    write("mod/in/sub/.git", "gitdir: ../../../.git/modules/mod/modules/sub\n")
+    write("mod/in/sub/build/y.md", "![](../../../../docs/assets/plot.png)\n")
+    write("plain/.git", "gitdir: ../.git/modules/plain\n") -- nothing to ask there
     write("work/.git", "gitdir: /x/.git/worktrees/work\n")
     write("work/dist/y.md", "nothing\n")
+    local function asked()
+      local out = {}
+      for _, one in ipairs(calls) do
+        table.sort(one.names)
+        out[#out + 1] = one.argv[3]:sub(#root + 1) .. ": " .. table.concat(one.names, " ")
+      end
+      table.sort(out)
+      return table.concat(out, "|")
+    end
     says = everything
-    finds("", nil, "git fails for a folder of a submodule: read without a question")
-    H.eq(table.concat(calls[1].names, "|"), "./work/dist")
+    finds("docs/assets/plot.png", nil, "all of them ignored, node_modules too")
+    H.eq(asked(), "/mod/in/sub: ./build|/mod: ./dist ./node_modules|: ./dist ./work/dist", "one question for each repository")
+    says = function(name)
+      return name ~= "./build"
+    end
+    finds("", nil, "a folder that the inner submodule does not ignore")
+    says = nothing
+    finds("", "folder not searched, git does not ignore it: " .. root .. "/mod/node_modules", "node_modules in a submodule")
+
+    -- a submodule behind a folder that is only entered after git was asked
+    project()
+    write("dist/mod/.git", "gitdir: ../../.git/modules/mod\n")
+    write("dist/mod/node_modules/y.md", "nothing\n")
+    write("dist/mod/build/dist/y.md", "nothing\n")
+    says = function(name)
+      return name == "./node_modules"
+    end
+    finds("docs/assets/plot.png", nil, "asked as well")
+    H.eq(asked(), "/dist/mod: ./build ./node_modules|: ./dist", "and once only")
+
+    -- one submodule without a clear answer
+    project()
+    write("dist/y.md", "nothing\n")
+    write("mod/.git", "gitdir: ../.git/modules/mod\n")
+    write("mod/dist/y.md", "nothing\n")
+    local answer = vim.system
+    ---@diagnostic disable-next-line: duplicate-set-field
+    vim.system = function(argv, opts, on_exit)
+      says = argv[3] == root and everything or { code = 128, stdout = "", stderr = "fatal: broken\n" }
+      return answer(argv, opts, on_exit)
+    end
+    finds("", "git does not say whether it ignores " .. root .. "/mod/dist: fatal: broken", "a submodule that is broken")
+
+    -- the limit is one for all: what the first took is gone for the second
+    local slow = 40
+    ---@diagnostic disable-next-line: duplicate-set-field
+    vim.system = function(argv, opts, on_exit)
+      says = everything
+      vim.uv.sleep(slow)
+      return answer(argv, opts, on_exit)
+    end
+    calls = {}
+    finds("docs/assets/plot.png", nil, "in time")
+    H.ok(calls[1].opts.timeout - calls[2].opts.timeout >= slow - 1, "less is left for the second")
+    local limit = ignored.TIMEOUT_MS
+    ignored.TIMEOUT_MS = slow / 2
+    calls = {}
+    local _, late = found()
+    ignored.TIMEOUT_MS = limit
+    H.eq(late.partial, true)
+    H.contains(late.reason or "", "no answer in time")
+    H.eq(#calls, 1, "nothing is asked when no time is left")
   end)
   vim.system = system
   H.ok(ok, tostring(failure))

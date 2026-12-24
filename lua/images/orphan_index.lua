@@ -1605,7 +1605,8 @@ local function names_of(walked, root)
 end
 
 ---The scan as a coroutine body: `pause()` is called between steps and may yield.
----Git is asked at most once in it, when all the folders with a name of `SKIP_DIRS` are known.
+---Git is asked when all the folders with a name of `SKIP_DIRS` are known, at most once in the project and in each submodule
+---that has such a folder.
 ---@param root string
 ---@param pause fun()
 ---@param opts? Images.OrphanIndex.Opts
@@ -1639,10 +1640,11 @@ local function run(root, pause, opts, ask)
   ---@type Images.OrphanIndex.Source[]
   local sources = {}
   local queue, head = { root }, 1
-  local held, asked = {}, false ---@type { path: string, name: string, link: boolean }[], boolean
+  local held = {} ---@type { path: string, name: string, link: boolean }[]
+  local asked = {} ---@type table<string, true>  the repositories that were asked
   local built = {} ---@type table<string, true>  the folders in the queue that lie in one of `SKIP_DIRS`
   local refused = {} ---@type string[]
-  local modules = {} ---@type string[]  submodules, git answers for none of their folders
+  local modules = {} ---@type string[]  submodules: each has to be asked itself about its folders
   ---@param folder { path: string, name: string, link: boolean }  one that git does not ignore
   local function enter(folder)
     if folder.link then
@@ -1653,43 +1655,48 @@ local function run(root, pause, opts, ask)
       queue[#queue + 1], built[folder.path] = folder.path, true
     end
   end
+  ---The repository that knows about a folder: the innermost submodule around it, or the project.
   ---@param path string
-  ---@param name string
-  ---@param link boolean
-  local function hold(path, name, link)
-    local folder = { path = path, name = name, link = link }
-    if asked then
-      -- found in a folder that git does not ignore: entered as well, more is read than has to be
-      enter(folder)
-    else
-      held[#held + 1] = folder
+  ---@return string
+  local function repository_of(path)
+    local at = root
+    for _, module in ipairs(modules) do
+      if #module > #at and vim.startswith(path, module .. "/") then at = module end
     end
+    return at
   end
-  ---What to do with the folders that have a name of `SKIP_DIRS`.
+  ---What to do with the folders found so far that have a name of `SKIP_DIRS`.
   local function sort_out()
-    asked = true
-    if not held[1] or not require("images.ignored").repository(root) then return end
-    held = vim.tbl_filter(function(folder)
-      for _, module in ipairs(modules) do
-        if vim.startswith(folder.path, module .. "/") then
-          enter(folder)
-          return false
+    local folders = held
+    held = {}
+    if not folders[1] or not require("images.ignored").repository(root) then return end
+    local order, by_repository = {}, {} ---@type string[], table<string, { path: string, name: string, link: boolean }[]>
+    for _, folder in ipairs(folders) do
+      local at = repository_of(folder.path)
+      if asked[at] then
+        -- found in a folder that git does not ignore: entered as well, more is read than has to be
+        enter(folder)
+      else
+        if not by_repository[at] then
+          order[#order + 1], by_repository[at] = at, {}
         end
+        table.insert(by_repository[at], folder)
       end
-      return true
-    end, held)
-    if not held[1] then return end
-    local names = vim.tbl_map(function(folder)
-      return folder.path:sub(#root + 2)
-    end, held)
-    local ignored, why = ask(root, names)
-    if not ignored then
-      partial, unreadable = true, held[1].path
-      reason = ("git does not say whether it ignores %s: %s"):format(held[1].path, why or "?")
-      return
     end
-    for i, folder in ipairs(held) do
-      if not ignored[names[i]] then enter(folder) end
+    for _, at in ipairs(order) do
+      asked[at] = true
+      local names = vim.tbl_map(function(folder)
+        return folder.path:sub(#at + 2)
+      end, by_repository[at])
+      local ignored, why = ask(at, names)
+      if not ignored then
+        partial, unreadable = true, by_repository[at][1].path
+        reason = ("git does not say whether it ignores %s: %s"):format(unreadable, why or "?")
+        return
+      end
+      for i, folder in ipairs(by_repository[at]) do
+        if not ignored[names[i]] then enter(folder) end
+      end
     end
   end
   while queue[head] do
@@ -1721,7 +1728,7 @@ local function run(root, pause, opts, ask)
       if kind == "directory" then
         -- a link to a folder is not followed, it may point back up (see `names_of`, `ways_up`)
         if M.SKIP_DIRS[name] then
-          hold(path, name, false)
+          held[#held + 1] = { path = path, name = name, link = false }
         elseif not M.SKIP_HIDDEN[name] then
           queue[#queue + 1] = path
           built[path] = built[dir]
@@ -1742,7 +1749,7 @@ local function run(root, pause, opts, ask)
         end
       elseif kind == "link" and (uv.fs_stat(path) or {}).type == "directory" then
         if M.SKIP_DIRS[name] then
-          hold(path, name, true)
+          held[#held + 1] = { path = path, name = name, link = true }
         elseif not M.SKIP_HIDDEN[name] then
           linked_dirs[#linked_dirs + 1] = path
         end
@@ -1767,7 +1774,7 @@ local function run(root, pause, opts, ask)
     end
     if partial then break end
     pause()
-    if not queue[head] and not asked then sort_out() end
+    if not queue[head] then sort_out() end
   end
   if refused[1] and not partial then
     partial, unreadable = true, refused[1]
@@ -1983,12 +1990,26 @@ local function run(root, pause, opts, ask)
   }
 end
 
+---One limit for all that git is asked in a search, also when the search starts over.
+---@param ask fun(root: string, names: string[], limit: integer): table<string, true>|nil, string|nil
+---@return fun(root: string, names: string[]): table<string, true>|nil, string|nil
+local function within_limit(ask)
+  local left = require("images.ignored").TIMEOUT_MS
+  return function(root, names)
+    if left < 1 then return nil, "no answer in time" end
+    local began = uv.hrtime()
+    local ignored, why = ask(root, names, math.floor(left))
+    left = left - (uv.hrtime() - began) / 1e6
+    return ignored, why
+  end
+end
+
 ---Scan `root` in one go (specs, and a caller that waits anyway).
 ---@param root string
 ---@param opts? Images.OrphanIndex.Opts
 ---@return Images.OrphanIndex.Result
 function M.scan_sync(root, opts)
-  return run(root, function() end, opts, require("images.ignored").ask)
+  return run(root, function() end, opts, within_limit(require("images.ignored").ask))
 end
 
 ---Scan `root` in the background: slices of `SLICE_MS` on the main loop, `on_done(result)` at the end.
@@ -2005,9 +2026,9 @@ function M.scan(root, on_done, opts)
   local stop_git ---@type fun()|nil
   local step
   ---Ask git while the editor goes on: the scan sleeps until the answer is there.
-  local function ask(at, names)
+  local ask = within_limit(function(at, names, limit)
     local answer ---@type { [1]: table<string, true>|nil, [2]: string|nil }|nil
-    stop_git = require("images.ignored").ask_later(at, names, function(ignored, why)
+    stop_git = require("images.ignored").ask_later(at, names, limit, function(ignored, why)
       if answer then return end
       answer = { ignored, why }
       if waiting then
@@ -2021,7 +2042,7 @@ function M.scan(root, on_done, opts)
     end
     stop_git = nil
     return answer[1], answer[2]
-  end
+  end)
   local co = coroutine.create(function()
     local function pause()
       if (uv.hrtime() - started) / 1e6 >= M.SLICE_MS then coroutine.yield() end
