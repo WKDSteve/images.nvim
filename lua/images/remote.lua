@@ -404,6 +404,8 @@ function M.build_cmd(tool, url, out, timeout_s, max_bytes, pin)
   return { "wget", "-q", "-S", "--tries=1", "--timeout=" .. tostring(timeout_s), "--max-redirect=0", "-O", out, url }
 end
 
+local settle = require("images.proc").settle
+
 --- Run `cmd` and kill it as soon as `out` grows past `max_bytes`.
 ---@param cmd string[]
 ---@param out string file the tool writes
@@ -424,7 +426,7 @@ local function run(cmd, out, max_bytes, timeout_s, on_exit)
   local ok, proc = pcall(vim.system, cmd, { text = true, timeout = (timeout_s + 2) * 1000 }, function(result)
     finished = true
     stop_timer()
-    on_exit(result, over_limit)
+    on_exit(settle(result), over_limit)
   end)
   if not ok then return on_exit({ code = -1, signal = 0, stdout = "", stderr = tostring(proc) }, false) end
 
