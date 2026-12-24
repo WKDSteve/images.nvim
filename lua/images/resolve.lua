@@ -146,19 +146,54 @@ end
 --- that is immaterial, Windows accepts both; as a key in a string set (see
 --- `images.orphans`, which deduplicates compared paths exactly that way) it
 --- turns two genuinely identical files into two different strings.
+---
+--- `p` is the absolute path of something that is there: a `$NAME` in it is part
+--- of the name, not a variable (`expand_env`), or an action would write to
+--- another file than the one shown.
 ---@param p string
 ---@return string
 local function normalize(p)
-  local ok, utils = pcall(require, "lib.nvim.normalize.utils")
-  if ok and utils.normalize_path then return utils.normalize_path(p) end
-  return (p:gsub("\\", "/"))
+  return vim.fs.normalize(p, { expand_env = false })
 end
 M.normalize_path = normalize
+
+---@param path string
+---@return boolean
+local function is_absolute(path)
+  return path:match("^[/\\]") ~= nil or path:match("^%a:[/\\]") ~= nil
+end
+
+--- The file `path` names, as it is written (`$NAME` and `~` are not expanded).
+---@param path string
+---@param buf integer|nil buffer whose directory to resolve against
+---@return string|nil absolute path, if the file exists
+local function file_at(path, buf)
+  if is_absolute(path) then return vim.uv.fs_stat(path) and normalize(vim.fn.fnamemodify(path, ":p")) or nil end
+
+  -- The document's directory before the working directory: a link means the
+  -- file beside its document, also when the cwd holds one of the same name.
+  local bases = {}
+  local name = vim.api.nvim_buf_get_name(buf or 0)
+  if name ~= "" then bases[#bases + 1] = vim.fn.fnamemodify(name, ":p:h") end
+  bases[#bases + 1] = vim.uv.cwd()
+
+  for _, base in ipairs(bases) do
+    if base and base ~= "" then
+      local candidate = base .. "/" .. path
+      if vim.uv.fs_stat(candidate) then return normalize(vim.fn.fnamemodify(candidate, ":p")) end
+    end
+  end
+  return nil
+end
 
 ---@param target string link text, taken as a path
 ---@param buf integer|nil buffer whose directory to resolve against
 ---@return string|nil absolute path, if the file exists
 local function existing_path(target, buf)
+  -- A file really named `$NAME.png` comes before the one the variable leads to.
+  local literal = target:find("[$%%~]") and file_at(target, buf)
+  if literal then return literal end
+
   local ok, path_util = pcall(require, "markdown.util.path")
   if ok and type(path_util.resolve) == "function" then
     local resolved = path_util.resolve(target)
@@ -173,25 +208,7 @@ local function existing_path(target, buf)
   -- whose second alternative matches an extension anywhere before a `?`/`#`.
   -- Only `~` and environment variables are wanted here, which is all
   -- expand_path does.
-  local expanded = require("lib.nvim.cross.fs.expand_path")(target)
-  if expanded:match("^[/\\]") or expanded:match("^%a:[/\\]") then
-    return vim.uv.fs_stat(expanded) and normalize(vim.fn.fnamemodify(expanded, ":p")) or nil
-  end
-
-  -- The document's directory before the working directory: a link means the
-  -- file beside its document, also when the cwd holds one of the same name.
-  local bases = {}
-  local name = vim.api.nvim_buf_get_name(buf or 0)
-  if name ~= "" then bases[#bases + 1] = vim.fn.fnamemodify(name, ":p:h") end
-  bases[#bases + 1] = vim.uv.cwd()
-
-  for _, base in ipairs(bases) do
-    if base and base ~= "" then
-      local candidate = base .. "/" .. expanded
-      if vim.uv.fs_stat(candidate) then return normalize(vim.fn.fnamemodify(candidate, ":p")) end
-    end
-  end
-  return nil
+  return file_at(require("lib.nvim.cross.fs.expand_path")(target), buf)
 end
 
 --- What a link that starts with `/` means to a site generator (`/assets/a.png`
@@ -333,10 +350,15 @@ end
 --- the working directory, as every command reads it and as `<Tab>` completed it.
 --- Only what is not there is read like a link (`M.to_path`, the document's
 --- directory first).
+---
+--- `~` and `$NAME` are expanded, once. An absolute path that exists as it is
+--- stays what it is: that is what `images.resolve` itself, a file tree or a
+--- picker hands on, and it may hold a `$` of its own.
 ---@param path string
 ---@return string|nil absolute path, if the file exists
 function M.typed_path(path)
   if not path:match("^%a+://") then
+    if is_absolute(path) and vim.uv.fs_stat(path) then return normalize(vim.fn.fnamemodify(path, ":p")) end
     local expanded = require("lib.nvim.cross.fs.expand_path")(path)
     if vim.uv.fs_stat(expanded) then return normalize(vim.fn.fnamemodify(expanded, ":p")) end
   end

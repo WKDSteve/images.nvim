@@ -48,6 +48,16 @@ local SCOPE_DESC = {
   path = "The directory given next",
 }
 
+--- A path argument for the functions of `images`, which expand `$NAME` in what they get: the composer has done
+--- that already. What it made of the argument is handed on as an absolute path, which stays as it is.
+---@param path string|nil
+---@return string|nil
+local function expanded_once(path)
+  if not path or not path:find("[$%%~]") or path:match("^[/\\]") or path:match("^%a:") then return path end
+  local absolute = vim.uv.cwd() .. "/" .. path
+  return vim.uv.fs_stat(absolute) and absolute or path
+end
+
 --- Whether `ctx.range` carries an actually specified range.
 ---@param ctx table
 ---@return boolean
@@ -83,7 +93,7 @@ function M.register(cfg)
         run = function(ctx)
           local images = require("images")
           if ctx.args.path then
-            images.show(ctx.args.path)
+            images.show(expanded_once(ctx.args.path))
           else
             images.hover()
           end
@@ -151,7 +161,7 @@ function M.register(cfg)
         args = { { name = "path", type = "FILE", optional = true } },
         desc = "An image's format, dimensions and size",
         run = function(ctx)
-          require("images").info(ctx.args.path)
+          require("images").info(expanded_once(ctx.args.path))
         end,
       },
 
@@ -231,7 +241,7 @@ function M.register(cfg)
         args = { { name = "path", type = "FILE", optional = true } },
         desc = "Replace an existing image with the clipboard contents",
         run = function(ctx)
-          require("images").replace(ctx.args.path)
+          require("images").replace(expanded_once(ctx.args.path))
         end,
       },
 
@@ -253,7 +263,7 @@ function M.register(cfg)
             require("images").export_range(ctx.range.line1, ctx.range.line2, ctx.flags.out)
             return
           end
-          require("images").export(ctx.args.path, ctx.flags.out, { yes = ctx.flags.yes })
+          require("images").export(expanded_once(ctx.args.path), ctx.flags.out, { yes = ctx.flags.yes })
         end,
       },
 
@@ -275,7 +285,7 @@ function M.register(cfg)
         },
         desc = "Write a resized copy next to the source (photo.png -> photo.scaled.png); needs ImageMagick",
         run = function(ctx)
-          require("images").scale(ctx.args.size, ctx.args.path)
+          require("images").scale(ctx.args.size, expanded_once(ctx.args.path))
         end,
       },
 
@@ -292,7 +302,7 @@ function M.register(cfg)
         },
         desc = "Write a smaller copy next to the source: metadata stripped, best compression (photo.png -> photo.optimised.png); needs ImageMagick",
         run = function(ctx)
-          require("images").optimise(ctx.args.path, { quality = ctx.flags.quality })
+          require("images").optimise(expanded_once(ctx.args.path), { quality = ctx.flags.quality })
         end,
       },
 
@@ -312,7 +322,7 @@ function M.register(cfg)
         },
         desc = "Write a copy in another format, same stem (photo.jpg -> photo.png); `pdf` takes the same route as :Image export",
         run = function(ctx)
-          require("images").convert(ctx.args.format, ctx.args.path)
+          require("images").convert(ctx.args.format, expanded_once(ctx.args.path))
         end,
       },
 
@@ -348,7 +358,7 @@ function M.register(cfg)
             end
             upscale = n
           end
-          require("images").ocr(ctx.args.path, { lang = ctx.flags.lang, upscale = upscale })
+          require("images").ocr(expanded_once(ctx.args.path), { lang = ctx.flags.lang, upscale = upscale })
         end,
       },
 
@@ -357,7 +367,7 @@ function M.register(cfg)
         args = { { name = "path", type = "FILE", optional = true } },
         desc = "Open an image in redaction mode: mark boxes and black them out, the original stays",
         run = function(ctx)
-          require("images").redact(ctx.args.path)
+          require("images").redact(expanded_once(ctx.args.path))
         end,
       },
 
@@ -463,7 +473,7 @@ function M.register(cfg)
         args = { { name = "path", type = "FILE", optional = true } },
         desc = "Show an image large, in an editable window (not a preview window)",
         run = function(ctx)
-          require("images").zen(ctx.args.path)
+          require("images").zen(expanded_once(ctx.args.path))
         end,
       },
 
@@ -481,7 +491,7 @@ function M.register(cfg)
         },
         desc = "Draw an image at a named position in the current window (without a path: the one under the cursor)",
         run = function(ctx)
-          require("images").draw(nil, ctx.args.position, ctx.args.path)
+          require("images").draw(nil, ctx.args.position, expanded_once(ctx.args.path))
         end,
       },
 
