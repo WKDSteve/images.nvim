@@ -111,7 +111,13 @@ function M.links_in_line(line, lnum)
     end
     return out
   end
+  return M.markdown_links(line)
+end
 
+--- The Markdown links of a line, found without markdown.nvim (see `M.links_in_line`).
+---@param line string
+---@return { target: string, from: integer, to: integer }[]
+function M.markdown_links(line)
   local out = {}
   local init = 1
   while true do

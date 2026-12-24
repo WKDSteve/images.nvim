@@ -234,10 +234,12 @@ routes actually found the binary.
 
 ## Orphan cleanup
 
-Scans `paste.dir` for image files that no link in the buffer points to
-anymore, and offers to delete them one at a time.
+Scans `paste.dir` for image files that no document of the project links
+anymore, and offers to delete them one at a time. What counts as the project
+and as a link: [commands.md](../commands.md#image-orphans).
 
-- **Module:** `images/orphans.lua` (`M.find`), `images/init.lua`
+- **Module:** `images/orphans.lua` (`M.find`, `M.project_root`),
+  `images/orphan_index.lua` (the search), `images/init.lua`
   (`M.orphans`)
 - **Usercmds:** `:Image orphans` ([usercmds](../BINDINGS.md#user-commands))
 
