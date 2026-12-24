@@ -91,6 +91,7 @@ return function(H)
 
   -- ── Every way to link a file counts: this list is offered for deletion ───
   touch(root .. "/assets/my pic.png")
+  touch(root .. "/assets/x,y.png")
   for line, used in pairs({
     ["![](assets/my%20pic.png)"] = "my pic.png",
     ["![](<assets/my pic.png>)"] = "my pic.png",
@@ -103,8 +104,26 @@ return function(H)
     ["<IMG Src='assets/a.png'>"] = "a.png",
     ["<img src=assets/a.png alt=shot>"] = "a.png",
     ["![[a.png]]"] = "a.png",
+    -- srcset: every entry, with and without a size, whatever separates them
+    ['<img srcset="assets/a.png">'] = "a.png",
+    ['<img srcset="x.png 1x, assets/a.png 2x">'] = "a.png",
+    ['<img srcset="x.png 480w,assets/a.png 800w">'] = "a.png",
+    ['<img srcset="x.png,assets/a.png">'] = "a.png",
+    ["<IMG SRCSET='assets/a.png 1.5x, x.png 2x'>"] = "a.png",
+    ["<source srcset=assets/a.png>"] = "a.png",
+    ['<img srcset="x.png 1x, assets/my%20pic.png 2x">'] = "my pic.png",
+    ['<img srcset="x.png 1x, assets/my pic.png 2x">'] = "my pic.png",
+    ['<img srcset="x.png 1x, assets/x,y.png 2x">'] = "x,y.png",
+    ['<img srcset="\n  x.png 1x,\n  assets/a.png 2x\n">'] = "a.png",
+    -- a tag or an attribute that goes over several lines
+    ['<img\n  src\n  =\n  "assets/a.png"\n>'] = "a.png",
+    ['<img src="\n    assets/a.png\n  ">'] = "a.png",
+    ['<img src="assets/\na.png">'] = "a.png",
+    ['<img src="assets/\n     a.png">'] = "a.png",
+    ['<img src="assets/my\n  pic.png">'] = "my pic.png",
+    ["<img src=\nassets/a.png>"] = "a.png",
   }) do
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { line })
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(line, "\n"))
     local left = {}
     for _, o in ipairs(orphans.find(buf)) do
       left[o.rel] = true
@@ -119,7 +138,7 @@ return function(H)
     for _, o in ipairs(orphans.find(buf)) do
       left[#left + 1] = o.rel
     end
-    H.eq(table.concat(left, ","), "b.png,my pic.png", "paste.dir written as " .. dir)
+    H.eq(table.concat(left, ","), "b.png,my pic.png,x,y.png", "paste.dir written as " .. dir)
   end
   require("images.config").setup(nil)
 
