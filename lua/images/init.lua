@@ -431,7 +431,9 @@ end
 ---@param out string|nil
 ---@return boolean started
 local function export_paths(paths, out)
-  local err = require("images.convert").to_pdf_multi(paths, out and vim.fn.expand(out) or nil, function(ok, result)
+  -- Not `vim.fn.expand`: it reads `[…]`, `%`, `#` and 'wildignore' into a name that is only a name.
+  local target = out and require("lib.nvim.cross.fs.expand_path")(out) or nil
+  local err = require("images.convert").to_pdf_multi(paths, target, function(ok, result)
     if ok then
       notify().info(("exported %d image(s): %s"):format(#paths, vim.fn.fnamemodify(result, ":~")))
     else
