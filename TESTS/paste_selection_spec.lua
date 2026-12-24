@@ -54,6 +54,33 @@ return function(H)
   r = paste_over("vf]", { "[b] c" })
   H.ok(r[1]:find("![\\[b\\]](assets/shot.png)", 1, true) ~= nil, "brackets in the selection are escaped: " .. r[1])
 
+  -- The document changes while the picture is captured (a screenshot takes seconds).
+  ---@param edit fun(buf: integer)
+  ---@return string[]
+  local function paste_with_edit(edit)
+    local buf = make_buf({ "intro", "see the red fox now" })
+    vim.cmd("normal! ggj0wwve" .. vim.api.nvim_replace_termcodes("<Esc>", true, true, true))
+    paste.paste_with_name(buf, "shot.png", function(out, cb)
+      edit(buf)
+      capture(out, cb)
+    end, nil, paste.visual_selection(buf))
+    local res = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    return res
+  end
+  r = paste_with_edit(function(buf)
+    vim.api.nvim_buf_set_lines(buf, 0, 0, false, { "a line above", "and another" })
+  end)
+  H.eq(
+    table.concat(r, "|"),
+    "a line above|and another|intro|see the ![red](assets/shot.png) fox now",
+    "the selection is followed when lines are added above it"
+  )
+  r = paste_with_edit(function(buf)
+    vim.api.nvim_buf_set_text(buf, 1, 8, 1, 11, { "blue" })
+  end)
+  H.eq(table.concat(r, "|"), "intro|see the blue fox now", "text that was changed meanwhile is not replaced")
+
   -- No selection: the link goes at the cursor, empty alt text, as before.
   local buf = make_buf({ "abc" })
   vim.cmd("normal! gg0")

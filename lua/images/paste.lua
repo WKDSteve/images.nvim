@@ -489,6 +489,44 @@ local function place_cursor(win, buf, row, col, link)
   pcall(vim.api.nvim_win_set_cursor, win, { row + 1, col + #link })
 end
 
+local SEL_NS = vim.api.nvim_create_namespace("images.paste.selection")
+
+---@param buf integer
+---@param range { srow: integer, scol: integer, erow: integer, ecol: integer }
+---@return string|nil text nil when the range is not in the buffer
+local function range_text(buf, range)
+  local ok, lines = pcall(vim.api.nvim_buf_get_text, buf, range.srow, range.scol, range.erow, range.ecol, {})
+  return ok and table.concat(lines, "\n") or nil
+end
+
+--- Follow the selection through edits made while the capture runs: a screenshot takes seconds, and the
+--- positions it was selected at may hold other text by then.
+---@param buf integer
+---@param sel ImagesNvim.PasteSelection
+---@return ImagesNvim.PasteSelection sel a copy that `tracked_selection` can find again
+local function track_selection(buf, sel)
+  local ok, mark = pcall(vim.api.nvim_buf_set_extmark, buf, SEL_NS, sel.srow, sel.scol, {
+    end_row = sel.erow,
+    end_col = sel.ecol,
+    right_gravity = true,
+    end_right_gravity = false,
+  })
+  return vim.tbl_extend("force", sel, { mark = ok and mark or nil, raw = range_text(buf, sel) })
+end
+
+--- Where a tracked selection is now, or nil when its text is no longer what was selected.
+---@param buf integer
+---@param sel ImagesNvim.PasteSelection
+---@return ImagesNvim.PasteSelection|nil
+local function tracked_selection(buf, sel)
+  if not sel.mark then return sel end
+  local pos = vim.api.nvim_buf_get_extmark_by_id(buf, SEL_NS, sel.mark, { details = true })
+  pcall(vim.api.nvim_buf_del_extmark, buf, SEL_NS, sel.mark)
+  if not pos[1] then return nil end
+  local now = { srow = pos[1], scol = pos[2], erow = pos[3].end_row, ecol = pos[3].end_col, text = sel.text }
+  return range_text(buf, now) == sel.raw and now or nil
+end
+
 --- Insert the link at the cursor position valid at the time of the call. Runs
 --- after the clipboard write — synchronously right afterwards, or
 --- asynchronously after the alt-text prompt — and therefore rechecks the
@@ -534,7 +572,14 @@ local function insert_link(buf, win, rel, alt, sel)
   local link = (alt and alt ~= "") and c.alt_link_template:format(alt, forward) or c.link_template:format(forward)
 
   local pos = vim.api.nvim_win_get_cursor(win)
-  if sel then pos = { sel.srow + 1, sel.scol } end
+  if sel then
+    sel = tracked_selection(buf, sel)
+    if not sel then
+      notify().warn("the selected text has changed — the image is at " .. rel)
+      return
+    end
+    pos = { sel.srow + 1, sel.scol }
+  end
   local inserted = pcall(
     vim.api.nvim_buf_set_text,
     buf,
@@ -604,6 +649,7 @@ local function paste_with_name(buf, filename_override, capture, path_mode, sel)
   -- `capture` opens where both are certainly still valid (see
   -- `insert_link`'s docstring for why `win` in particular has to be).
   local win = vim.api.nvim_get_current_win()
+  if sel then sel = track_selection(buf, sel) end
   local tmp = vim.fn.tempname() .. ".png"
   local async = async_mod()
   local await_capture = async.wrap(capture, 2)
@@ -789,6 +835,8 @@ end
 ---@field erow integer 0-based end row
 ---@field ecol integer 0-based end byte column (exclusive)
 ---@field text string the selected text, newlines collapsed to single spaces
+---@field mark integer|nil extmark that follows the range while the image is captured
+---@field raw string|nil the text of the range when it was selected
 
 --- The last visual selection (`'<`/`'>`, any of v, V, CTRL-V) as a range plus
 --- its text for the alt text: line breaks (and the indentation behind them)
