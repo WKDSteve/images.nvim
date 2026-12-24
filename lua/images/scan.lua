@@ -7,7 +7,7 @@ local M = {}
 ---@param buf integer|nil default: current buffer
 ---@param first integer|nil 1-based first line
 ---@param last integer|nil 1-based last line
----@param opts { remote?: boolean, here?: boolean }|nil `remote`: links to pictures from the net count as found, `path` is their address. Without it they are among the unresolvable ones: a caller that does not say so expects files. `here`: leave out what leads to another computer (`//server/a.png`), the look for it may take long.
+---@param opts { remote?: boolean, here?: boolean }|nil `remote`: links to pictures from the net count as found, `path` is their address. Without it they are among the unresolvable ones: a caller that does not say so expects files. `here`: leave out what leads to another computer. With either one a link `//server/a.png` is not looked up, which would go to the network on Windows: a list with `remote` has it among the unresolvable ones.
 ---@return ImagesNvim.Target[] targets found
 ---@return string[] unresolvable targets (to warn the user about)
 function M.buffer(buf, first, last, opts)
@@ -20,12 +20,13 @@ function M.buffer(buf, first, last, opts)
   local lines = vim.api.nvim_buf_get_lines(buf, from, to, false)
 
   local with_remote = opts ~= nil and opts.remote == true
+  local leave_out = opts ~= nil and opts.here == true
   local found, missing = {}, {}
   for i, line in ipairs(lines) do
     for _, link in ipairs(resolve.links_in_line(line, from + i)) do
-      local far = opts ~= nil and opts.here and require("images.orphan_index").is_network(vim.uri_decode(link.target))
-      if resolve.is_image(link.target) and not far then
-        local path = resolve.to_path(link.target, buf)
+      local far = (with_remote or leave_out) and require("images.orphan_index").is_network(vim.uri_decode(link.target))
+      if resolve.is_image(link.target) and not (far and leave_out) then
+        local path = not far and resolve.to_path(link.target, buf) or nil
         if not path and with_remote and require("images.remote").is_remote(link.target) then path = link.target end
         if path then
           found[#found + 1] = { raw = link.target, path = path, lnum = from + i }

@@ -147,6 +147,7 @@ Everything else with real branching logic has an assertion-based spec.
 | `board.lua` | `board_spec.lua` | The gallery window: choosing, loading, stopping, late answers, another size, zen and back, block graphics |
 | `canvas.lua` | `canvas_spec.lua` | Block graphics in a box: latest wins, the old picture stays, two processes at a time |
 | `browse.lua`, `compare.lua` | `browse_remote_spec.lua`, `compare_remote_spec.lua` | Pictures from the net in the list, the preview and the panes; both compared pictures stay on screen |
+| `scan.lua` | `scan_network_spec.lua` | A list of pictures looks up no `//server/a.png`, the search for unused images neither that nor an address, and it sends no request |
 | `zen.lua` | `zen_blocks_spec.lua`, `zen_remote_spec.lua` | Block graphics in the window; placeholder, loading, paging, late answers |
 | `resolve.lua` | `resolve_spec.lua` | Link scanning, extension checks, path resolution, the `vim.fn.expand` shell-injection regression |
 | `scale.lua` | `scale_spec.lua` | Fit/compute arithmetic, and `draw_box` (the box `anchor` draws in: inset, fit, centring) |
