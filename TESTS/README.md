@@ -132,6 +132,8 @@ Everything else with real branching logic has an assertion-based spec.
 | `orphan_index.lua` | `orphans_large_spec.lua` | Data over the size limit is searched in parts, any other text of that size ends the search; a document that grows, shrinks or goes during the search |
 | `orphan_index.lua`, `integrations/tree.lua` | `orphans_linked_spec.lua` | A link to a folder that is not searched ends the search and is named; one to a folder of the project, a circle or nowhere does not |
 | `orphan_index.lua` | `orphans_linked_file_spec.lua` | A linked document, text or drawing is read like the file |
+| `ignored.lua` | `ignored_git_spec.lua` | The real git: no program named in the project's configuration is started |
+| `orphan_index.lua` | `orphans_windows_spec.lua` | The spellings Windows has for one file: case, drive letter, short name, junction |
 | `orphan_index.lua`, `orphans.lua` | `orphans_network_spec.lua` | A project on `//server/share` is refused with a message, and no link to another computer is looked up |
 | `orphan_index.lua` | `orphans_linked_docs_spec.lua` | A document behind a linked folder of the project: its links that go up start from the folder of the link too; links behind links, circles, the limit |
 | `orphan_job.lua`, `orphans.lua`, `integrations/tree.lua` | `orphans_async_spec.lua` | The search in the background: one at a time, stopped, failed, a user who went on elsewhere, and a project that changes during the last look |

@@ -1889,6 +1889,9 @@ local function run(root, pause, opts, ask)
     for _, files in ipairs(links.targets) do
       for _, path in ipairs(files) do
         referenced[path] = true
+        -- `ALONGF~1.PNG`: Windows has a second name for a long one, which no other comparison knows
+        local real = IS_WINDOWS and path:find("~%d[^/]*$") and uv.fs_realpath(path)
+        if real then referenced[M.file_key(M.norm(real))] = true end
       end
       pause()
     end
