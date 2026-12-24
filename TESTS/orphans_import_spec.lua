@@ -303,7 +303,7 @@ return function(H)
   write("docs/big.data", ("x"):rep(203))
   list, result = found()
   H.eq(list, "", "a large text may name anything")
-  H.contains(result.reason or "", "/big.data")
+  H.contains(result.reason or "", "file too large to be searched: " .. root .. "/docs/big.data")
   index.MAX_DOC_BYTES = max
   vim.uv.fs_unlink(blob)
 
@@ -318,8 +318,8 @@ return function(H)
   list, result = found()
   vim.uv.fs_stat = real_stat
   H.eq(vim.uv.fs_stat(brief), nil, "fixture: it is gone")
-  H.eq(list, all, "a file that is gone names nothing")
-  H.eq(result.reason, nil)
+  H.eq(list, "", "a file that is gone may have moved to a folder that was read already")
+  H.contains(result.reason or "", "file gone during the search: ")
   local behind = write("dist/behind", "assets/pic.png")
   if vim.uv.fs_symlink(behind, root .. "/docs/shown") then -- Windows: with a privilege
     H.eq((found()), rest, "a link to a text file")

@@ -133,11 +133,11 @@ return function(H)
 
   -- one that cannot be read: nothing is called unused
   ---@param label string
-  local function refuses(label)
+  local function refuses(label, why)
     local list, result = found()
     H.eq(list, "", label .. ": nothing is marked")
     H.eq(result.partial, true, label)
-    H.contains(result.reason or "", "document too large or not readable: " .. root .. "/style.css", label)
+    H.contains(result.reason or "", (why or "file not readable") .. ": " .. root .. "/style.css", label)
   end
   write("style.css", "nothing of it, and longer\n")
   local open, max = vim.uv.fs_open, index.MAX_DOC_BYTES
@@ -149,7 +149,7 @@ return function(H)
   refuses("not readable")
   vim.uv.fs_open = open
   index.MAX_DOC_BYTES = 20
-  refuses("too large")
+  refuses("too large", "file too large to be searched")
   index.MAX_DOC_BYTES = max
   H.contains((found()), "left.png", "readable again")
 
