@@ -53,8 +53,4 @@ return {
     },
     { expect = [[_G.eq(_G.lines(), _G.before)]], note = "still no link" },
   },
-  manual = {
-    "With a screenshot in the clipboard (Windows, macOS, Wayland, X11): :Image paste writes the PNG beside the note "
-      .. "and links it",
-  },
 }
