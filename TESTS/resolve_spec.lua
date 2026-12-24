@@ -72,6 +72,28 @@ return function(H)
   links = resolve.links_in_line("![](assets/my image.png)")
   H.eq(links[1].target, "assets/my image.png", "spaces in the target survive")
 
+  -- Parentheses, angle brackets and a title: none of them cuts the file name short.
+  if not package.loaded["markdown.core.link_scan"] then
+    for line, want in pairs({
+      ["![](assets/shot (1).png)"] = "assets/shot (1).png",
+      ["![x](a(b).png) tail )"] = "a(b).png",
+      ["![](<assets/shot (1).png>)"] = "assets/shot (1).png",
+      ["![](<a).png>)"] = "a).png",
+      ['![](assets/größe.png "a title")'] = "assets/größe.png",
+      ["![](my image.png 'a title')"] = "my image.png",
+      ["![](a.png (a title))"] = "a.png",
+      ["![](open(.png)"] = "open(.png",
+    }) do
+      links = resolve.links_in_line(line)
+      H.eq(#links, 1, "one link in " .. line)
+      H.eq(links[1].target, want, "the target of " .. line)
+      H.ok(resolve.is_image(links[1].target), "...is an image: " .. line)
+    end
+    links = resolve.links_in_line("![](shot (1).png) and ![](b.png)")
+    H.eq(links[1].to, 17, "the range ends at the link's own parenthesis")
+    H.eq(links[2].target, "b.png", "...and the next link is found")
+  end
+
   -- Nested brackets in the alt text must not break detection.
   links = resolve.links_in_line("![a [b] c](d.png)")
   H.eq(#links, 1, "brackets in the alt text do not break detection")

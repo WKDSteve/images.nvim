@@ -63,6 +63,34 @@ function M.soft_require(name)
   return nil
 end
 
+--- Where the parentheses of a link that open at `open` end, and what they hold.
+--- `<…>` may hold any parenthesis; elsewhere a pair belongs to the target
+--- (`shot (1).png`). Without a balanced end the first `)` ends the link.
+---@param line string
+---@param open integer index of the `(`
+---@return integer|nil close index of the `)`
+---@return string inner
+local function link_parens(line, open)
+  local _, close = line:find("^%s*<[^<>]*>[^)]*%)", open + 1)
+  if not close then
+    _, close = line:find("^%b()", open)
+  end
+  close = close or line:find(")", open + 1, true)
+  return close, close and line:sub(open + 1, close - 1) or ""
+end
+
+--- The destination out of what a link's parentheses hold: `<…>` loses its
+--- brackets, and a title (`"…"`, `'…'`, `(…)`) behind the target is not part of
+--- it. A space inside the target survives (`my image.png`, `shot (1).png`).
+---@param inner string
+---@return string
+local function link_destination(inner)
+  local text = vim.trim(inner)
+  local angled = text:match("^<([^<>]*)>")
+  if angled then return angled end
+  return text:match('^(.-)%s+"[^"]*"$') or text:match("^(.-)%s+'[^']*'$") or text:match("^(%S+%.%w+)%s+%([^()]*%)$") or text
+end
+
 --- Every link target on a line, with its column range (1-based, both bounds
 --- inclusive).
 ---
@@ -87,13 +115,19 @@ function M.links_in_line(line, lnum)
   local out = {}
   local init = 1
   while true do
-    local s, e, target = line:find("%]%(([^)]+)%)", init)
+    local s, open = line:find("](", init, true)
     if not s then break end
-    -- Start of the link including `![alt` or `[text`, so that the cursor may
-    -- sit anywhere in the link rather than only inside the parentheses.
-    local from = line:sub(1, s):find("!?%[[^%[]*$") or s
-    out[#out + 1] = { target = target, from = from, to = e }
-    init = e + 1
+    local e, inner = link_parens(line, open)
+    if not e then
+      init = open + 1
+    else
+      -- Start of the link including `![alt` or `[text`, so that the cursor may
+      -- sit anywhere in the link rather than only inside the parentheses.
+      local from = line:sub(1, s):find("!?%[[^%[]*$") or s
+      local target = link_destination(inner)
+      if target ~= "" then out[#out + 1] = { target = target, from = from, to = e } end
+      init = e + 1
+    end
   end
   return out
 end
