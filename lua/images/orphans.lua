@@ -71,6 +71,11 @@ end
 ---@return string|nil root
 local function request(buf)
   if not vim.api.nvim_buf_is_loaded(buf) then return nil, "the document is closed" end
+  local file = vim.api.nvim_buf_get_name(buf)
+  if require("images.orphan_index").is_network(file) then
+    local folder = vim.fs.dirname((file:gsub("\\", "/")))
+    return nil, require("images.orphan_index").NO_NETWORK .. folder, folder
+  end
   local dir = target_dir(buf)
   if not dir or vim.fn.isdirectory(dir) == 0 then return nil end
 
@@ -104,7 +109,7 @@ local function answer_to(req, result)
   -- what the buffer displays counts too, wherever the resolver found it
   local index = require("images.orphan_index")
   local shown = {}
-  for _, target in ipairs(require("images.scan").buffer(req.buf)) do
+  for _, target in ipairs(require("images.scan").buffer(req.buf, nil, nil, { here = true })) do
     shown[index.file_key(index.collapse(index.norm(target.path)))] = true
   end
 

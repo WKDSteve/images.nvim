@@ -252,6 +252,8 @@ touched a lot of images, not on every save.
   `public` or `static`. When a folder or a file cannot be read or
   disappears during the search, or the project
   has more than 50,000 entries, nothing is offered and the message says why.
+- **Network paths** (`//server/share`) are not supported: nothing is searched, and the message says so. A link to one, or
+  to `//cdn.example.org/a.png`, is never looked up; the name of the file in it counts like any other.
 - **`:Image orphans` moves to the trash** of the system, after a question (default: No). When there
   is no trash or it fails, the file stays where it is and the message says so; nothing is ever
   deleted for good instead. The message names the reason and `:Image! orphans`, or tells you to search again when
