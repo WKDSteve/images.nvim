@@ -124,7 +124,7 @@ end
 local function sample_key(path, cols, rows)
   local stat = vim.uv.fs_stat(path)
   if not stat then return nil end
-  return ("%s:%d:%d:%d:%d:%s"):format(path, stat.mtime and stat.mtime.sec or 0, stat.size, cols, rows, blocks.geometry().name)
+  return ("%s:%s:%d:%d:%s"):format(path, require("images.cache").version(stat), cols, rows, blocks.geometry().name)
 end
 
 --- Whether ImageMagick is available — this module's only prerequisite.

@@ -69,7 +69,7 @@ local function begin(path)
   if not stat then return nil, nil, "file not found: " .. path end
 
   local mtime = stat.mtime and stat.mtime.sec or 0
-  local key = ("%s:%d:%d"):format(path, mtime, stat.size)
+  local key = path .. ":" .. require("images.cache").version(stat)
   local hit = cache.get(key)
   if hit then return hit, nil, nil end
   return { path = path, bytes = stat.size, mtime = mtime }, key, nil

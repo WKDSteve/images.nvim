@@ -218,7 +218,7 @@ function M.read(path)
   local stat = vim.uv.fs_stat(path)
   if not stat then return nil end
 
-  local key = ("%s:%d:%d"):format(path, stat.mtime and stat.mtime.sec or 0, stat.size)
+  local key = path .. ":" .. require("images.cache").version(stat)
   local hit = cache.get(key)
   if hit ~= nil then return hit or nil end
 
