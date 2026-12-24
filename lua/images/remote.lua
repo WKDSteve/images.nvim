@@ -7,12 +7,15 @@
 --- ("load external images"). `display.remote.enabled = true` turns it on
 --- deliberately.
 ---
---- Applies only when explicitly displaying a single image (`:Image show`,
---- hover), not while scanning (`:Image list`/`gallery`/`next`/`prev`/
---- `orphans`, `images.resolve.to_path`) — otherwise merely listing a buffer's
---- images would fire N network requests just to show a list. `:Image
---- gallery`/`compare`/`browse`/`zen` do not support remote images (yet) for
---- the same reason — open work.
+--- **One request needs one explicit call for exactly that picture**: `:Image
+--- show`/hover/`zen` on it, choosing it in a picker, comparing it, or the load
+--- key on its placeholder in the gallery and the zen window. Listing, moving
+--- through a list, previews and counting never ask the network: there a remote
+--- picture is its address (`M.placeholder`), also when it lies in the cache.
+---
+--- Every view downloads through `M.fetch`, so the limits below hold for all of
+--- them. An address is shown through `M.label` only: it may carry a password
+--- or a token.
 
 local M = {}
 
@@ -23,6 +26,49 @@ local M = {}
 ---@return boolean
 function M.is_remote(target)
   return target:match("^https?://") ~= nil
+end
+
+---@return ImagesNvim.Config
+local function cfg()
+  return require("images.config").get()
+end
+
+local DISABLED_ERR = "remote images are disabled (`display.remote.enabled = true` to turn them on)"
+
+--- The address as it may be shown (a title, a message, a list): without user
+--- and password, query, fragment and path parameters, any of which can be a
+--- secret. `?…` says that something was left out.
+---@param url string
+---@return string
+function M.label(url)
+  local scheme, authority, path = url:match("^(%a[%w+.-]*://)([^/?#\\]*)([^?#]*)")
+  if not scheme then return "(address)" end
+  authority = authority:gsub("^.*@", "")
+  -- Behind the host only a port may follow. Anything else is an address nobody can take apart for certain (a
+  -- password with a `/` in it), so none of it is shown.
+  local bare = authority:gsub("%[.*%]", "")
+  local host = bare:gsub(":%d*$", "")
+  if host:find(":", 1, true) or (host ~= bare and path:find("@", 1, true)) then return scheme .. "…" end
+  local shown_path = path:gsub(";[^/]*", "")
+  local cut = shown_path ~= path or url:find("[?#]") ~= nil
+  local text = scheme .. authority .. shown_path .. (cut and "?…" or "")
+  return (text:gsub("%c", "?"))
+end
+
+--- `text` with every address in it replaced by its `M.label`.
+---@param text string
+---@return string
+function M.scrub(text)
+  return (text:gsub("%a[%w+.-]*://%S+", M.label))
+end
+
+--- What stands in for a picture that is not loaded, one entry per line.
+---@param url string
+---@param how string|nil how to load it, e.g. "<CR> loads it"
+---@return string[]
+function M.placeholder(url, how)
+  if not cfg().display.remote.enabled then return { M.label(url), DISABLED_ERR } end
+  return { M.label(url), "a picture from the net, not loaded", how }
 end
 
 ---@return string
@@ -45,11 +91,6 @@ local function cache_path(url)
   local path_part = url:gsub("[?#].*$", "")
   local ext = path_part:match("%.([%w]+)$")
   return cache_dir() .. "/" .. key .. (ext and ("." .. ext:lower()) or "")
-end
-
----@return ImagesNvim.Config
-local function cfg()
-  return require("images.config").get()
 end
 
 --- A configured positive number, made safe to divide/format below (ERR-22):
@@ -412,7 +453,7 @@ local settle = require("images.proc").settle
 ---@param max_bytes integer
 ---@param timeout_s integer wall-clock bound for the whole process (wget has none of its own)
 ---@param on_exit fun(result: vim.SystemCompleted, over_limit: boolean)
----@return nil
+---@return vim.SystemObj|nil
 local function run(cmd, out, max_bytes, timeout_s, on_exit)
   local over_limit, finished = false, false
   local timer ---@type uv.uv_timer_t|nil
@@ -428,9 +469,12 @@ local function run(cmd, out, max_bytes, timeout_s, on_exit)
     stop_timer()
     on_exit(settle(result), over_limit)
   end)
-  if not ok then return on_exit({ code = -1, signal = 0, stdout = "", stderr = tostring(proc) }, false) end
+  if not ok then
+    on_exit({ code = -1, signal = 0, stdout = "", stderr = tostring(proc) }, false)
+    return nil
+  end
 
-  if finished then return end
+  if finished then return nil end
   timer = assert(vim.uv.new_timer())
   timer:start(250, 250, function()
     local stat = vim.uv.fs_stat(out)
@@ -440,6 +484,7 @@ local function run(cmd, out, max_bytes, timeout_s, on_exit)
       pcall(proc.kill, proc, 9)
     end
   end)
+  return proc
 end
 
 --- Whether the file at `path` is a web page. A server answers an address that
@@ -467,6 +512,67 @@ local function is_redirect(status)
   return status == 301 or status == 302 or status == 303 or status == 307 or status == 308
 end
 
+---@class Images.Remote.Job
+---@field waiters { on_done: fun(path: string|nil, err: string|nil) }[]
+---@field stopped boolean nobody waits any more: no further hop, no file left behind
+---@field part string the unfinished file
+---@field proc vim.SystemObj|nil the running download program
+
+--- The downloads that are running, by URL. A second call for the same picture
+--- waits for the first one's answer instead of asking the server again.
+---@type table<string, Images.Remote.Job>
+local running = {}
+
+---@param url string
+---@param job Images.Remote.Job
+---@return nil
+local function stop(url, job)
+  job.stopped = true
+  if running[url] == job then running[url] = nil end
+  if job.proc then pcall(job.proc.kill, job.proc, 9) end
+  pcall(vim.uv.fs_unlink, job.part)
+end
+
+--- Answer everybody who waits for `job`. One that raises does not keep the
+--- others from their answer.
+---@param url string
+---@param job Images.Remote.Job
+---@param path string|nil
+---@param err string|nil
+---@return nil
+local function answer(url, job, path, err)
+  if running[url] == job then running[url] = nil end
+  local raised
+  for _, waiter in ipairs(job.waiters) do
+    local ok, why = pcall(waiter.on_done, path, err)
+    if not ok then raised = raised or why end
+  end
+  if raised then error(raised, 0) end
+end
+
+--- A download still running when Neovim ends would go on and leave its
+--- unfinished file in the cache.
+local exit_armed = false
+local function arm_exit()
+  if exit_armed then return end
+  exit_armed = true
+  local autocmd = require("lib.nvim.bindings.autocmd")
+  autocmd.create("VimLeavePre", function()
+    for url, job in pairs(running) do
+      stop(url, job)
+    end
+  end, {
+    group = autocmd.group("images.remote", true),
+    desc = "images.remote: stop running downloads at exit",
+  })
+end
+
+---@class Images.Remote.Handle
+---@field cancel fun() no longer wait: `on_done` is not called any more, and without another waiter the download stops
+
+---@type Images.Remote.Handle
+local NOTHING_TO_CANCEL = { cancel = function() end }
+
 --- Download the image at `url`, cached — a second call with the same URL does
 --- not download again but hits the cache.
 ---
@@ -481,10 +587,19 @@ end
 --- half-written file that the TTL check above would serve as fresh.
 ---@param url string
 ---@param on_done fun(local_path: string|nil, err: string|nil)
----@return nil
+---@return Images.Remote.Handle
 function M.fetch(url, on_done)
+  --- An answer that is there at once.
+  ---@param path string|nil
+  ---@param err string|nil
+  ---@return Images.Remote.Handle
+  local function now(path, err)
+    on_done(path, err)
+    return NOTHING_TO_CANCEL
+  end
+
   local c = cfg().display.remote
-  if not c.enabled then return on_done(nil, "remote images are disabled (`display.remote.enabled = true` to turn them on)") end
+  if not c.enabled then return now(nil, DISABLED_ERR) end
 
   local out = cache_path(url)
   -- PERF-42: a cache entry needs a defined invalidation, not "forever" --
@@ -492,13 +607,32 @@ function M.fetch(url, on_done)
   -- regenerated screenshot) is served stale for the life of the cache dir.
   local ttl_s = valid_positive(c.cache_ttl_s, 24 * 60 * 60)
   local cached_stat = vim.uv.fs_stat(out)
-  if cached_stat and cached_stat.mtime and (os.time() - cached_stat.mtime.sec) < ttl_s then return on_done(out, nil) end
+  if cached_stat and cached_stat.mtime and (os.time() - cached_stat.mtime.sec) < ttl_s then return now(out, nil) end
 
   local timeout_s = math.max(1, math.floor(valid_positive(c.timeout_ms, 10000) / 1000))
   local max_bytes = math.floor(valid_positive(c.max_bytes, 20 * 1024 * 1024))
   local allow_private = c.allow_private_hosts == true
 
-  if not allow_private and M.is_private_host(url) then return on_done(nil, PRIVATE_ERR) end
+  if not allow_private and M.is_private_host(url) then return now(nil, PRIVATE_ERR) end
+
+  local waiter = { on_done = on_done }
+  ---@param job Images.Remote.Job
+  ---@return Images.Remote.Handle
+  local function handle(job)
+    return {
+      cancel = function()
+        for i, w in ipairs(job.waiters) do
+          if w == waiter then table.remove(job.waiters, i) end
+        end
+        if #job.waiters == 0 and running[url] == job then stop(url, job) end
+      end,
+    }
+  end
+  local before = running[url]
+  if before then
+    before.waiters[#before.waiters + 1] = waiter
+    return handle(before)
+  end
 
   local executable = require("lib.nvim.cross.executable")
   local tool ---@type "curl"|"wget"
@@ -507,29 +641,41 @@ function M.fetch(url, on_done)
   elseif executable.exists("wget") then
     tool = "wget"
   else
-    return on_done(nil, "neither `curl` nor `wget` found")
+    return now(nil, "neither `curl` nor `wget` found")
   end
 
   local part = ("%s.part-%d-%d"):format(out, vim.uv.os_getpid(), vim.uv.hrtime() % 1e9)
   local limit_err = ("download exceeds the %d byte limit (`display.remote.max_bytes`)"):format(max_bytes)
 
+  ---@type Images.Remote.Job
+  local job = { waiters = { waiter }, stopped = false, part = part }
+  running[url] = job
+  arm_exit()
+
   ---@param msg string
   local function fail(msg)
     pcall(vim.uv.fs_unlink, part)
-    on_done(nil, msg)
+    -- the program's own words may name the address
+    answer(url, job, nil, M.scrub(msg))
   end
 
   ---@param current string
   ---@param hops integer redirects followed so far
   local function hop(current, hops)
     check_host(current, allow_private, function(host_err, pin)
+      if job.stopped then return end
       if host_err then return fail(host_err) end
 
       local cmd = M.build_cmd(tool, current, part, timeout_s, max_bytes, pin)
-      run(cmd, part, max_bytes, timeout_s, function(result, over_limit)
+      job.proc = run(cmd, part, max_bytes, timeout_s, function(result, over_limit)
         -- vim.system callbacks run outside the main loop; the caller draws to
         -- the terminal and notifies afterwards.
         vim.schedule(function()
+          job.proc = nil
+          if job.stopped then
+            pcall(vim.uv.fs_unlink, part)
+            return
+          end
           if over_limit then return fail(limit_err) end
 
           local status, location
@@ -570,13 +716,14 @@ function M.fetch(url, on_done)
 
           local renamed, rename_err = vim.uv.fs_rename(part, out)
           if not renamed then return fail("could not store the download: " .. tostring(rename_err)) end
-          on_done(out, nil)
+          answer(url, job, out, nil)
         end)
       end)
     end)
   end
 
   hop(url, 0)
+  return handle(job)
 end
 
 return M
