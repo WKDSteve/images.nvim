@@ -317,11 +317,13 @@ end
 --- so that a pixel of excess width cannot force a line break, which would in
 --- turn scroll at the bottom edge.
 ---
---- Under tmux only the OSC payload goes into the passthrough envelope
---- (`lib.nvim.terminal.osc.wrap`): tmux forwards it to the outer terminal,
---- while the cursor and autowrap sequences around it must act on tmux itself,
---- which owns the pane's cursor. Wrapping those as well would position the
---- outer terminal's cursor behind tmux's back.
+--- Under tmux all of it goes into the passthrough envelope
+--- (`lib.nvim.terminal.osc.wrap`), with the position in the cells of the outer
+--- terminal (`images.tmux_origin`). tmux hands the envelope on at the cursor of
+--- that terminal, wherever it stands; a cursor move outside the envelope only
+--- moves the pane's cursor inside tmux, and the image lands elsewhere (measured
+--- with tmux 3.4: drawn for 3;7, it came out at 16;1). Saving and restoring
+--- inside the envelope puts the terminal's cursor back where tmux left it.
 ---@param raw string raw file bytes
 ---@param row integer 1-based terminal row
 ---@param col integer 1-based terminal column
@@ -329,14 +331,22 @@ end
 ---@param rows integer height in cells
 ---@return string
 local function sequence_for(raw, row, col, cols, rows)
-  return table.concat({
-    ESC .. "[s", -- save cursor
-    ESC .. "[?7l", -- autowrap off
-    ("%s[%d;%dH"):format(ESC, row, col), -- position
-    require("lib.nvim.terminal.osc").wrap(payload_for(raw, cols, rows)),
-    ESC .. "[?7h", -- autowrap back on
-    ESC .. "[u", -- restore cursor
-  })
+  local in_tmux = require("lib.nvim.terminal.host").in_tmux()
+  if in_tmux then
+    local origin = require("images.tmux_origin").get()
+    row, col = math.max(1, row + origin.row), math.max(1, col + origin.col)
+  end
+  return require("lib.nvim.terminal.osc").wrap(
+    table.concat({
+      ESC .. "[s", -- save cursor
+      ESC .. "[?7l", -- autowrap off
+      ("%s[%d;%dH"):format(ESC, row, col), -- position
+      payload_for(raw, cols, rows),
+      ESC .. "[?7h", -- autowrap back on
+      ESC .. "[u", -- restore cursor
+    }),
+    in_tmux
+  )
 end
 
 --- Force pending screen output BEFORE drawing.

@@ -1,5 +1,5 @@
 -- Under $TMUX images.nvim wraps the OSC 1337 image in tmux's
--- passthrough envelope (ESC P tmux; ... ESC \, inner escapes doubled), the cursor move around it stays plain. The
+-- passthrough envelope (ESC P tmux; ... ESC \, inner escapes doubled), its cursor move inside it. The
 -- editor runs in no tmux: the sheet sets $TMUX, which is all lib.nvim looks at. ConPTY drops DCS, so on Windows the
 -- stream never carries it: a skip with the reason, never a pass. A real tmux with and without allow-passthrough:
 -- images.osc1337-passthrough-on and -off. No `feature`: a sheet that can skip must not count against the catalog.
@@ -20,8 +20,8 @@ return {
       note = "inside a (stand-in) tmux, draw at row 3, column 7",
     },
     {
-      stream = [[\ePtmux;\e\e]1337;File=inline=1;size=29;]],
-      note = "the payload sits in the envelope",
+      stream = [[\ePtmux;\e\e[s\e\e[?7l\e\e[3;7H\e\e]1337;File=inline=1;size=29;]],
+      note = "the position and the payload sit in the envelope",
     },
   },
 }

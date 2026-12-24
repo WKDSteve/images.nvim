@@ -66,15 +66,14 @@ return function(H)
     session:close()
 
     H.ok(found, "the image sequence reaches the terminal")
-    -- Inside tmux only the OSC payload sits in the passthrough envelope (ESC P tmux ; ... ESC \), its
-    -- inner escapes doubled; the cursor sequences around it are plain.
+    -- Inside tmux all of it sits in the passthrough envelope (ESC P tmux ; ... ESC \), its inner escapes doubled.
     H.ok(stream:find(ESC .. "Ptmux;", 1, true), "the payload is wrapped for tmux")
     H.ok(
       stream:find(ESC .. ESC .. "]1337;File=inline=1;size=" .. #raw .. ";width=10;height=4;preserveAspectRatio=1:", 1, true),
       "the parameters: byte size of the file, box in cells, aspect kept"
     )
     H.ok(stream:find(vim.base64.encode(raw), 1, true), "the file travels base64-encoded")
-    H.ok(stream:find(ESC .. "[3;7H", 1, true), "positioned at row 3, column 7 outside the envelope")
+    H.ok(stream:find(ESC .. ESC .. "[3;7H" .. ESC .. ESC .. "]1337", 1, true), "positioned at row 3, column 7, inside it")
     H.ok(stream:find(BEL, 1, true), "terminated with BEL")
 
     -- `nvim picture.png` with `display.show_on_open`: the picture reaches the terminal at startup.
