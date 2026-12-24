@@ -335,6 +335,26 @@ end
 -- Exposed for tests: a pure function, no filesystem or terminal needed.
 M.resolve_link_path = resolve_link_path
 
+--- A path as the target of a link: a space ends the target in Markdown, so it is written `%20`, which
+--- `images.resolve.to_path` reads back. A path without one stays as it is, `my%20shot.png` included: that is
+--- the name of the file, and names are tried as they stand first. With a space every `%` of the name itself
+--- is encoded as well, or reading the link would decode what belongs to the name.
+---@param path string a path as it is on disk
+---@return string
+local function encode_link(path)
+  if not path:find(" ", 1, true) then return path end
+  return (path:gsub("%%", "%%25"):gsub(" ", "%%20"))
+end
+M.encode_link = encode_link
+
+--- Whether `%s` in a link template is a URL: the target of a Markdown link or an HTML attribute. Not in
+--- `![[%s]]` or `\includegraphics{%s}`, where `%20` would be part of the name.
+---@param template string
+---@return boolean
+local function takes_url(template)
+  return template:find("%]%([^%)]*%%s") ~= nil or template:find("=%%s") ~= nil or template:find("=[\"'][^\"'>]*%%s") ~= nil
+end
+
 --- `file`, or `file` with `-2`, `-3`, … behind its stem when `dir` already holds one of that name: the
 --- template's time counts whole seconds, so a second paste within one would overwrite the first. Only for
 --- names from the template: a name the user gave means that file.
@@ -365,6 +385,7 @@ end
 ---@return string|nil link path to use in the markdown link
 ---@return string|nil err
 ---@return string|nil dir the directory `abs` goes into (may not exist yet)
+---@return string|nil url the link path with its spaces encoded, see `encode_link`
 local function target_paths(buf, filename_override, path_mode)
   local name = vim.api.nvim_buf_get_name(buf)
   if name == "" then return nil, nil, "the buffer has no file name — save it first" end
@@ -382,7 +403,12 @@ local function target_paths(buf, filename_override, path_mode)
 
   local link_path, mode_err = resolve_link_path(abs, doc_rel, path_mode)
   if not link_path then return nil, nil, mode_err end
-  return abs, link_path, nil, dir
+  local url = encode_link(link_path)
+  if path_mode and path_mode ~= "" and not M.MODE_WORDS[path_mode] then
+    -- a prefix the user wrote is part of a URL already (`/my%20site`): only its spaces are left to encode
+    url = link_path:sub(1, #link_path - #doc_rel):gsub(" ", "%%20") .. encode_link(doc_rel)
+  end
+  return abs, link_path, nil, dir, url
 end
 
 --- lib.nvim's "this path does not exist" dialog (the module behind ui.nvim's
@@ -523,8 +549,9 @@ end
 ---@param rel string path as it goes into the link (relative, absolute, or env-rooted -- see `resolve_link_path`)
 ---@param alt string|nil alt text; empty or nil = no alt text
 ---@param sel ImagesNvim.PasteSelection|nil a visual selection the link replaces (its text is the alt text)
+---@param url string|nil `rel` with its spaces encoded, for a template that takes a URL
 ---@return nil
-local function insert_link(buf, win, rel, alt, sel)
+local function insert_link(buf, win, rel, alt, sel, url)
   if not vim.api.nvim_buf_is_valid(buf) then
     notify().warn("the buffer is gone — the image is at " .. rel)
     return
@@ -545,9 +572,11 @@ local function insert_link(buf, win, rel, alt, sel)
   end
 
   -- Avoid backslashes in the link: markdown paths travel better with `/`.
-  local forward = (rel:gsub("\\", "/"))
   local c = cfg().paste
-  local link = (alt and alt ~= "") and c.alt_link_template:format(alt, forward) or c.link_template:format(forward)
+  local has_alt = alt and alt ~= ""
+  local template = has_alt and c.alt_link_template or c.link_template
+  local forward = ((takes_url(template) and url or rel):gsub("\\", "/"))
+  local link = has_alt and template:format(alt, forward) or template:format(forward)
 
   local pos = vim.api.nvim_win_get_cursor(win)
   if sel then
@@ -640,7 +669,7 @@ local function paste_with_name(buf, filename_override, capture, path_mode, sel)
       return
     end
 
-    local abs, rel, err, dir = target_paths(buf, filename_override, path_mode)
+    local abs, rel, err, dir, url = target_paths(buf, filename_override, path_mode)
     if not abs or not rel or not dir then
       pcall(vim.uv.fs_unlink, tmp)
       notify().error(err or "cannot determine the target path")
@@ -672,7 +701,7 @@ local function paste_with_name(buf, filename_override, capture, path_mode, sel)
     elseif cfg().paste.ask_alt_text then
       alt = await_alt_text()
     end
-    insert_link(buf, win, rel, alt, sel)
+    insert_link(buf, win, rel, alt, sel, url)
   end, nil, { tag = "images.paste" })
 end
 

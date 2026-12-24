@@ -745,7 +745,8 @@ finish, unlike a plain `vim.system(...):wait()` would.
                                                          *images-paste-config*
 `paste.dir` is relative to the document; an empty string writes the file next
 to it. `paste.name_template` receives the document stem and a timestamp,
-`paste.link_template` the path relative to the document.
+`paste.link_template` the path relative to the document; in a Markdown or HTML
+link a space in it is written `%20`.
 
 Before using `paste.dir`, `:Image paste`/`screenshot` check the document's
 own directory for an existing folder named (case-insensitively) one of
