@@ -219,7 +219,9 @@ local function sanitize_filename(input)
   -- first makes the split platform-independent.
   local normalized = vim.trim(input or ""):gsub("\\", "/")
   local base = vim.fn.fnamemodify(normalized, ":t")
-  local stem = vim.trim(vim.fn.fnamemodify(base, ":r"))
+  -- Only what looks like an extension is one (`.jpg`, `.gz`): the end of "Kapitel 1.2" or of
+  -- "Dr. Huber" belongs to the name.
+  local stem = vim.trim(base:match("^(.+)%.%a%w?%w?%w?%w?$") or base:match("^(.+)%.$") or base)
   if stem == "" or stem == "." or stem == ".." then return nil end
   return stem .. ".png"
 end

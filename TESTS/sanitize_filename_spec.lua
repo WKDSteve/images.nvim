@@ -13,6 +13,21 @@ return function(H)
   H.eq(sanitize("screenshot.png"), "screenshot.png", "an already matching extension stays")
   H.eq(sanitize("archive.tar.gz"), "archive.tar.png", "only the last extension is replaced")
 
+  -- ── A dot in the name does not start an extension ────────────────────────
+  local cut = {}
+  for input, want in pairs({
+    ["Kapitel 1.2"] = "Kapitel 1.2.png",
+    ["v1.2.png"] = "v1.2.png",
+    ["2026.12.24"] = "2026.12.24.png",
+    ["Dr. Huber"] = "Dr. Huber.png",
+    ["Abb. 3 Übersicht"] = "Abb. 3 Übersicht.png",
+    ["Foto."] = "Foto.png",
+  }) do
+    if sanitize(input) ~= want then cut[#cut + 1] = ("%s -> %s"):format(input, tostring(sanitize(input))) end
+  end
+  table.sort(cut)
+  H.eq(table.concat(cut, "; "), "", "every name is kept whole")
+
   -- ── Path components are discarded, not honoured ──────────────────────────
   H.eq(sanitize("../../etc/passwd"), "passwd.png", "directory components are dropped, no escape from paste.dir")
   H.eq(sanitize("sub/dir/name"), "name.png", "an ordinary subpath is reduced to the name too")
