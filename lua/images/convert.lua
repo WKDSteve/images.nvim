@@ -188,17 +188,8 @@ function M.to_pdf_multi(paths, out, on_done)
   local argv = { "magick" }
   vim.list_extend(argv, paths)
   argv[#argv + 1] = out
-  require("images.proc").async(argv, { text = true }, function(result)
-    vim.schedule(function()
-      if not on_done then return end
-      if result.code ~= 0 then
-        on_done(false, "export failed: " .. vim.trim(result.stderr or ""))
-      elseif not vim.uv.fs_stat(out) then
-        on_done(false, "export produced no file")
-      else
-        on_done(true, out)
-      end
-    end)
+  run_magick(argv, out, "export", function(written, err)
+    if on_done then on_done(written ~= nil, written or err or "export failed") end
   end)
   return nil
 end
@@ -251,26 +242,11 @@ function M.to_pdf(path, on_done)
 
   local out = vim.fn.fnamemodify(path, ":r") .. ".pdf"
 
-  -- `magick` used to run here through `vim.system(...):wait()`, blocking the
-  -- UI thread for the whole conversion -- seconds, for a large image. Now
-  -- asynchronous, exactly like the pdfport branch above: `on_done` is the route
-  -- to the result in *both* paths, which is what this function's docs already
-  -- describe anyway.
-  require("images.proc").async({ "magick", path, out }, { text = true }, function(result)
-    -- vim.system callbacks run outside the main loop; every caller's `on_done`
-    -- ends up in notify and vim.fn.
-    vim.schedule(function()
-      if not on_done then return end
-      if result.code ~= 0 then
-        on_done(false, "export failed: " .. vim.trim(result.stderr or ""))
-        return
-      end
-      if not vim.uv.fs_stat(out) then
-        on_done(false, "export produced no file")
-        return
-      end
-      on_done(true, out)
-    end)
+  -- Asynchronous, exactly like the pdfport branch above: `on_done` is the route
+  -- to the result in *both* paths. Through a temp file (`run_magick`): a failed
+  -- export leaves an existing PDF as it was.
+  run_magick({ "magick", path, out }, out, "export", function(written, err)
+    if on_done then on_done(written ~= nil, written or err or "export failed") end
   end)
 
   return nil, nil
