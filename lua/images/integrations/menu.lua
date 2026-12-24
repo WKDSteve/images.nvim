@@ -47,13 +47,6 @@ local ICON = {
 }
 
 ---@internal
----@param bin string
----@return boolean
-local function have(bin)
-  return require("lib.nvim.cross.executable").exists(bin)
-end
-
----@internal
 --- The processing actions (OCR, redact, export, scale, optimise, convert, zen, replace, compare),
 --- each acting on `path` (nil: the image under the cursor) and gated on what it needs.
 ---@param path? string
@@ -61,7 +54,7 @@ end
 local function processing_entries(path)
   local images = require("images")
   local magick = require("images.proc").has_magick()
-  return contextmenu.entry(have("tesseract"), "Read text (OCR)", function()
+  return contextmenu.entry(require("images.ocr").available(), "Read text (OCR)", function()
     images.ocr(path)
   end, nil, { icon = ICON.ocr }),
     contextmenu.entry(magick, "Redact (black out areas)", function()

@@ -82,6 +82,12 @@ return function(H)
     end
     return out
   end
+  local ocr = require("images.ocr")
+  require("images.config").setup({ ocr = { bin = "/opt/tesseract/bin/tesseract" } })
+  ocr.clear()
+  H.ok(names(menu.items(buf))["Read text (OCR)"], "a tesseract named by `ocr.bin` is enough for the OCR entry")
+  require("images.config").setup(nil)
+  ocr.clear()
   local have_names = names(items)
   H.ok(have_names["Export as PDF"] and have_names["Zen view"], "tool-free actions are always listed")
   local exe = require("lib.nvim.cross.executable")
@@ -89,6 +95,7 @@ return function(H)
   exe.exists = function()
     return false
   end
+  ocr.clear()
   local bare = names(menu.items(buf))
   exe.exists = real_exists
   H.ok(bare["Export as PDF"] and bare["Zen view"], "tool-free actions stay without any tool")
@@ -97,6 +104,7 @@ return function(H)
   exe.exists = function()
     return true
   end
+  ocr.clear()
   local full = names(menu.items(buf))
   exe.exists = real_exists
   H.ok(full["Read text (OCR)"] and full["Optimise copy"], "with the tools every action is listed")
