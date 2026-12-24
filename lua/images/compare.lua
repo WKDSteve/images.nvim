@@ -69,7 +69,7 @@ function M.open(scope, arg)
     return
   end
 
-  local files = browse.scan(root)
+  local files = browse.candidates(scope, root)
   if #files < 2 then
     notify().info("comparing needs at least two images, found: " .. #files)
     return
@@ -89,39 +89,105 @@ function M.open(scope, arg)
 
   require("images.guard").pictures_only(":Image compare")
 
-  ---@param item string absolute path
-  ---@return string
-  local function format_item(item)
-    return item:sub(#root + 2)
-  end
+  local remote, terminal = require("images.remote"), require("images.terminal")
 
-  -- Filled by `on_compare`, read by `render`: the only way to tell a single
-  -- `render(item, surface)` call how `item` relates to its comparison partner,
-  -- which it does not know itself. Keyed by path rather than index — robust
-  -- should `kit.compare` ever allow the same path twice in a result.
+  ---@type table<integer, { item: string, surface: Ui.Kit.Surface }> what each window shows, by window
+  local panes = {}
+  ---@type table<string, Images.Remote.Net> the pictures from the net, once they are compared
+  local nets = {}
+  ---@type table<string, string> their files, once loaded
+  local loaded = {}
+  -- Filled once both sizes are known: how a picture relates to its partner.
   ---@type table<string, number>
-  local pending_scale = {}
+  local scales = {}
+  local queued, closed = false, false
 
-  ---@param item string absolute path
-  ---@param surface Ui.Kit.Surface
-  local function render(item, surface)
-    local factor = pending_scale[item]
-    if not browse.draw_in_window(item, surface.winid, factor) then pcall(surface.set_title, surface, "(cannot be drawn)") end
+  --- The file of an entry; nil for a picture from the net that is not loaded.
+  ---@param item string
+  ---@return string|nil
+  local function file_of(item)
+    if remote.is_remote(item) then return loaded[item] end
+    return item
   end
 
-  ---@param a string absolute path
-  ---@param b string absolute path
-  local function on_compare(a, b)
-    pending_scale = {}
-    M.measure(a, b, function(result)
-      pending_scale[a] = result.a
-      pending_scale[b] = result.b
+  --- Show what every open window has to show. All of them each time: a picture cannot be taken off the terminal alone,
+  --- so clearing the one the cursor left takes the marked one along.
+  local function draw_all()
+    if queued then return end
+    queued = true
+    vim.schedule(function()
+      queued = false
+      if closed then return end
+      terminal.clear()
+      for winid, pane in pairs(panes) do
+        if not vim.api.nvim_win_is_valid(winid) then
+          panes[winid] = nil
+        else
+          local lines = {}
+          if not file_of(pane.item) then
+            local net = nets[pane.item]
+            lines = net and remote.describe(net) or remote.placeholder(pane.item, "comparing it loads it")
+          end
+          pane.surface:set_lines(require("images.canvas").wrap(lines, vim.api.nvim_win_get_width(winid)))
+        end
+      end
+      for winid, pane in pairs(panes) do
+        local file, scale = file_of(pane.item), scales[pane.item]
+        if file then
+          local position = (scale and scale < 1) and "center" or "full"
+          local ok = require("images.anchor").draw(winid, position, file, { scale = scale, keep = true })
+          if not ok then pcall(pane.surface.set_title, pane.surface, "(cannot be drawn)") end
+        end
+      end
     end)
   end
 
+  ---@param item string file or address
+  ---@param surface Ui.Kit.Surface
+  local function render(item, surface)
+    panes[surface.winid] = { item = item, surface = surface }
+    draw_all()
+  end
+
+  --- Both picks are made: this is the call for exactly these two pictures.
+  ---@param a string file or address
+  ---@param b string
+  local function on_compare(a, b)
+    local function ready()
+      local file_a, file_b = file_of(a), file_of(b)
+      if not (file_a and file_b) then return end
+      M.measure(file_a, file_b, function(result)
+        scales[a], scales[b] = result.a, result.b
+        draw_all()
+      end)
+    end
+    for _, item in ipairs({ a, b }) do
+      if remote.is_remote(item) and not nets[item] then
+        local net = { url = item, state = "idle" }
+        nets[item] = net
+        remote.load(net, function(path)
+          if closed then return end
+          loaded[item] = path
+          ready()
+          draw_all()
+        end)
+      end
+    end
+    ready()
+  end
+
+  local autocmd = require("lib.nvim.bindings.autocmd")
+  local group = autocmd.group("images.compare", true)
+  autocmd.create("VimResized", draw_all, {
+    group = group,
+    desc = "images.compare: the pictures follow the size of the editor",
+  })
+
   kit.compare({
     items = files,
-    format_item = format_item,
+    format_item = function(item)
+      return browse.entry(root, item)
+    end,
     render = render,
     on_compare = on_compare,
     clear = function()
@@ -129,6 +195,11 @@ function M.open(scope, arg)
     end,
     title = "Compare images: " .. root,
     on_close = function()
+      closed = true
+      pcall(vim.api.nvim_del_augroup_by_id, group)
+      for _, net in pairs(nets) do
+        if net.handle then net.handle.cancel() end
+      end
       require("images.terminal").clear()
     end,
   })
