@@ -21,6 +21,7 @@ local canvas = require("images.canvas")
 ---@field path string|nil the file to show; nil for an address that is not loaded
 ---@field net Images.Remote.Net|nil the address, while it is not loaded
 ---@field broken string|nil why the file cannot be shown
+---@field info Images.Info|false|nil what ImageMagick says of a file whose header has no size (an SVG); false: nothing
 ---@field place Images.Placement|nil where it sits in the window, 0-based; nil without room
 ---@field canvas Images.Canvas
 ---@field text integer namespace of what is written in it
@@ -34,6 +35,7 @@ local canvas = require("images.canvas")
 ---@field blocks boolean
 ---@field hidden boolean under a zen window opened from it
 ---@field queued boolean a redraw of everything is queued
+---@field asking boolean ImageMagick is asked for the size of a file
 ---@field closed boolean
 
 ---@type Images.Board|nil
@@ -102,12 +104,39 @@ local function inner(place)
 end
 
 --- The cells the picture itself takes, in its own shape.
----@param board Images.Board
 ---@param tile Images.Board.Tile
 ---@return Images.Viewport.Box
-local function picture_box(board, tile)
-  -- A terminal keeps the shape by itself, so only blocks are worth asking for it.
-  return canvas.fit_box(assert(tile.path), inner(assert(tile.place)), board.blocks)
+local function picture_box(tile)
+  return canvas.fit_box(assert(tile.path), inner(assert(tile.place)), tile.info or nil)
+end
+
+--- Whether the shape of `tile`'s file has to be asked for before blocks can be sampled for it. A terminal keeps the
+--- shape by itself.
+---@param tile Images.Board.Tile
+---@return boolean
+local function shapeless(tile)
+  return tile.path ~= nil and tile.info == nil and require("images.pixels").read(tile.path) == nil
+end
+
+local show_tile
+
+--- Ask ImageMagick for the shapes that are missing, in the background and one after the other: a gallery of SVGs is
+--- neither to hold the editor nor to start a process for each of them at once.
+---@param board Images.Board
+---@return nil
+local function ask_shapes(board)
+  if board.asking or not alive(board) then return end
+  for _, tile in ipairs(board.tiles) do
+    if tile.place and not tile.broken and shapeless(tile) then
+      board.asking = true
+      return require("images.info").collect_async(assert(tile.path), function(info)
+        board.asking = false
+        tile.info = info or false
+        if visible(board) then show_tile(board, tile) end
+        ask_shapes(board)
+      end)
+    end
+  end
 end
 
 ---@param board Images.Board
@@ -142,7 +171,7 @@ end
 ---@param board Images.Board
 ---@param tile Images.Board.Tile
 ---@return nil
-local function show_tile(board, tile)
+function show_tile(board, tile)
   if not tile.place then
     tile.canvas:clear()
     vim.api.nvim_buf_clear_namespace(board.buf, tile.text, 0, -1)
@@ -164,14 +193,15 @@ local function show_tile(board, tile)
   end
   if board.blocks then
     if not tile.canvas.shown then write(board, tile, { "drawing …" }) end
-    return tile.canvas:paint(path, picture_box(board, tile), settled)
+    if shapeless(tile) then return ask_shapes(board) end
+    return tile.canvas:paint(path, picture_box(tile), settled)
   end
   -- The text goes first: whatever Neovim writes into the cells afterwards takes the picture away again.
   vim.api.nvim_buf_clear_namespace(board.buf, tile.text, 0, -1)
   local anchor = require("images.anchor")
   local row, col = anchor.content_origin(board.win)
   local pad_row, pad_col = anchor.padding()
-  local box = picture_box(board, tile)
+  local box = picture_box(tile)
   settled(require("images.terminal").draw(path, row + box.row_off + pad_row, col + box.col_off + pad_col, box.cols, box.rows))
 end
 
@@ -407,6 +437,7 @@ function M.open(pictures, columns)
     blocks = blocks,
     hidden = false,
     queued = false,
+    asking = false,
     closed = false,
   }
   local remote = require("images.remote")

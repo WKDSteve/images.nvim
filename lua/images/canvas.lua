@@ -259,11 +259,10 @@ end
 --- that many cells, no terminal keeps the shape for them.
 ---@param path string
 ---@param area Images.Viewport.Box
----@param ask boolean|nil ask ImageMagick, and wait for it, when the file's header does not say (an SVG); its answer is remembered
+---@param known { width: integer|nil, height: integer|nil }|nil its size, for a file whose header does not say (an SVG)
 ---@return Images.Viewport.Box box `area` itself without a size
-function M.fit_box(path, area, ask)
-  local px = require("images.pixels").read(path)
-  if not px and ask then px = require("images.info").collect(path) end
+function M.fit_box(path, area, known)
+  local px = require("images.pixels").read(path) or known
   if not (px and px.width and px.height) then return area end
   local box = require("images.viewport").image_box(area.cols, area.rows, 0, { x = 0, y = 0, w = px.width, h = px.height })
   box.row_off, box.col_off = box.row_off + area.row_off, box.col_off + area.col_off

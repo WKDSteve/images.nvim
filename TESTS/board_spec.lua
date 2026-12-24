@@ -257,6 +257,33 @@ return function(H)
     H.eq(#said, 0, "no warning about the terminal: there is something to see")
     H.eq(#drawn + overlay, 0, "nothing goes to the terminal")
     board.close()
+
+    -- the shape of an SVG only ImageMagick knows: asked in the background, one after the other
+    local info, sizes = require("images.info"), {}
+    local collect, collect_async = info.collect, info.collect_async
+    info.collect = function()
+      error("the editor waits for ImageMagick")
+    end
+    info.collect_async = function(picture, done)
+      sizes[#sizes + 1] = { picture = picture, done = done }
+    end
+    for _, name in ipairs({ "d", "e" }) do
+      H.write(("%s/%s.svg"):format(dir, name), '<svg xmlns="http://www.w3.org/2000/svg"/>')
+    end
+    wishes = {}
+    images.gallery({ dir .. "/d.svg", a, dir .. "/e.svg" })
+    vim.wait(30)
+    H.eq(#wishes, 1, "the picture whose shape is known is sampled at once")
+    H.eq(#sizes, 1, "one SVG is asked about")
+    sizes[1].done({ width = 100, height = 400 })
+    H.eq(#sizes, 2, "... then the next")
+    H.eq(vim.fs.basename(wishes[2].picture), "d.svg", "the first is sampled")
+    H.ok(wishes[2].cols < wishes[2].rows * 2, "... in its own shape")
+    board.close()
+    sizes[2].done(nil, "gone")
+    vim.wait(30)
+    H.eq(#wishes, 2, "an answer after closing starts nothing")
+    info.collect, info.collect_async = collect, collect_async
     asked = {}
 
     -- the document's links
