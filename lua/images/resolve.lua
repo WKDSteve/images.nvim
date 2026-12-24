@@ -149,17 +149,10 @@ local function normalize(p)
 end
 M.normalize_path = normalize
 
---- Resolve a relative path. Uses markdown.nvim's resolver when present — it
---- already knows several base directories and normalises Windows paths
---- correctly. Otherwise the buffer's directory, then cwd.
----@param target string
+---@param target string link text, taken as a path
 ---@param buf integer|nil buffer whose directory to resolve against
 ---@return string|nil absolute path, if the file exists
-function M.to_path(target, buf)
-  if target:match("^%a+://") then
-    return nil -- remote URLs are not downloaded (yet)
-  end
-
+local function existing_path(target, buf)
   local ok, path_util = pcall(require, "markdown.util.path")
   if ok and type(path_util.resolve) == "function" then
     local resolved = path_util.resolve(target)
@@ -193,6 +186,28 @@ function M.to_path(target, buf)
     end
   end
   return nil
+end
+
+--- Resolve a relative path. Uses markdown.nvim's resolver when present — it
+--- already knows several base directories and normalises Windows paths
+--- correctly. Otherwise the buffer's directory, then cwd.
+---@param target string
+---@param buf integer|nil buffer whose directory to resolve against
+---@return string|nil absolute path, if the file exists
+function M.to_path(target, buf)
+  if target:match("^%a+://") then
+    return nil -- remote URLs are not downloaded (yet)
+  end
+  local path = existing_path(target, buf)
+  if path or not target:find("%%%x%x") then return path end
+  -- `my%20image.png`: the spelling Markdown wants for a name with a space, and
+  -- the one other editors write. The literal name came first: `50%25.png` can
+  -- be a file as well.
+  local decoded = target:gsub("%%(%x%x)", function(hex)
+    return string.char(tonumber(hex, 16))
+  end)
+  if decoded:find("[%z\1-\31]") then return nil end
+  return existing_path(decoded, buf)
 end
 
 --- Resolve a raw target (link text or `<cfile>`) into a `Target`.
