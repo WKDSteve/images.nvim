@@ -239,6 +239,8 @@ touched a lot of images, not on every save.
   sticks) deletes for good and reports success, which images.nvim cannot tell yet.
 - **`:Image! orphans` deletes for good**, after a question of its own (default: No). Without a user
   interface (`--headless`) it refuses.
+- **Keys typed ahead answer nothing.** What was typed while the project was searched is dropped before the
+  list and before the question, and for half a second the question does not take the letters of its buttons.
 - Right before, the image is judged once more, and it must be the file that was listed (size and time).
 
 ## Converting
