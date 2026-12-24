@@ -84,7 +84,7 @@ end
 --- it. A space inside the target survives (`my image.png`, `shot (1).png`).
 ---@param inner string
 ---@return string
-local function link_destination(inner)
+function M.link_destination(inner)
   local text = vim.trim(inner)
   local angled = text:match("^<([^<>]*)>")
   if angled then return angled end
@@ -124,7 +124,7 @@ function M.links_in_line(line, lnum)
       -- Start of the link including `![alt` or `[text`, so that the cursor may
       -- sit anywhere in the link rather than only inside the parentheses.
       local from = line:sub(1, s):find("!?%[[^%[]*$") or s
-      local target = link_destination(inner)
+      local target = M.link_destination(inner)
       if target ~= "" then out[#out + 1] = { target = target, from = from, to = e } end
       init = e + 1
     end

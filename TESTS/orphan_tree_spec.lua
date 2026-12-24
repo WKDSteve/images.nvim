@@ -99,6 +99,17 @@ return function(H)
   H.eq(path, "/img/a.png")
   H.eq(from_root, "/p/img/a.png", "a leading slash is also read from the root")
 
+  -- a link that displays an image never leaves it an orphan, however the name is written
+  local odd = root .. "/odd"
+  write("odd/doc.md", '[a]: <assets/a b.png> "a title"\n![](assets/C#.png)\n![](assets/50%25.png)\n[p]: assets/v1.2 (1).png\n')
+  write("odd/assets/a b.png")
+  write("odd/assets/C#.png")
+  write("odd/assets/50%25.png")
+  write("odd/assets/v1.2 (1).png")
+  write("odd/assets/left.png")
+  H.eq(rels(index.scan_sync(odd).orphans), "odd/assets/left.png", "brackets with a title, #, % and parentheses")
+  vim.fn.delete(odd, "rf")
+
   -- a second scan reads no document again; a written one is read, and only that one
   local read_before = index.stats.docs_read
   H.eq(rels(index.scan_sync(root).orphans), "assets/b.png\nsub/assets/f.png", "the same answer from the cache")
