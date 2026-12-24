@@ -36,7 +36,9 @@ composer.register_type("IMAGE_TARGET", {
     return true, expanded, nil
   end,
   complete = function(arg_lead)
-    return vim.fn.getcompletion(arg_lead, "file")
+    -- Names are literal there; a lib.nvim without the function offers nothing.
+    local ok, complete_path = pcall(require, "lib.nvim.fs.complete_path")
+    return ok and complete_path(arg_lead, "file") or {}
   end,
 })
 
