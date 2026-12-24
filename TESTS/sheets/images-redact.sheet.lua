@@ -10,6 +10,7 @@ return {
   task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: :Image redact marks a box and w writes a redacted copy beside the image",
   engine = "rpc",
+  requires = { { lua = [[vim.api.nvim_ui_send ~= nil]], reason = "Neovim 0.11 draws no pictures (nvim_ui_send came with 0.12)" } },
   sizes = { { rows = 30, cols = 100 } },
   steps = {
     {

@@ -10,6 +10,7 @@ return {
   task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: nvim <image> shows the picture, and it comes back after a split, a tab, a resize and a float",
   engine = "rpc",
+  requires = { { lua = [[vim.api.nvim_ui_send ~= nil]], reason = "Neovim 0.11 draws no pictures (nvim_ui_send came with 0.12)" } },
   minit = "TESTS/sheets/_show_on_open_init.lua",
   ui = "before-enter",
   sizes = { { rows = 24, cols = 100 } },

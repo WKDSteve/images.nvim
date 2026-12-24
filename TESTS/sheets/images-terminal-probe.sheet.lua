@@ -9,6 +9,9 @@ return {
   task = "images.nvim/abnahme-runde-images-nvim-im-echten-editor",
   title = "images.nvim: under tmux the setup asks tmux for the outer terminal, and :Image check names it",
   engine = "rpc",
+  requires = {
+    { lua = [[vim.api.nvim_ui_send ~= nil]], reason = "Neovim 0.11 asks no terminal its name (nvim_ui_send came with 0.12)" },
+  },
   sizes = { { rows = 24, cols = 100 } },
   steps = {
     {

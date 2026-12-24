@@ -5,7 +5,10 @@ return {
   id = "images.osc1337-passthrough-off",
   title = "images.nvim: a real tmux with allow-passthrough off keeps the OSC 1337 image from the terminal",
   engine = "pty",
-  requires = { { lua = [[vim.fn.has("win32") == 0]], reason = "ConPTY drops the DCS envelope of tmux" } },
+  requires = {
+    { lua = [[vim.fn.has("win32") == 0]], reason = "ConPTY drops the DCS envelope of tmux" },
+    { lua = [[vim.api.nvim_ui_send ~= nil]], reason = "Neovim 0.11 draws no pictures (nvim_ui_send came with 0.12)" },
+  },
   tmux = { allow_passthrough = false },
   sizes = { { rows = 30, cols = 100 } },
   steps = {
