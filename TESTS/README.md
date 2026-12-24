@@ -138,7 +138,12 @@ Everything else with real branching logic has an assertion-based spec.
 | `pixels.lua` | `pixels_spec.lua` | Raw pixel sampling arithmetic |
 | `ps_path.lua` | `ps_path_spec.lua` | A path in a PowerShell script stays inside its string (hostile quotes, real `powershell.exe` round trip) |
 | `redact.lua` | `redact_spec.lua` | `is_open`/`close` only — box-marking is interactive |
-| `remote.lua` | `remote_spec.lua` | URL detection, private-host refusal, download argv |
+| `remote.lua` | `remote_spec.lua`, `remote_download_spec.lua` | URL detection, private-host refusal, download argv; one download for two callers, stopping, exit, what of an address is shown |
+| every view | `remote_no_request_spec.lua`, `remote_no_local_file_spec.lua` | Listing, previews and paging start no download and look up no host, counted at the process; commands that need a file refuse an address |
+| `board.lua` | `board_spec.lua` | The gallery window: choosing, loading, stopping, late answers, another size, zen and back, block graphics |
+| `canvas.lua` | `canvas_spec.lua` | Block graphics in a box: latest wins, the old picture stays, two processes at a time |
+| `browse.lua`, `compare.lua` | `browse_remote_spec.lua`, `compare_remote_spec.lua` | Pictures from the net in the list, the preview and the panes; both compared pictures stay on screen |
+| `zen.lua` | `zen_blocks_spec.lua`, `zen_remote_spec.lua` | Block graphics in the window; placeholder, loading, paging, late answers |
 | `resolve.lua` | `resolve_spec.lua` | Link scanning, extension checks, path resolution, the `vim.fn.expand` shell-injection regression |
 | `scale.lua` | `scale_spec.lua` | Fit/compute arithmetic, and `draw_box` (the box `anchor` draws in: inset, fit, centring) |
 | `scan.lua` | `scan_spec.lua` | Buffer scanning, line-range restriction, found/missing split |

@@ -57,7 +57,9 @@ instead. `paste.link_cursor` tunes or disables this.
 ### `:Image gallery [cols]` · `:'<,'>Image gallery [cols]`
 
 Every image of the buffer (or the selection) side by side in a grid. The column
-count is computed from the terminal width unless you give one.
+count is computed from the terminal width unless you give one. With pictures
+from the net among them, or in a terminal without pictures, it is a window: `<CR>`
+loads or enlarges the chosen one — see [BINDINGS → Gallery window](BINDINGS.md#gallery-window).
 
 - **Config:** `display.gallery_gap`.
 
@@ -82,6 +84,8 @@ which is what lets it survive a hover popup opened alongside it. Redraws on
 Inside it, `+`/`-` zoom into the picture, `hjkl` move the visible part, `0`
 shows the whole picture again, `<S-Up>`/`<S-Down>` resize the window — see
 [BINDINGS → Zen window](BINDINGS.md#zen-window). Zoom needs ImageMagick.
+`n`/`p` turn to the document's next/previous picture; `path` may be an
+`http(s)` URL, as for `show`.
 
 - **Config:** `display.zen.width` / `display.zen.height`, `display.zen.sizes`,
   `display.zen.keys`.
@@ -348,7 +352,8 @@ Browse every image under `cfile` (the directory of the file under the cursor),
 `cwd`, or an explicit `dir`. With [snacks.nvim](https://github.com/folke/snacks.nvim)
 installed, each entry gets a live image preview; without it, a plain list.
 `<Tab>` multi-selects in the snacks picker, and confirming more than one shows
-them as a gallery instead of opening the first.
+them as a gallery instead of opening the first. Pictures from the net the
+current document links to are listed by address; `<CR>` loads one.
 
 - **Config:** `display.browse_exclude`, `display.browse_max_entries`.
 - **Speed:** with the file helper of filetree.nvim installed (`lib.nvim.fs.fast`) the folder is listed in

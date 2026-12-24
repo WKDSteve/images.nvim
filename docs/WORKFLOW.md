@@ -112,19 +112,19 @@ Hovering a `https://…` image link does nothing until
 `display.remote.enabled = true` is set — this is deliberate, the same
 "load remote images" gate email clients use, so opening a document never
 triggers an outbound request on its own. Once enabled, downloads are
-cached by URL with `max_bytes`/`timeout_ms` limits. **The gap worth
-knowing about:** only the single-image show/hover path resolves remote
-images — `:Image gallery`, `compare`, `pickers` and `zen` do not, so a
-document mixing local and remote images will show remote ones on hover
-but skip them in a gallery view. Don't be surprised when a gallery looks
-sparser than the buffer's actual link count.
+cached by URL with `max_bytes`/`timeout_ms` limits. **Worth knowing:** the
+call has to be for that one picture. `:Image gallery`, `list`, `pickers`,
+`compare` and paging in the zen window show a remote picture as its address
+and wait for you — `<CR>` on it loads it — so a document with fifty badges
+does not send fifty requests because you looked at its gallery. The whole
+rule: [configuration.md](configuration.md#displayremote).
 
 ## Unrecognized terminals and the ASCII fallback
 
 If `:Image check` reports the terminal isn't recognized (SSH session,
 tmux without passthrough, a genuinely unsupported terminal), `:Image
-show`/hover don't just fail silently — they draw a block-character
-approximation instead, sampled from the real pixel colors via
+show`/hover, the zen window and the gallery don't just fail silently — they
+draw a block-character approximation instead, sampled from the real pixel colors via
 ImageMagick. This needs `display.ascii_fallback.enabled = true` (the
 default) and ImageMagick present; with neither, you get the old
 silent-no-op-with-a-warning. If a known-good terminal (one whose OSC 1337
