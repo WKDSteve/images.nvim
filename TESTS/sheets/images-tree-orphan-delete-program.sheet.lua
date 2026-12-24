@@ -37,6 +37,7 @@ return {
     { keys = "<CR>", note = "pick the entry" },
     { wait = [[_G.float_text():find("Send to trash?", 1, true) ~= nil]], timeout = 5000, note = "the tree asks" },
     { expect = [[_G.eq(#_G.trash_calls(), 0)]], note = "nothing was started before the answer" },
+    { lua = [[vim.wait(700)]], note = "a question that came after a slow search takes no key for half a second" },
     { keys = "h", note = "move to Yes" },
     { keys = "<CR>", note = "and confirm" },
     { wait = [[#_G.trash_calls() >= 1]], timeout = 10000, note = "the trash program is started" },
@@ -54,7 +55,20 @@ return {
       expect = [[table.concat(_G.trash_calls()[1].argv, " "):find("linked.png", 1, true) == nil]],
       note = "and nothing else of the folder",
     },
-    { expect = [[_G.eq(_G.loud(), "")]], note = "nothing was said at warning level" },
+    {
+      wait = [[vim.fn.has("win32") == 0 or _G.loud() ~= ""]],
+      timeout = 10000,
+      note = "Windows: the tree looks after the program, and this one moved nothing",
+    },
+    {
+      expect = [[(function()
+        for line in vim.gsplit(_G.loud(), "\n", { trimempty = true }) do
+          if not line:find("still there after the trash", 1, true) then return _G.eq(line, "") end
+        end
+        return true
+      end)()]],
+      note = "at warning level that the file is still there, and nothing else",
+    },
   },
   manual = {
     "On each system once with the real program: the image lands in the Recycle Bin (Windows), the Finder trash (macOS), the trash of the desktop (Linux, gio) and can be restored",

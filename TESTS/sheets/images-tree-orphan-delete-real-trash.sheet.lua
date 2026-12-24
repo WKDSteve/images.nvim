@@ -44,6 +44,7 @@ return {
     { keys = "<CR>", note = "pick the entry" },
     { wait = [[_G.float_text():find("Send to trash?", 1, true) ~= nil]], timeout = 5000, note = "the tree asks" },
     { expect = [[_G.exists(_G.site .. "/docs/assets/unused.png")]], note = "nothing happened before the answer" },
+    { lua = [[vim.wait(700)]], note = "a question that came after a slow search takes no key for half a second" },
     { keys = "h", note = "move to Yes" },
     { keys = "<CR>", note = "and confirm" },
     {

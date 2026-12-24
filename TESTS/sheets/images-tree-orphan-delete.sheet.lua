@@ -57,6 +57,7 @@ return {
       expect = [[_G.float_text():find("unused.png", 1, true) ~= nil and _G.float_text():find("[ Yes ]  [ No ]", 1, true) ~= nil]],
       note = "which names the file and has the two buttons",
     },
+    { lua = [[vim.wait(700)]], note = "a question that came after a slow search takes no key for half a second" },
     { keys = "<CR>", note = "<CR> on the focused button: No is the safe default" },
     { wait = [[#_G.floats() == 0]], timeout = 5000, note = "the dialog is gone" },
     { expect = [[_G.exists(_G.site .. "/docs/assets/unused.png")]], note = "No keeps the file" },
@@ -71,6 +72,7 @@ return {
     { expect = [[_G.menu_on("Delete this unreferenced image")]] },
     { keys = "<CR>", note = "pick the entry again" },
     { wait = [[_G.float_text():find("Send to trash?", 1, true) ~= nil]], timeout = 5000 },
+    { lua = [[vim.wait(700)]], note = "a question that came after a slow search takes no key for half a second" },
     { keys = "h", note = "move to Yes" },
     { keys = "<CR>", note = "and confirm" },
     {
