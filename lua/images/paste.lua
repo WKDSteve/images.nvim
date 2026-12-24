@@ -333,6 +333,25 @@ end
 -- Exposed for tests: a pure function, no filesystem or terminal needed.
 M.resolve_link_path = resolve_link_path
 
+--- `file`, or `file` with `-2`, `-3`, … behind its stem when `dir` already holds one of that name: the
+--- template's time counts whole seconds, so a second paste within one would overwrite the first. Only for
+--- names from the template: a name the user gave means that file.
+---@param dir string
+---@param file string
+---@return string
+local function free_name(dir, file)
+  local stem, ext = file:match("^(.+)(%.[^.]*)$")
+  if not stem then
+    stem, ext = file, ""
+  end
+  local candidate, n = file, 1
+  while vim.uv.fs_lstat(dir .. "/" .. candidate) do
+    n = n + 1
+    candidate = ("%s-%d%s"):format(stem, n, ext)
+  end
+  return candidate
+end
+
 --- Determine the target path for a new image. Creates nothing: the directory
 --- is made by `ensure_dir`, and only AFTER a successful capture (see
 --- `paste_with_name`) — otherwise an empty clipboard, for instance, would
@@ -355,7 +374,7 @@ local function target_paths(buf, filename_override, path_mode)
   local sub = find_existing_resource_dir(doc_dir) or c.dir or ""
   local dir = (sub ~= "") and (doc_dir .. "/" .. sub) or doc_dir
 
-  local file = filename_override or c.name_template:format(doc_stem, os.time())
+  local file = filename_override or free_name(dir, c.name_template:format(doc_stem, os.time()))
   local abs = dir .. "/" .. file
   local doc_rel = (sub ~= "") and (sub .. "/" .. file) or file
 
