@@ -140,6 +140,7 @@ return function(H)
     asked[1].answer(dir .. "/copy.png")
     H.eq(settled()[1], dir .. "/copy.png", "the loaded picture is drawn")
     H.eq(text(), "", "the text is gone")
+    H.eq(vim.api.nvim_buf_line_count(0), 1, "... with the lines it sat on: nothing to scroll under the picture")
     H.contains(title(), "net.png", "the title still names the picture, not the copy in the cache")
     no_secret("loaded")
 
