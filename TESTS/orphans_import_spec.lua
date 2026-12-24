@@ -198,6 +198,11 @@ return function(H)
   H.eq(list, "", "nothing is marked while a component is not readable")
   H.contains(result.reason or "", "/Card.vue")
   vim.uv.fs_unlink(component)
+  -- ── a program beside its README ───────────────────────────────────────────
+  for ext in ("lua rs go c cpp cs java kt swift dart rb sh ps1 gd qml ini desktop"):gmatch("%S+") do
+    keeps("main." .. ext, 'load("assets/pic.png")')
+  end
+  keeps("main.lua", 'load("assets/" .. name .. ".webp")', "it's.png|left.png|pic.png")
   -- ── from the top of the site, which may be another folder than that of the project ──
   local top = write("assets/pic.png")
   keeps("page.md", "![](/assets/pic.png)")

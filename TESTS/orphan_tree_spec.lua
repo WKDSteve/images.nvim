@@ -316,11 +316,11 @@ return function(H)
 
   -- a file that is neither a document nor an image starts nothing
   local scans = tree.last_scan()
-  vim.api.nvim_exec_autocmds("BufWritePost", { pattern = root .. "/main.lua" })
+  vim.api.nvim_exec_autocmds("BufWritePost", { pattern = root .. "/run.log" })
   vim.wait(100, function()
     return tree.last_scan() ~= scans
   end, 5)
-  H.ok(tree.last_scan() == scans, "a Lua file is no reason to scan")
+  H.ok(tree.last_scan() == scans, "a log file is no reason to scan")
   vim.api.nvim_exec_autocmds("BufWritePost", { pattern = root .. "/style.css" })
   H.ok(
     vim.wait(5000, function()
