@@ -54,6 +54,10 @@ in insert mode, ready to type the caption — not behind the link, where nothing
 is left to write. A link that already has alt text puts it into the path
 instead. `paste.link_cursor` tunes or disables this.
 
+Image and link go to the document and the place the paste was asked for, also
+when another window was entered while a prompt was open or the image was read.
+When that line is gone by then, the image is saved, and a message says where.
+
 ### `:Image gallery [cols]` · `:'<,'>Image gallery [cols]`
 
 Every image of the buffer (or the selection) side by side in a grid. The column
