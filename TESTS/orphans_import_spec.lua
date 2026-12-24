@@ -203,6 +203,9 @@ return function(H)
     keeps("main." .. ext, 'load("assets/pic.png")')
   end
   keeps("main.lua", 'load("assets/" .. name .. ".webp")', "it's.png|left.png|pic.png")
+  keeps("main.lua", 'entry(name, 100, ".webp")', all)
+  keeps("main.js", 'const file = [name, "-dark.webp"].join("")', "it's.png|left.png|pic.png")
+  keeps("main.lua", 'write(name .. ".webp.part")', all)
   -- ── from the top of the site, which may be another folder than that of the project ──
   local top = write("assets/pic.png")
   keeps("page.md", "![](/assets/pic.png)")
