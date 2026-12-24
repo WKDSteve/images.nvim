@@ -284,6 +284,54 @@ return function(H)
     if not good then error(why, 0) end
   end)
 
+  -- ── :Image export: what is there by the typed name, then the variable ────
+  H.tmpdir(function(dir)
+    dir = vim.fs.normalize(vim.uv.fs_realpath(dir) or dir, { expand_env = false })
+    for _, name in ipairs({ "$IMAGES_SPEC_SET/a.png", "val/a.png", "val/only.png", "my pics/ü~1.png" }) do
+      vim.fn.mkdir(vim.fs.dirname(dir .. "/" .. name), "p")
+      H.write(dir .. "/" .. name, "x")
+    end
+    local resolve = require("images.resolve")
+    local export, back = images.export, vim.uv.cwd()
+    local meant
+    ---@diagnostic disable-next-line: duplicate-set-field
+    images.export = function(path)
+      local files = set.is_set(path) and set.collect(path) or { resolve.path_or_cursor(path) }
+      meant = table.concat(
+        vim.tbl_map(function(file)
+          return file:sub(#dir + 2)
+        end, files),
+        "|"
+      )
+    end
+    vim.env.IMAGES_SPEC_SET, vim.env.IMAGES_SPEC_ROOT = "val", dir
+    local good, why = pcall(function()
+      vim.cmd.cd({ dir, magic = { file = false, bar = false } })
+      require("images.bindings.usrcmds").register(require("images.config").setup({ command = "ImageExportSpec" }))
+      for typed, want in pairs({
+        ["$IMAGES_SPEC_SET/a.png"] = "$IMAGES_SPEC_SET/a.png",
+        [dir .. "/$IMAGES_SPEC_SET/a.png"] = "$IMAGES_SPEC_SET/a.png",
+        ["$IMAGES_SPEC_SET/*.png"] = "$IMAGES_SPEC_SET/a.png",
+        ["$IMAGES_SPEC_SET"] = "$IMAGES_SPEC_SET/a.png",
+        -- not in the folder of that name: the variable
+        ["$IMAGES_SPEC_SET/only.png"] = "val/only.png",
+        ["$IMAGES_SPEC_ROOT/val/*.png"] = "val/a.png|val/only.png",
+        ["my\\ pics/ü~1.png"] = "my pics/ü~1.png",
+        ["val/a.png"] = "val/a.png",
+      }) do
+        meant = nil
+        vim.cmd("ImageExportSpec export " .. typed)
+        H.eq(meant, want, ":Image export " .. typed:gsub(vim.pesc(dir), "<dir>"))
+      end
+    end)
+    vim.cmd.cd({ back, magic = { file = false, bar = false } })
+    images.export = export
+    vim.env.IMAGES_SPEC_SET, vim.env.IMAGES_SPEC_ROOT = nil, nil
+    pcall(vim.api.nvim_del_user_command, "ImageExportSpec")
+    require("images.config").setup(nil)
+    if not good then error(why, 0) end
+  end)
+
   -- ── 'wildignore' is about completion, not about which pictures exist ─────
   H.tmpdir(function(dir)
     for _, name in ipairs({ "one.png", "two.png" }) do

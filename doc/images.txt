@@ -217,7 +217,9 @@ Calling |images.setup()| is optional when using `opts`.
                         first; --yes skips that. The part of the path that
                         exists by that very name is taken literally, the
                         rest is the pattern: `*`, `?`, `[abc]`, `{a,b}` (up
-                        to 256 combinations) and `**` for any depth.
+                        to 256 combinations) and `**` for any depth. A
+                        folder or image really called `$NAME` comes before
+                        the value of the variable.
 
 :Image redact [{path}]  Open {path} — or the image under the cursor — in a
                         censor mode in a zen window (|:Image| zen): drag

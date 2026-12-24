@@ -276,7 +276,8 @@ never ask) it asks first, `--yes` skips the question. The target is `--out`, or 
 ranged export. A single existing file is always exported alone, even with `[` in its name.
 
 The part of the path that exists by that very name is taken literally (`[2024] photos/*.png`), only the rest is a
-pattern: `*`, `?`, `[abc]`, `{a,b}` (up to 256 combinations) and `**` for any depth.
+pattern: `*`, `?`, `[abc]`, `{a,b}` (up to 256 combinations) and `**` for any depth. A folder or image really
+called `$NAME` comes before the value of the variable.
 
 ### `:Image ocr [path] [--lang=<code>] [--upscale[=N]]`
 
