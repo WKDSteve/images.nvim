@@ -4,29 +4,36 @@
 --- The counterpart to `images.scan`, which reports unresolvable links — here it
 --- is the other way round: files nobody references any more. Every document of
 --- the project is asked (`images.orphan_index`), but only the images in the
---- configured `paste.dir` are judged: it is the one directory images.nvim
---- writes to itself, and an image anywhere else in the project may well be
+--- folders pasting uses are judged (`paste.dir`, `paste.existing_dir_names`):
+--- those images.nvim writes to itself, and an image anywhere else in the project may well be
 --- unlinked for a good reason.
 
 local M = {}
 
 ---@class Images.Orphan
 ---@field path string absolute path
----@field rel string path relative to the target directory
+---@field rel string file name, with its folder in front when several were searched
 
---- Determine the target directory the same way pasting does (document
---- directory + `paste.dir`). Normalised, so that path comparisons in `M.find`
---- do not fail on mixed `/`/`\` (see `images.resolve.normalize_path`).
----@param buf integer
----@return string|nil
-local function target_dir(buf)
-  local name = vim.api.nvim_buf_get_name(buf)
-  if name == "" then return nil end
-  local resolve = require("images.resolve")
-  local doc_dir = resolve.normalize_path(vim.fn.fnamemodify(name, ":p:h"))
+--- The directories pasting may have written to for this document: `paste.dir`
+--- below its folder, and every folder beside it that `paste.existing_dir_names`
+--- names (`Resources`, in any case), which pasting prefers once it is there.
+--- Only those that exist. Normalised, so that path comparisons do not fail on
+--- mixed `/`/`\` (see `images.resolve.normalize_path`).
+---@param doc_dir string normalized
+---@return string[]
+local function target_dirs(doc_dir)
+  local index = require("images.orphan_index")
   local sub = require("images.config").get().paste.dir or ""
   -- `./assets` and `assets/` name the folder `assets`: the paths built from it are compared as text
-  return require("images.orphan_index").collapse(resolve.normalize_path((sub ~= "") and (doc_dir .. "/" .. sub) or doc_dir))
+  local dirs = { index.norm(index.collapse(index.norm((sub ~= "") and (doc_dir .. "/" .. sub) or doc_dir))) }
+  local names = index.resource_names()
+  for name in vim.fs.dir(doc_dir) do
+    local dir = doc_dir .. "/" .. name
+    if names[name:lower()] and index.file_key(dir) ~= index.file_key(dirs[1]) then dirs[#dirs + 1] = dir end
+  end
+  return vim.tbl_filter(function(dir)
+    return vim.fn.isdirectory(dir) == 1
+  end, dirs)
 end
 
 --- What marks the top of a project.
@@ -66,17 +73,18 @@ end
 ---@return string|nil root the folder whose documents were asked
 function M.find(buf)
   buf = buf or vim.api.nvim_get_current_buf()
-  local dir = target_dir(buf)
-  if not dir or vim.fn.isdirectory(dir) == 0 then return {} end
-
+  local name = vim.api.nvim_buf_get_name(buf)
+  if name == "" then return {} end
   local index = require("images.orphan_index")
-  dir = index.norm(dir)
-  local doc_dir = index.norm(vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":p:h"))
+  local doc_dir = index.norm(vim.fn.fnamemodify(name, ":p:h"))
+  local dirs = target_dirs(doc_dir)
+  if #dirs == 0 then return {} end
+
   local root = M.project_root(doc_dir)
   if require("images.integrations.tree").too_wide(root) then return {}, "no project, too much to search: " .. root, root end
 
   local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-  local result = index.scan_sync(root, { dirs = { dir }, hidden = true, texts = { { text = text, dir = doc_dir } } })
+  local result = index.scan_sync(root, { dirs = dirs, hidden = true, texts = { { text = text, dir = doc_dir } } })
   if result.partial then return {}, result.reason or "the project could not be read to the end", root end
 
   -- what the buffer displays counts too, wherever the resolver found it
@@ -87,7 +95,10 @@ function M.find(buf)
 
   local orphans = {}
   for path in pairs(result.orphans) do
-    if not shown[index.file_key(path)] then orphans[#orphans + 1] = { path = path, rel = path:sub(#dir + 2) } end
+    local dir, file = path:match("^(.*)/([^/]+)$")
+    -- with several folders the name alone does not say which one
+    local rel = #dirs > 1 and vim.fs.basename(dir) .. "/" .. file or file
+    if not shown[index.file_key(path)] then orphans[#orphans + 1] = { path = path, rel = rel } end
   end
   table.sort(orphans, function(a, b)
     return a.rel < b.rel
