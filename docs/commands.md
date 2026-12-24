@@ -235,8 +235,12 @@ touched a lot of images, not on every save.
   has more than 50,000 entries, nothing is offered and the message says why.
 - **`:Image orphans` moves to the trash** of the system, after a question (default: No). When there
   is no trash or it fails, the file stays where it is and the message says so; nothing is ever
-  deleted for good instead. On Windows a drive without a Recycle Bin (a network share, some USB
-  sticks) deletes for good and reports success, which images.nvim cannot tell yet.
+  deleted for good instead. The message names the reason and `:Image! orphans`, or tells you to search again when
+  the file is not the one that was listed any more.
+- **Windows deletes for good where a drive has no Recycle Bin**, and calls it a success. A lib.nvim with
+  `fs.trash.recycle_bin` notices and leaves the file. With an older one no trash is offered for a network drive and for
+  a drive without the folder of a Recycle Bin (some USB sticks), in WSL for every drive of Windows; a bin that is
+  switched off or smaller than the image is not noticed then.
 - **`:Image! orphans` deletes for good**, after a question of its own (default: No). Without a user
   interface (`--headless`) it refuses.
 - **The search runs in the background**, the editor goes on. One that takes a moment says so;

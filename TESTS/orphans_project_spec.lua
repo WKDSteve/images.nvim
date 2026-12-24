@@ -208,6 +208,8 @@ return function(H)
   local dialog, kit_before = require("lib.nvim.ui.dialog"), package.loaded["ui.kit"]
   local yesno, answer = dialog.yesno, nil
   local trash_before = package.loaded["lib.nvim.fs.trash"]
+  local bin_before = package.loaded["lib.nvim.fs.trash.recycle_bin"]
+  package.loaded["lib.nvim.fs.trash.recycle_bin"] = {} -- the double loses nothing, on Windows neither
   package.loaded["lib.nvim.fs.trash"] = {
     trash = function(path, cb)
       cb(vim.uv.fs_unlink(path) == true)
@@ -245,7 +247,7 @@ return function(H)
     vim.wait(20) -- the message about it
   end)
   dialog.yesno, package.loaded["ui.kit"] = yesno, kit_before
-  package.loaded["lib.nvim.fs.trash"] = trash_before
+  package.loaded["lib.nvim.fs.trash"], package.loaded["lib.nvim.fs.trash.recycle_bin"] = trash_before, bin_before
   H.ok(ran, tostring(err))
 
   vim.api.nvim_buf_delete(buf, { force = true })

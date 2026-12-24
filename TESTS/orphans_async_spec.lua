@@ -53,6 +53,8 @@ return function(H)
       lists[#lists + 1] = o
     end,
   }
+  local bin_before = package.loaded["lib.nvim.fs.trash.recycle_bin"]
+  package.loaded["lib.nvim.fs.trash.recycle_bin"] = {} -- the double loses nothing, on Windows neither
   package.loaded["lib.nvim.fs.trash"] = {
     trash = function(path, cb)
       sent[#sent + 1] = path
@@ -444,6 +446,7 @@ return function(H)
   vim.uv.fs_stat, vim.uv.fs_open = before.stat, before.open
   vim.notify, dialog.yesno = before.notify, before.yesno
   package.loaded["ui.kit"], package.loaded["lib.nvim.fs.trash"] = before.kit, before.trash
+  package.loaded["lib.nvim.fs.trash.recycle_bin"] = bin_before
   ---@diagnostic enable: duplicate-set-field
   require("images.integrations.tree").unregister()
   vim.api.nvim_set_current_buf(buf_before)

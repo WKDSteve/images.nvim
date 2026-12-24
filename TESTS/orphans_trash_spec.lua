@@ -47,6 +47,7 @@ return function(H)
   local typed ---@type string|nil  keys that come in while the list is shown
   local before = {
     trash = package.loaded["lib.nvim.fs.trash"],
+    recycle_bin = package.loaded["lib.nvim.fs.trash.recycle_bin"],
     preload = package.preload["lib.nvim.fs.trash"],
     kit = package.loaded["ui.kit"],
     notify = vim.notify,
@@ -57,6 +58,7 @@ return function(H)
   local unlinked = {}
   ---@diagnostic disable: duplicate-set-field
   package.loaded["lib.nvim.fs.trash"] = bin
+  package.loaded["lib.nvim.fs.trash.recycle_bin"] = {} -- the double loses nothing, on Windows neither
   package.loaded["ui.kit"] = {
     select = function(o)
       typed_at_list = vim.fn.getchar(1)
@@ -153,6 +155,123 @@ return function(H)
       H.eq(#unlinked, 0, case[1])
       H.eq(#said, 1)
     end
+    -- lib.nvim says that there is no trash for it, or where it put the file
+    write("docs/assets/pic.png")
+    send = function(path, cb)
+      cb(false, "there is no trash for it", { ok = false, no_trash = "put back", path = path })
+    end
+    ask()
+    answer(true)
+    H.searched()
+    H.contains(
+      (hear()),
+      "not moved to the trash: pic.png (there is no trash for it), left where it is; `:Image! orphans` deletes for good"
+    )
+    H.ok(vim.uv.fs_stat(pic))
+    H.eq(#asked, 1, "nothing is asked again")
+    local kept = pic .. ".keep-1-2"
+    send = function(path, cb)
+      vim.uv.fs_rename(path, kept)
+      cb(false, "nobody can tell", { ok = false, path = kept })
+    end
+    ask()
+    answer(true)
+    H.searched()
+    H.contains((hear()), "not moved to the trash: pic.png (nobody can tell), it lies at " .. kept .. " now")
+    H.falsy(hear():find("left where", 1, true))
+    vim.uv.fs_rename(kept, pic)
+
+    -- a lib.nvim that does not look after it: Windows deletes for good where a drive has no Recycle Bin
+    local win, wsl = package.loaded["lib.nvim.cross.platform.is_windows"], package.loaded["lib.nvim.cross.platform.is_wsl"]
+    local preload = package.preload["lib.nvim.fs.trash.recycle_bin"]
+    local real_path, stat = vim.uv.fs_realpath, vim.uv.fs_stat
+    package.loaded["lib.nvim.fs.trash.recycle_bin"] = nil
+    package.preload["lib.nvim.fs.trash.recycle_bin"] = function()
+      error("no such module")
+    end
+    local on, lies_at, volumes ---@type string, string, table<string, { dev: integer, type: string }>
+    package.loaded["lib.nvim.cross.platform.is_windows"] = function()
+      return on == "windows"
+    end
+    package.loaded["lib.nvim.cross.platform.is_wsl"] = function()
+      return on == "wsl"
+    end
+    local checked, why = pcall(function()
+      vim.uv.fs_realpath = function(path)
+        return path == "the image" and lies_at or real_path(path)
+      end
+      vim.uv.fs_stat = function(path, ...)
+        if path == lies_at:gsub("\\", "/") then return { dev = 1, type = "file" } end
+        if volumes[path] then return volumes[path] end
+        return stat(path, ...)
+      end
+      local drive, folder = { dev = 1, type = "directory" }, { dev = 1, type = "directory" }
+      on = "windows"
+      for _, case in ipairs({
+        { "C:\\a\\pic.png", { ["C:/"] = drive, ["C:/$Recycle.Bin"] = folder } },
+        { "E:\\a\\pic.png", { ["E:/"] = drive }, "no Recycle Bin was found" },
+        { "\\\\server\\share\\pic.png", {}, "no drive of this computer" }, -- also behind a letter of its own
+        -- another volume in a folder of C:
+        { "C:\\mounted\\pic.png", { ["C:/"] = { dev = 2 }, ["C:/$Recycle.Bin"] = folder }, "no Recycle Bin was found" },
+      }) do
+        lies_at, volumes = case[1], case[2]
+        local reason = orphans.without_trash("the image")
+        if case[3] then
+          H.contains(reason or "", case[3], case[1])
+        else
+          H.eq(reason, nil, case[1])
+        end
+      end
+      on = "wsl"
+      local mounts = orphans.MOUNTS
+      orphans.MOUNTS =
+        write("dist/mounts", "/dev/sdc / ext4 rw 0 0\nC:\\134 /mnt/c 9p rw 0 0\nD: /mnt/my\\040drive drvfs rw 0 0\n")
+      for at, expected in pairs({
+        ["/home/a/pic.png"] = false,
+        ["/mnt/c/pic.png"] = true,
+        ["/mnt/my drive/pic.png"] = true,
+        ["/mnt/cc/pic.png"] = false,
+      }) do
+        lies_at = at
+        H.eq(orphans.without_trash("the image") ~= nil, expected, at)
+      end
+      orphans.MOUNTS = mounts
+      on = "linux"
+      H.eq(orphans.without_trash("the image"), nil, "elsewhere the trash refuses what it cannot take")
+      vim.uv.fs_realpath, vim.uv.fs_stat = real_path, stat
+
+      -- nothing is offered, and nothing is handed over by anybody else
+      send = works
+      local without_trash = orphans.without_trash
+      orphans.without_trash = function()
+        return "no bin"
+      end
+      ask()
+      H.eq(#asked, 0, "the question would promise a trash")
+      H.contains((hear()), "no trash for pic.png (no bin), left where it is; `:Image! orphans` deletes for good")
+      local err
+      orphans.trash(pic, orphans.stamp(pic), function(_, reason)
+        err = reason
+      end)
+      vim.wait(1000, function()
+        return err ~= nil
+      end, 1)
+      H.eq(err, "no bin")
+      H.eq(#sent, 0)
+      vim.api.nvim_list_uis = function()
+        return { {} }
+      end
+      ask({ permanent = true })
+      H.eq(#asked, 1, "for good is no question of the trash")
+      vim.api.nvim_list_uis = before.uis
+      orphans.without_trash = without_trash
+    end)
+    vim.uv.fs_realpath, vim.uv.fs_stat = real_path, stat
+    package.loaded["lib.nvim.cross.platform.is_windows"], package.loaded["lib.nvim.cross.platform.is_wsl"] = win, wsl
+    package.preload["lib.nvim.fs.trash.recycle_bin"] = preload
+    package.loaded["lib.nvim.fs.trash.recycle_bin"] = {}
+    H.ok(checked, tostring(why))
+
     -- a lib.nvim without one
     for _, none in ipairs({ "empty", "missing" }) do
       package.loaded["lib.nvim.fs.trash"] = none == "empty" and {} or nil
@@ -204,6 +323,8 @@ return function(H)
       answer(true)
       H.searched()
       H.contains((hear()), "has changed since")
+      H.contains(hear(), "left where it is; `:Image orphans` looks again")
+      H.falsy(hear():find("deletes for good", 1, true), "no advice to delete a file nobody looked at")
       H.ok(vim.uv.fs_stat(pic), "a file written anew is not the one that was asked about")
       ask({ permanent = permanent })
       local st = assert(vim.uv.fs_stat(pic))
@@ -273,6 +394,7 @@ return function(H)
 
   package.loaded["lib.nvim.fs.trash"], package.loaded["ui.kit"] = before.trash, before.kit
   package.preload["lib.nvim.fs.trash"] = before.preload
+  package.loaded["lib.nvim.fs.trash.recycle_bin"] = before.recycle_bin
   vim.notify, dialog.yesno, vim.api.nvim_list_uis, vim.uv.fs_unlink = before.notify, before.yesno, before.uis, before.unlink
   ---@diagnostic enable: duplicate-set-field
   vim.api.nvim_set_current_buf(buf_before)
