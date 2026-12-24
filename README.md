@@ -33,6 +33,9 @@ protocol (OSC 1337) instead of the Kitty graphics protocol the alternatives
 rely on, which is what makes it work on native Windows Neovim in WezTerm,
 where they do not.
 
+The plugin runs on Neovim 0.11, **pictures are drawn from Neovim 0.12 on**: see
+[installation.md](docs/installation.md#neovim-011) for what 0.11 can do.
+
 ---
 
 > **[markdown.nvim](https://github.com/WKDSteve/markdown.nvim)** — resolves

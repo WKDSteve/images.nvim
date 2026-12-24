@@ -24,8 +24,8 @@ local function check_output()
     vim.health.ok("`nvim_ui_send` available — images can be drawn")
   else
     vim.health.error(
-      "`nvim_ui_send` is missing (requires API level 14)",
-      { "update Neovim — without this API no image can be drawn" }
+      "`nvim_ui_send` is missing (it came with Neovim 0.12)",
+      { "update to Neovim 0.12 or later — without this API no image can be drawn" }
     )
   end
 end

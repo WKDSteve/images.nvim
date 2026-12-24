@@ -45,7 +45,7 @@ return function(H)
     local none = fresh(force)
     H.falsy(none.ok, "no picture without nvim_ui_send, assume_supported = " .. tostring(force))
     H.contains(none.reason or "", "nvim_ui_send", "... and the reason names it")
-    H.contains(none.hint or "", "update Neovim", "... and what helps")
+    H.contains(none.hint or "", "Neovim 0.12", "... and what helps")
   end
   vim.env.WEZTERM_PANE = nil
   can_send = true

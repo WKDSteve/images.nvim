@@ -2,8 +2,9 @@
 
 ## Requirements
 
-- **Neovim 0.11+** — `vim.base64` and API level 14 (`nvim_ui_send`) are both
-  used unconditionally.
+- **Neovim 0.11+, and 0.12+ for pictures** — they are sent with
+  `nvim_ui_send`, which came with Neovim 0.12 (API level 14). See
+  [Neovim 0.11](#neovim-011) for what works without it.
 - **A terminal that speaks OSC 1337.** WezTerm is the reference; iTerm2 and
   Konsole work too. Terminals without it fall back to coloured block graphics
   (`display.ascii_fallback`), which needs ImageMagick. `:Image check` reports
@@ -22,6 +23,20 @@
   or `xclip` (X11) on Linux, `pngpaste` on macOS (`brew install pngpaste`),
   `powershell.exe` on Windows — that one ships with the system.
   `:checkhealth images` names the one your platform needs.
+
+## Neovim 0.11
+
+No picture is drawn on 0.11, whatever the terminal, and `assume_supported` does
+not change that. What works there:
+
+- block graphics (`display.ascii_fallback`, needs ImageMagick) in place of the
+  picture: `:Image`, `:Image gallery`, `:Image zen`
+- `:Image paste`, also over a selection and as a link, and `:Image screenshot`
+- `:Image convert`, `scale`, `optimise` and `export`, `:Image info`, `:Image ocr`
+- the search for orphaned images
+
+`:Image compare` and `:Image redact` have no block graphics and need 0.12.
+`:checkhealth images` reports the missing function.
 
 ## Optional external tools
 

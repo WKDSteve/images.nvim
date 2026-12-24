@@ -59,7 +59,7 @@ function M.is_showing()
 end
 
 --- Whether terminal output is available at all.
---- `nvim_ui_send` exists from API level 14 onwards.
+--- `nvim_ui_send` exists from API level 14 (Neovim 0.12) onwards.
 ---@return boolean
 function M.available()
   return type(vim.api.nvim_ui_send) == "function"
@@ -108,8 +108,8 @@ function M.capability(force)
   if not M.available() then
     capability[force] = {
       ok = false,
-      reason = "`nvim_ui_send` is missing (requires API level 14)",
-      hint = "update Neovim -- without this API no image can be drawn",
+      reason = "`nvim_ui_send` is missing (it came with Neovim 0.12)",
+      hint = "update to Neovim 0.12 or later -- without this API no image can be drawn",
     }
     return capability[force]
   end
@@ -381,7 +381,7 @@ end
 ---@return boolean ok
 ---@return string|nil err
 function M.draw(file, row, col, cols, rows)
-  if not M.available() then return false, "terminal output unavailable (nvim_ui_send missing, requires API level 14)" end
+  if not M.available() then return false, "terminal output unavailable (nvim_ui_send missing, it came with Neovim 0.12)" end
 
   -- Before reading: if the read fails the flush was pointless but harmless --
   -- the other way round it would come too late.
