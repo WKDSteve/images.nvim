@@ -32,9 +32,11 @@
 --- good. `blocks` quantises to `levels` steps per channel, which caps the
 --- count at `levels³` — 512 by default (8 levels).
 ---
---- Deliberately the single-image path only (`images.init.M.show`) — the same
---- scope boundary as remote images (see images.remote): gallery, compare,
---- pickers and zen do not get this (yet).
+--- This module is the float of `:Image show`. The zen window, the gallery and
+--- the picker's preview draw the same blocks into their own window through
+--- `images.canvas`; `M.wanted` decides for all of them. `:Image redact` and
+--- `:Image compare` have no fallback: a box is marked, and two pictures are
+--- compared, on what the picture really shows.
 ---
 --- **Nothing here waits for ImageMagick.** The sample used to come from a
 --- blocking `magick` on the main loop (`testing perf`: 138-230 ms per open, a
@@ -46,18 +48,13 @@
 --- closed float, or one replaced by a newer open, drops the late answer: each
 --- open gets a fresh token, `close()` forgets it. Samples are cached per file
 --- (path, mtime, size), cell box and geometry, so showing the same picture
---- again starts no process at all.
+--- again starts no process at all (`images.blocks.sample_file`).
 
 local M = {}
 
 local blocks = require("images.blocks")
 
 local NS = vim.api.nvim_create_namespace("images.ascii")
-
---- Raw samples by `path:mtime:size:cols:rows:geometry`. A TTL like
---- `images.info`'s (PERF-42): a key never goes stale on its own, but a long
---- session looking at many pictures must not keep every one of them.
-local samples = require("lib.nvim.cache.memory").namespace("images.ascii.samples", { ttl = 300 })
 
 --- The currently open ASCII window, if there is one.
 ---@type integer|nil
@@ -117,20 +114,20 @@ local function placeholder(buf, cols, rows)
   end
 end
 
----@param path string
----@param cols integer
----@param rows integer
----@return string|nil key  nil when the file cannot be stat'ed
-local function sample_key(path, cols, rows)
-  local stat = vim.uv.fs_stat(path)
-  if not stat then return nil end
-  return ("%s:%s:%d:%d:%s"):format(path, require("images.cache").version(stat), cols, rows, blocks.geometry().name)
-end
-
 --- Whether ImageMagick is available — this module's only prerequisite.
 ---@return boolean
 function M.available()
   return blocks.available()
+end
+
+--- Whether a picture is to be drawn as block graphics: the terminal probably
+--- cannot draw it, ImageMagick is there and `display.ascii_fallback` is not
+--- off. The one rule for every view that has the fallback.
+---@return boolean
+function M.wanted()
+  local display = require("images.config").get().display
+  if require("images.terminal").capability(display.assume_supported).ok then return false end
+  return (display.ascii_fallback or {}).enabled ~= false and M.available()
 end
 
 --- The cell box for a picture of `image_px` (nil: unknown, the whole box).
@@ -157,16 +154,11 @@ end
 ---@param token table
 ---@param raw string|nil
 ---@param err string|nil
----@param key string|nil
 ---@param cols integer
 ---@param rows integer
 ---@param levels integer|nil
 ---@return nil
-local function deliver(token, raw, err, key, cols, rows, levels)
-  -- Remembered even when nobody waits for it any more: the sample is valid
-  -- (`read_sampled` checked its size for the geometry in `key`), and the
-  -- float closed before it arrived is the one most likely to be asked again.
-  if raw and key then samples.set(key, raw) end
+local function deliver(token, raw, err, cols, rows, levels)
   if pending ~= token then return end -- closed, or replaced by a newer open
   if not M.is_open() then
     pending = nil
@@ -196,14 +188,8 @@ end
 ---@param levels integer|nil
 ---@return nil
 local function fill(token, path, cols, rows, levels)
-  local key = sample_key(path, cols, rows)
-  local hit = key and samples.get(key)
-  if hit then
-    deliver(token, hit, nil, nil, cols, rows, levels)
-    return
-  end
-  blocks.sample_async({ path }, cols, rows, function(raw, err)
-    deliver(token, raw, err, key, cols, rows, levels)
+  blocks.sample_file(path, cols, rows, function(raw, err)
+    deliver(token, raw, err, cols, rows, levels)
   end)
 end
 

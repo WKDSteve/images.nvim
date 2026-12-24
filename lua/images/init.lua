@@ -108,23 +108,19 @@ function M.show(path)
   ---@return boolean ok
   local function display_file(file)
     local display = cfg().display
-    local cap = require("images.terminal").capability(display.assume_supported)
 
     -- The terminal probably cannot do OSC 1337: rather than the warning plus an
     -- ineffective draw attempt, use the block-graphics alternative when
     -- ImageMagick is available and the fallback is not switched off.
-    if not cap.ok then
-      local ascii_cfg = display.ascii_fallback or {}
-      local ascii = require("images.ascii")
-      if ascii_cfg.enabled ~= false and ascii.available() then
-        local ok, err = ascii.open(file, display)
-        if not ok then
-          notify().error(err or "the ASCII fallback failed")
-          return false
-        end
-        arm_clear()
-        return true
+    local ascii = require("images.ascii")
+    if ascii.wanted() then
+      local ok, err = ascii.open(file, display)
+      if not ok then
+        notify().error(err or "the ASCII fallback failed")
+        return false
       end
+      arm_clear()
+      return true
     end
 
     guard_capability()

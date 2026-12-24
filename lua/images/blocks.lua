@@ -411,6 +411,51 @@ function M.sample_async(paths, cols, rows, callback)
   end)
 end
 
+--- Raw samples of single pictures by path, version, cell box and geometry. A
+--- TTL like `images.info`'s (PERF-42): a key never goes stale on its own, but a
+--- long session looking at many pictures must not keep every one of them.
+local samples = require("lib.nvim.cache.memory").namespace("images.blocks.samples", { ttl = 300 })
+
+---@param path string
+---@param cols integer
+---@param rows integer
+---@return string|nil key nil when the file cannot be stat'ed
+local function sample_key(path, cols, rows)
+  local stat = vim.uv.fs_stat(path)
+  if not stat then return nil end
+  return ("%s:%s:%d:%d:%s"):format(path, require("images.cache").version(stat), cols, rows, M.geometry().name)
+end
+
+--- The sample of one picture when it is known already, without a process.
+---@param path string
+---@param cols integer
+---@param rows integer
+---@return string|nil raw
+function M.sampled(path, cols, rows)
+  local key = sample_key(path, cols, rows)
+  return key and samples.get(key) or nil
+end
+
+--- One picture through `sample_async`, remembered: the same picture in the same
+--- box starts no second process. A known sample is answered at once.
+---@param path string
+---@param cols integer
+---@param rows integer
+---@param callback fun(raw: string|nil, err: string|nil): nil
+---@return nil
+function M.sample_file(path, cols, rows, callback)
+  local key = sample_key(path, cols, rows)
+  local hit = key and samples.get(key)
+  if hit then return callback(hit, nil) end
+  M.sample_async({ path }, cols, rows, function(raw, err)
+    -- Remembered whether or not anybody still waits for it: `read_sampled`
+    -- checked its size, and what was closed before it arrived is the most
+    -- likely to be asked for again.
+    if raw and key then samples.set(key, raw) end
+    callback(raw, err)
+  end)
+end
+
 --- Validate what `magick` wrote. Split out of both sample paths because "the
 --- process succeeded but wrote too little" is the failure that matters here:
 --- a short payload draws a frame of whatever the previous one left behind
@@ -465,11 +510,29 @@ end
 ---@param cols integer
 ---@param rows integer
 ---@param levels integer
+---@param at Images.Blocks.At|nil
 ---@return boolean ok
-local function paint_half(buf, ns, raw, base, cols, rows, levels)
+local function paint_half(buf, ns, raw, base, cols, rows, levels, at)
   local byte, format = string.byte, string.format
   -- BLOCK is 3 bytes in UTF-8, so extmark columns are byte columns.
   local width = #M.BLOCK
+
+  ---@param row integer
+  ---@param from integer cell
+  ---@param to integer cell, exclusive
+  ---@param group string
+  local function put(row, from, to, group)
+    if at then
+      -- The buffer holds no canvas there: the blocks come with the mark.
+      vim.api.nvim_buf_set_extmark(buf, ns, at.row + row, 0, {
+        virt_text = { { M.BLOCK:rep(to - from), group } },
+        virt_text_pos = "overlay",
+        virt_text_win_col = at.col + from,
+      })
+      return
+    end
+    vim.api.nvim_buf_set_extmark(buf, ns, row, from * width, { end_col = to * width, hl_group = group })
+  end
 
   vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
   for row = 0, rows - 1 do
@@ -493,21 +556,11 @@ local function paint_half(buf, ns, raw, base, cols, rows, levels)
       )
       local key = fg .. bg
       if key ~= run_key then
-        if run_key then
-          vim.api.nvim_buf_set_extmark(buf, ns, row, run_start * width, {
-            end_col = col * width,
-            hl_group = hl_group(run_fg, run_bg),
-          })
-        end
+        if run_key then put(row, run_start, col, hl_group(run_fg, run_bg)) end
         run_key, run_fg, run_bg, run_start = key, fg, bg, col
       end
     end
-    if run_key then
-      vim.api.nvim_buf_set_extmark(buf, ns, row, run_start * width, {
-        end_col = cols * width,
-        hl_group = hl_group(run_fg, run_bg),
-      })
-    end
+    if run_key then put(row, run_start, cols, hl_group(run_fg, run_bg)) end
   end
   return true
 end
@@ -614,8 +667,9 @@ end
 ---@param rows integer
 ---@param levels integer
 ---@param geo Images.Blocks.Geometry
+---@param at Images.Blocks.At|nil
 ---@return boolean ok
-local function paint_cells(buf, ns, raw, base, cols, rows, levels, geo)
+local function paint_cells(buf, ns, raw, base, cols, rows, levels, geo, at)
   local concat = table.concat
   local sx, sy, chars = geo.cols, geo.rows, geo.chars
   local span = cols * sx * BPP -- one sub-pixel row of the whole canvas
@@ -692,13 +746,14 @@ local function paint_cells(buf, ns, raw, base, cols, rows, levels, geo)
   --
   -- The buffer keeps the filler `canvas_lines` wrote once, and the picture is
   -- drawn over it.
+  local row_off, col_off = at and at.row or 0, at and at.col or 0
   vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
   for row = 0, rows - 1 do
     for _, mark in ipairs(marks[row]) do
-      vim.api.nvim_buf_set_extmark(buf, ns, row, 0, {
+      vim.api.nvim_buf_set_extmark(buf, ns, row_off + row, 0, {
         virt_text = { { mark.text, hl_group(mark.fg, mark.bg) } },
         virt_text_pos = "overlay",
-        virt_text_win_col = mark.col,
+        virt_text_win_col = col_off + mark.col,
       })
     end
   end
@@ -776,6 +831,10 @@ function M.prepare(raw, cols, rows, levels, geo)
   return created - before
 end
 
+---@class Images.Blocks.At
+---@field row integer 0-based buffer line of the first row of cells
+---@field col integer 0-based text column of the first cell
+
 --- Paint frame `index` (1-based) of `raw` into `buf`, in namespace `ns`.
 ---
 --- The buffer's lines must already be `canvas_lines(cols, rows)`. With half
@@ -792,9 +851,10 @@ end
 ---@param cols integer
 ---@param rows integer
 ---@param levels integer|nil steps per channel (default `DEFAULT_LEVELS`)
+---@param at Images.Blocks.At|nil paint there instead of at the top left, over whatever text the lines hold (they must exist)
 ---@return boolean ok
 ---@return string|nil err
-function M.paint(buf, ns, raw, index, cols, rows, levels)
+function M.paint(buf, ns, raw, index, cols, rows, levels, at)
   if not vim.api.nvim_buf_is_valid(buf) then return false, "buffer is gone" end
   levels = valid_levels(levels)
   local stride = M.frame_bytes(cols, rows)
@@ -802,8 +862,8 @@ function M.paint(buf, ns, raw, index, cols, rows, levels)
   if #raw < base + stride then return false, ("frame %d is past the end of the payload"):format(index) end
 
   local geo = M.geometry()
-  if not geo.chars then return paint_half(buf, ns, raw, base, cols, rows, levels), nil end
-  if not paint_cells(buf, ns, raw, base, cols, rows, levels, geo) then
+  if not geo.chars then return paint_half(buf, ns, raw, base, cols, rows, levels, at), nil end
+  if not paint_cells(buf, ns, raw, base, cols, rows, levels, geo, at) then
     return false, "the canvas buffer refused the frame's lines"
   end
   return true, nil
