@@ -50,6 +50,17 @@ local function expand(spec)
   return vim.fs.normalize(spec, { expand_env = not as_it_is(spec) })
 end
 
+---What `typed` names when it starts with a folder or file really called `$NAME` or `%NAME%`: the absolute path, to be
+---expanded no further. nil when there is none, or when the image in that folder is not there.
+---@param typed string
+---@return string|nil
+function M.literal(typed)
+  local root, rest = split_existing(typed)
+  if not typed:sub(1, #typed - #rest):find("[$%%]") then return nil end
+  if rest ~= "" and not rest:find("[*?%[]") then return nil end
+  return root .. rest
+end
+
 ---Does `spec` name a set of files (a glob or a directory) rather than one file?
 ---@param spec string|nil
 ---@return boolean
