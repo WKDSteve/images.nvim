@@ -33,6 +33,12 @@ return {
     },
     { keys = "v", note = "v: a keyboard selection" },
     { keys = "lllljj", note = "four cells right, two down" },
+    {
+      lua = [[local select, rect = require("images.zen").selection()
+        local cell = { w = select.rect.w / select.box.cols, h = select.rect.h / select.box.rows }
+        _G.marked, _G.cell = rect, cell]],
+      note = "what is marked, in pixels, and how large a cell is on the picture",
+    },
     { keys = "<CR>", note = "<CR>: the box is taken" },
     {
       -- a person sees the preview before `w`; and two stand-ins at once lose log lines on Windows
@@ -59,11 +65,39 @@ return {
       note = "hello.redacted.png beside the source",
     },
     {
+      expect = [[(function()
+        if not _G.real.magick then return true end
+        local source, copy = _G.rgb(_G.desk_root .. "/assets/hello.png"), _G.rgb(_G.desk_root .. "/assets/hello.redacted.png")
+        _G.eq(#copy, 160 * 48 * 3)
+        -- the marked part with one cell around it, cut off at the edge of the picture
+        local left = math.max(0, _G.marked.x - math.ceil(_G.cell.w))
+        local top = math.max(0, _G.marked.y - math.ceil(_G.cell.h))
+        local right = math.min(159, _G.marked.x + _G.marked.w - 1 + math.ceil(_G.cell.w))
+        local bottom = math.min(47, _G.marked.y + _G.marked.h - 1 + math.ceil(_G.cell.h))
+        local covered = 0
+        for y = 0, 47 do
+          for x = 0, 159 do
+            local at = (y * 160 + x) * 3
+            local was, is = source:sub(at + 1, at + 3), copy:sub(at + 1, at + 3)
+            local inside = x >= left and x <= right and y >= top and y <= bottom
+            if inside and was ~= "\0\0\0" then covered = covered + 1 end
+            if is ~= (inside and "\0\0\0" or was) then
+              error(("pixel %d,%d (%s the box %d,%d %d,%d) is %s, was %s"):format(x, y, inside and "in" or "outside",
+                left, top, right, bottom, vim.inspect(is), vim.inspect(was)), 0)
+            end
+          end
+        end
+        return covered > 0
+      end)()]],
+      timeout = 30000,
+      note = "in the copy the marked part and one cell around it are black, every other pixel is as before",
+    },
+    {
       expect = [[_G.eq(vim.fn.getfsize(_G.desk_root .. "/assets/hello.png"), 650)]],
       note = "the source is untouched",
     },
   },
   manual = {
-    "Once in WezTerm: the black box covers the marked part in the redacted copy, with its padding",
+    "Once in WezTerm: the box marked with the mouse sits on the screen where it was drawn",
   },
 }
