@@ -292,8 +292,8 @@ the wider one may know a document the narrower one never saw. A filetree.nvim th
 roots it shows (before `User FiletreeRoots`) stands for the working directory, scanned again after
 `:cd`. Folders `node_modules`, `target`, `dist`, `build` and those of version control and tools (`.git`,
 `.hg`, `.svn`, `.jj`, `.cache`, `.venv`, `.tox`, `.direnv`) are not entered, other dot folders (`.github`)
-are, and the home folder or the top of a drive is not scanned at all. A walk that is cut short (more than 50,000 entries, a folder or a file that cannot be read, a text over 16 MiB that is no data) names **no** orphan
-at all: a link it did not read would make an image look unlinked. An unreadable folder is named in one message,
+are, and the home folder or the top of a drive is not scanned at all. A walk that is cut short (more than 50,000 entries, a folder or a file that cannot be read, a linked folder whose target is not scanned, a text over 16 MiB that is no data) names **no** orphan
+at all: a link it did not read would make an image look unlinked. An unreadable or linked folder is named in one message,
 not again after every written document; "Look for unreferenced images again" repeats it.
 
 **Two actions** come with the badge, in the menu of the tree (and on a key, when `tree.keys` names one):
