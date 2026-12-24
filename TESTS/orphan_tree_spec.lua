@@ -110,6 +110,13 @@ return function(H)
   H.eq(rels(index.scan_sync(odd).orphans), "odd/assets/left.png", "brackets with a title, #, % and parentheses")
   vim.fn.delete(odd, "rf")
 
+  -- a link that is typed but not written yet counts: the image was pasted a moment ago
+  local open = vim.fn.bufadd(root .. "/doc.md")
+  vim.fn.bufload(open)
+  vim.api.nvim_buf_set_lines(open, 0, 0, false, { "![new](assets/b.png)" })
+  H.eq(rels(index.scan_sync(root).orphans), "sub/assets/f.png", "linked in a buffer with unsaved changes")
+  vim.api.nvim_buf_delete(open, { force = true })
+
   -- a second scan reads no document again; a written one is read, and only that one
   local read_before = index.stats.docs_read
   H.eq(rels(index.scan_sync(root).orphans), "assets/b.png\nsub/assets/f.png", "the same answer from the cache")
