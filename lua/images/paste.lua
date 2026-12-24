@@ -431,39 +431,15 @@ local function ensure_dir(dir)
   return false, res and res.action or "cancelled"
 end
 
---- Move `src` to `dst`. `fs_rename` fails across drive boundaries (EXDEV, the
---- normal case on Windows between the temp and project drives) — then it
---- stages a copy of `src` next to `dst` (same directory, so guaranteed the
---- same volume) and `fs_rename`s *that* into place, rather than
---- `fs_copyfile`ing straight over `dst`.
----
---- That staging step is what makes this atomic even across the EXDEV case:
---- `fs_copyfile` overwrites its target in place, non-atomically — anything
---- that interrupts it mid-copy (Neovim killed, disk full, an AV/EDR lock)
---- leaves a truncated or mixed-bytes `dst` behind. Copying into a same-
---- volume staging file first confines that exact risk to the staging file,
---- which is disposable; `dst` itself is only ever touched by the final
---- `fs_rename`, which is atomic by definition (POSIX `rename(2)`; Windows'
---- `MoveFileEx` with `MOVEFILE_REPLACE_EXISTING`, which is what `fs_rename`
---- uses under `dst` already existing). `M.replace` is the caller this
---- matters for — `dst` there is a real, pre-existing file worth protecting,
---- not a fresh tempname.
+--- Move `src` to `dst`, replacing what is there: see `images.file_replace` for what a plain rename gets
+--- wrong. `M.replace` is the caller this matters for — `dst` there is a real, pre-existing file worth
+--- protecting, not a fresh tempname.
 ---@param src string
 ---@param dst string
 ---@return boolean ok
+---@return string|nil err
 local function move_file(src, dst)
-  if vim.uv.fs_rename(src, dst) then return true end
-
-  local dir = vim.fn.fnamemodify(dst, ":h")
-  local staging = ("%s/.%s.%d.tmp"):format(dir, vim.fn.fnamemodify(dst, ":t"), vim.uv.hrtime())
-  if vim.uv.fs_copyfile(src, staging) then
-    if vim.uv.fs_rename(staging, dst) then
-      pcall(vim.uv.fs_unlink, src)
-      return true
-    end
-    pcall(vim.uv.fs_unlink, staging)
-  end
-  return false
+  return require("images.file_replace").move(src, dst)
 end
 -- Exposed for tests: `vim.uv.fs_rename` is stubbed to force the EXDEV
 -- fallback (no real second drive needed) -- see TESTS/paste_target_spec.lua.
@@ -977,9 +953,10 @@ function M.replace(path)
       notify().warn(err or "replacement failed")
       return
     end
-    if not move_file(tmp, file) then
+    local moved, move_err = move_file(tmp, file)
+    if not moved then
       pcall(vim.uv.fs_unlink, tmp)
-      notify().error("could not replace the file: " .. file)
+      notify().error(("could not replace the file: %s (%s)"):format(file, move_err or "unknown error"))
       return
     end
     if prior then pcall(vim.uv.fs_chmod, file, prior.mode) end
