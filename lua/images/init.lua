@@ -26,6 +26,11 @@ local cursor_state = nil
 ---@type boolean
 local pinned = false
 
+--- Counts what was asked to be displayed, `M.clear` included: a download that
+--- ends after something newer was asked for draws nothing.
+---@type integer
+local request = 0
+
 ---@return Lib.Notify.Notifier
 local function notify()
   return require("lib.nvim.notify").create("[images]")
@@ -96,6 +101,9 @@ end
 ---@param path string absolute or relative path, or an http(s) URL
 ---@return boolean ok
 function M.show(path)
+  request = request + 1
+  local mine = request
+
   ---@param file string
   ---@return boolean ok
   local function display_file(file)
@@ -153,7 +161,13 @@ function M.show(path)
   end
 
   if require("images.remote").is_remote(path) then
+    -- The picture belongs below the link it was asked for. Asked from a dialog
+    -- (`M.list`), the window closes by itself and says nothing about that.
+    local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+    local from_document = vim.bo[buf].buftype == "" and vim.api.nvim_win_get_config(win).relative == ""
     require("images.remote").fetch(path, function(fetched, remote_err)
+      if request ~= mine then return end
+      if from_document and (vim.api.nvim_get_current_win() ~= win or vim.api.nvim_get_current_buf() ~= buf) then return end
       if not fetched then
         notify().error(remote_err or "could not download the remote image")
         return
@@ -201,6 +215,7 @@ function M.gallery(paths, columns)
     return false
   end
 
+  request = request + 1
   guard_capability()
 
   local display = cfg().display
@@ -799,6 +814,7 @@ end
 ---@return nil
 function M.clear()
   pinned = false
+  request = request + 1
   cursor_state = nil
   require("images.zen").close()
   require("images.hover_float").close()
