@@ -1591,6 +1591,8 @@ local function put(view, file, url, waiting)
   view.rect = view.px and require("images.viewport").full(view.px) or nil
   if view.canvas then view.canvas:clear() end
   if vim.api.nvim_buf_is_valid(view.buf) then vim.api.nvim_buf_clear_namespace(view.buf, NOTE_NS, 0, -1) end
+  -- The lines a placeholder sat on would let the wheel scroll under the picture.
+  if not view.canvas then pcall(vim.api.nvim_buf_set_lines, view.buf, 0, -1, false, {}) end
   fit_window(view, view.box)
   -- One picture cannot be taken off the terminal alone. In another tab there
   -- is nothing of this window on screen.
