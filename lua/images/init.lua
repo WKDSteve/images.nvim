@@ -486,7 +486,11 @@ end
 ---@return boolean ok  true = the export was started
 function M.export_set(spec, out, opts)
   local set = require("images.export_set")
-  local files = set.collect(spec)
+  local files, refused = set.collect(spec)
+  if refused then
+    notify().warn(refused)
+    return false
+  end
   if #files == 0 then
     notify().info("no images match " .. spec)
     return false

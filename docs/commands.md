@@ -275,6 +275,9 @@ ignored). Nothing matching is a message, not an empty PDF. Above `export.confirm
 never ask) it asks first, `--yes` skips the question. The target is `--out`, or next to the first image like the
 ranged export. A single existing file is always exported alone, even with `[` in its name.
 
+The part of the path that exists by that very name is taken literally (`[2024] photos/*.png`), only the rest is a
+pattern: `*`, `?`, `[abc]`, `{a,b}` (up to 256 combinations) and `**` for any depth.
+
 ### `:Image ocr [path] [--lang=<code>] [--upscale[=N]]`
 
 Run the image through `tesseract` and open the recognised text in a `markdown`
