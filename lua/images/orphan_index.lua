@@ -164,15 +164,15 @@ function M.targets_in_line(line)
       out[#out + 1] = link.target
     end
   end
-  if line:find("src", 1, true) then
-    for target in line:gmatch('src%s*=%s*"([^"]+)"') do
+  if line:find("[sS][rR][cC]") then -- HTML names have no case
+    for target in line:gmatch('[sS][rR][cC]%s*=%s*"([^"]+)"') do
       out[#out + 1] = target
     end
-    for target in line:gmatch("src%s*=%s*'([^']+)'") do
+    for target in line:gmatch("[sS][rR][cC]%s*=%s*'([^']+)'") do
       out[#out + 1] = target
     end
     -- HTML needs no quotes around a value without spaces
-    for target in line:gmatch("src%s*=%s*([^%s\"'>][^%s\"'>]*)") do
+    for target in line:gmatch("[sS][rR][cC]%s*=%s*([^%s\"'>][^%s\"'>]*)") do
       out[#out + 1] = target
     end
   end

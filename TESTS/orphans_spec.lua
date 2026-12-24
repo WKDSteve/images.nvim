@@ -69,6 +69,8 @@ return function(H)
     ["[pic]: assets/a.png"] = "a.png",
     ['<img src="assets/a.png">'] = "a.png",
     ["<img src=assets/a.png>"] = "a.png",
+    ['<IMG SRC="assets/a.png">'] = "a.png",
+    ["<IMG Src='assets/a.png'>"] = "a.png",
     ["<img src=assets/a.png alt=shot>"] = "a.png",
     ["![[a.png]]"] = "a.png",
   }) do
