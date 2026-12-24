@@ -43,6 +43,8 @@ return function(H)
     cb(moved == true)
   end
   local said, asked, answer = {}, {}, nil
+  local unprompted, typed_left, typed_at_list ---@type boolean|nil, integer|nil, integer|nil
+  local typed ---@type string|nil  keys that come in while the list is shown
   local before = {
     trash = package.loaded["lib.nvim.fs.trash"],
     preload = package.preload["lib.nvim.fs.trash"],
@@ -57,15 +59,18 @@ return function(H)
   package.loaded["lib.nvim.fs.trash"] = bin
   package.loaded["ui.kit"] = {
     select = function(o)
+      typed_at_list = vim.fn.getchar(1)
+      if typed then vim.api.nvim_feedkeys(vim.keycode(typed), "nt", false) end
       o.on_select(o.items[1])
     end,
   }
   vim.notify = function(message, level)
     said[#said + 1] = { message = message, level = level, fast = vim.in_fast_event() }
   end
-  dialog.yesno = function(question, label, cb)
+  dialog.yesno = function(question, label, cb, opts)
     asked[#asked + 1] = question .. " | " .. label
     answer = cb
+    unprompted, typed_left = opts and opts.unprompted, vim.fn.getchar(1)
   end
   vim.uv.fs_unlink = function(path, ...)
     unlinked[#unlinked + 1] = path
@@ -205,6 +210,19 @@ return function(H)
       H.eq(#sent, 0, "the trash is handed nothing")
     end
 
+    -- ── keys typed ahead answer nothing ─────────────────────────────────────
+    write("docs/assets/pic.png")
+    for _, permanent in ipairs({ false, true }) do
+      typed = "l<CR>y"
+      vim.api.nvim_feedkeys(vim.keycode("j<CR>l<CR>"), "nt", false)
+      ask({ permanent = permanent })
+      typed = nil
+      H.eq(typed_at_list, 0, "what was typed during the search picks no image")
+      H.eq(typed_left, 0, "what was typed before the question answers nothing")
+      H.eq(unprompted, true, "and for a moment its letters do not either")
+      answer(false)
+    end
+
     -- ── for good: only on demand, after its own question, and never unasked ───
     write("docs/assets/pic.png")
     ask({ permanent = true })
@@ -229,15 +247,15 @@ return function(H)
 
     -- the safe answer is the first and the default one of the real dialog
     dialog.yesno = before.yesno
-    local confirm, shown = dialog.confirm, nil
-    dialog.confirm = function(o)
+    local real_ask, shown = dialog.ask, nil
+    dialog.ask = function(o)
       shown = o
     end
     vim.api.nvim_list_uis = function()
       return { {} }
     end
     images.orphans({ permanent = true })
-    dialog.confirm = confirm
+    dialog.ask = real_ask
     H.eq(shown and shown.default, 1)
     H.contains(shown and shown.choices or "", "&No\n")
   end)

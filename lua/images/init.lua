@@ -727,17 +727,17 @@ function M.orphans(opts)
     end
 
     local question = permanent and "Delete '%s' for good? It does not go to the trash." or "Move '%s' to the trash?"
-    require("lib.nvim.ui.dialog").yesno(
+    require("images.question").ask(
       question:format(choice.rel),
       permanent and "delete for good" or "move to the trash",
-      delete_if_confirmed,
-      { kind = "danger" }
+      delete_if_confirmed
     )
   end
 
   local k = kit()
   local title = ("%d orphaned image(s)"):format(#orphans)
   if root then title = ("%s, no link below %s"):format(title, vim.fn.fnamemodify(root, ":~")) end
+  require("images.question").drop_typed() -- what was typed during the search picks nothing
   if k and k.select then
     k.select({ items = orphans, title = title, format_item = format_item, on_select = on_pick })
   else

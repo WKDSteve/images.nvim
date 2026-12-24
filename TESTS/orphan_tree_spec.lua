@@ -528,12 +528,16 @@ return function(H)
       send(image, cb)
     end,
   }
-  local confirm, notify = vim.fn.confirm, vim.notify
+  local dialog = require("lib.nvim.ui.dialog")
+  local yesno, notify = dialog.yesno, vim.notify
   local asked, said = {}, {}
-  local answer = 2
-  vim.fn.confirm = function(question)
+  local answer = false
+  local unprompted
+  ---@diagnostic disable-next-line: duplicate-set-field
+  dialog.yesno = function(question, _, cb, opts)
     asked[#asked + 1] = question
-    return answer
+    unprompted = opts and opts.unprompted
+    cb(answer)
   end
   vim.notify = function(message, level)
     said[#said + 1] = { message = message, level = level }
@@ -541,12 +545,13 @@ return function(H)
   delete.run({ { path = root .. "/assets/new.png" } })
   H.eq(#asked, 1, "it asks")
   H.contains(asked[1], "to the trash")
+  H.eq(unprompted, true, "the letters of its buttons wait a moment")
   H.contains(asked[1], "new.png")
   H.ok(vim.uv.fs_stat(root .. "/assets/new.png"), "cancel: the image stays")
   H.ok(decorator.get(root .. "/assets/new.png"), "and its badge")
 
   -- yes: the file goes, the badge goes with it, and no scan was needed for that
-  answer = 1
+  answer = true
   emitted = {}
   local scan_before = tree.last_scan(root)
   local changed_fired = 0
@@ -597,15 +602,17 @@ return function(H)
   -- the same while the question is open
   asked, said = {}, {}
   local late_doc
-  vim.fn.confirm = function(question)
+  ---@diagnostic disable-next-line: duplicate-set-field
+  dialog.yesno = function(question, _, cb)
     asked[#asked + 1] = question
     late_doc = write("later.md", "![t](assets/third.png)\n")
-    return 1
+    cb(true)
   end
   delete.run({ { path = root .. "/assets/third.png" } })
-  vim.fn.confirm = function(question)
+  ---@diagnostic disable-next-line: duplicate-set-field
+  dialog.yesno = function(question, _, cb)
     asked[#asked + 1] = question
-    return answer
+    cb(answer)
   end
   H.eq(#asked, 1, "it asked")
   H.ok(vim.uv.fs_stat(root .. "/assets/third.png"), "linked while the question was open: not deleted")
@@ -628,7 +635,7 @@ return function(H)
   H.ok(vim.wait(5000, function()
     return decorator.get(root .. "/assets/m4.png") ~= nil
   end, 5))
-  asked, said, sent, answer = {}, {}, {}, 1
+  asked, said, sent, answer = {}, {}, {}, true
   local works, judged_ms = send, tree.JUDGED_MS
   tree.JUDGED_MS = -1 -- every image is judged anew, as after a slow trash
   send = function(image, cb)
@@ -694,7 +701,7 @@ return function(H)
 
   -- with a tree that has a trash: the tree asks and deletes, images.nvim asks nothing
   asked, said = {}, {}
-  local handed = {}
+  local handed, typed_left = {}, nil
   local trash_ok = false
   local third = root .. "/assets/third.png"
   local restore_filetree = package.loaded["filetree"]
@@ -707,6 +714,7 @@ return function(H)
         end,
         -- what the delete key of the tree does: it asks, trashes, and says that files changed
         delete_current = function(opts)
+          typed_left = vim.fn.getchar(1)
           handed[#handed + 1] = table.concat(opts.paths, ",")
           if not trash_ok then return end
           for _, image in ipairs(opts.paths) do
@@ -717,7 +725,9 @@ return function(H)
       }
     end,
   }
+  vim.api.nvim_feedkeys(vim.keycode("l<CR>"), "nt", false) -- typed while the image was judged
   delete.run({ { path = third }, { path = root .. "/assets/a.png" } })
+  H.eq(typed_left, 0, "and cannot answer the question of the tree")
   H.eq(table.concat(handed, "\n"), third, "the trash of the tree is handed the unreferenced image, and only that")
   H.eq(#asked, 0, "the tree asks in its own words")
   H.ok(decorator.get(third), "a delete the tree did not do (the person said no) keeps the badge")
@@ -801,7 +811,7 @@ return function(H)
   said = {}
   again.run({})
   H.contains(said[1].message, "no tree shows the badges")
-  vim.fn.confirm, vim.notify = confirm, notify
+  dialog.yesno, vim.notify = yesno, notify
 
   -- keys, and no actions at all
   H.ok(tree.register({ keys = { delete = "gD" } }))
