@@ -204,6 +204,7 @@ function _G.boot(opts)
   -- gio or trash-cli has none
   if trash == "folder" then _G.trash_is_a_folder() end
   if trash == "none" then
+    package.loaded["lib.nvim.fs.trash.recycle_bin"] = {} -- the double loses nothing, on Windows neither
     require("lib.nvim.fs.trash").trash = function(path, cb)
       cb(vim.uv.fs_rename(path, _G.bin .. "/" .. vim.fn.fnamemodify(path, ":t")) == true)
     end

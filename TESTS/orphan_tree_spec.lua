@@ -524,6 +524,8 @@ return function(H)
     cb(vim.uv.fs_rename(image, bin .. vim.fs.basename(image)) == true)
   end
   local trash_before = package.loaded["lib.nvim.fs.trash"]
+  local bin_before = package.loaded["lib.nvim.fs.trash.recycle_bin"]
+  package.loaded["lib.nvim.fs.trash.recycle_bin"] = {} -- the double loses nothing, on Windows neither
   package.loaded["lib.nvim.fs.trash"] = {
     trash = function(image, cb)
       sent[#sent + 1] = image
@@ -657,9 +659,9 @@ return function(H)
   end, { "m1", "m2", "m3", "m4" }))
   H.ok(
     vim.wait(5000, function()
-      return #said == 2
+      return #said == 3
     end, 5),
-    "both are said once: " .. vim.inspect(said)
+    "each is said once: " .. vim.inspect(said)
   )
   tree.JUDGED_MS, send = judged_ms, works
   H.eq(#asked, 1, "one question for all")
@@ -667,7 +669,11 @@ return function(H)
   H.contains(said[1].message, "1 image is linked by now")
   H.contains(
     said[2].message,
-    "not moved to the trash: m2.png (no such device), m4.png (it has changed since it was looked at), left where it is; `:Image! orphans`"
+    "not moved to the trash: m2.png (no such device), left where it is; `:Image! orphans` deletes for good"
+  )
+  H.contains(
+    said[3].message,
+    "not moved to the trash: m4.png (it has changed since it was looked at), left where it is; `:Image orphans` looks again"
   )
   H.eq(vim.uv.fs_stat(root .. "/assets/m1.png"), nil)
   for _, name in ipairs({ "m2", "m3", "m4" }) do
@@ -675,7 +681,40 @@ return function(H)
     vim.uv.fs_unlink(root .. "/assets/" .. name .. ".png")
   end
   vim.uv.fs_unlink(root .. "/meanwhile.md")
-  package.loaded["lib.nvim.fs.trash"] = trash_before
+  -- without a sure trash: nothing is asked; and one that the trash of lib.nvim kept under another name
+  write("assets/m5.png")
+  tree.rescan()
+  H.ok(vim.wait(5000, function()
+    return decorator.get(root .. "/assets/m5.png") ~= nil
+  end, 5))
+  asked, said, sent = {}, {}, {}
+  local orphans = require("images.orphans")
+  local without_trash = orphans.without_trash
+  ---@diagnostic disable-next-line: duplicate-set-field
+  orphans.without_trash = function()
+    return "no bin"
+  end
+  delete.run({ { path = root .. "/assets/m5.png" } })
+  H.searched()
+  orphans.without_trash = without_trash
+  H.eq(#asked, 0, "no question about a trash that is not there")
+  H.contains((said[1] or {}).message or "", "no trash for m5.png (no bin), left where it is; `:Image! orphans` deletes for good")
+  asked, said = {}, {}
+  local kept = root .. "/assets/m5.png.keep-1-2"
+  send = function(image, cb)
+    vim.uv.fs_rename(image, kept)
+    cb(false, "nobody can tell", { ok = false, path = kept })
+  end
+  delete.run({ { path = root .. "/assets/m5.png" } })
+  H.ok(vim.wait(5000, function()
+    return #said == 1
+  end, 5))
+  send = works
+  H.contains(said[1].message, "not moved to the trash: m5.png (nobody can tell), it lies at " .. kept .. " now")
+  H.falsy(said[1].message:find("left where", 1, true))
+  H.eq(decorator.get(root .. "/assets/m5.png"), nil, "the tree is told that it is not there any more")
+  vim.uv.fs_unlink(kept)
+  package.loaded["lib.nvim.fs.trash"], package.loaded["lib.nvim.fs.trash.recycle_bin"] = trash_before, bin_before
   tree.rescan()
   H.ok(vim.wait(5000, function()
     return decorator.get(root .. "/assets/m4.png") == nil

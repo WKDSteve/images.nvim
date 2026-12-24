@@ -178,36 +178,105 @@ local function other_file(path, stamp)
   if now ~= stamp then return "it has changed since it was looked at" end
 end
 
---- How to delete for good, for the message about a file the trash did not take.
+--- Where the mounted file systems are listed (WSL).
+M.MOUNTS = "/proc/mounts"
+
+--- Whether `path` lies on a drive of Windows, seen from WSL.
+---@param path string
+---@return boolean
+local function on_windows_drive(path)
+  local best, windows = "", false
+  local list = io.open(M.MOUNTS, "r")
+  if not list then return vim.startswith(path, "/mnt/") end
+  for line in list:lines() do
+    local at, kind = line:match("^%S+ (%S+) (%S+)")
+    at = at and at:gsub("\\(%d%d%d)", function(octal)
+      return string.char(tonumber(octal, 8))
+    end)
+    if at and #at >= #best and vim.startswith(path .. "/", (at:gsub("/*$", "/"))) then
+      best, windows = at, kind == "9p" or kind == "drvfs" or kind == "virtiofs"
+    end
+  end
+  list:close()
+  return windows
+end
+
+--- Why it is not sure that the file at `path` gets into a trash, nil when nothing speaks against it.
+---
+--- Windows deletes for good, and calls it a success, where a drive has no Recycle Bin. A lib.nvim with
+--- `fs.trash.recycle_bin` looks after that itself and leaves the file. For one without, this asks what can be told
+--- without starting a program: the file must lie on a drive of its own letter that has the folder of a bin. That says
+--- nothing about a bin that is switched off, or too small for the file.
+---@param path string absolute path
+---@return string|nil why
+function M.without_trash(path)
+  if pcall(require, "lib.nvim.fs.trash.recycle_bin") then return nil end
+  if require("lib.nvim.cross.platform.is_wsl")() then
+    return on_windows_drive(vim.uv.fs_realpath(path) or path)
+        and "it lies on a drive of Windows, whose Recycle Bin cannot be reached from here"
+      or nil
+  end
+  if not require("lib.nvim.cross.platform.is_windows")() then return nil end
+  local real = (vim.uv.fs_realpath(path) or ""):gsub("\\", "/")
+  local drive = real:match("^%a:")
+  if not drive then return "it lies on no drive of this computer" end -- `//server/share`, also behind a letter
+  local file, top = vim.uv.fs_stat(real), vim.uv.fs_stat(drive .. "/")
+  local bin = vim.uv.fs_stat(drive .. "/$Recycle.Bin")
+  if not (file and top and file.dev == top.dev and bin and bin.type == "directory") then
+    return "no Recycle Bin was found on its drive"
+  end
+end
+
+--- What became of a file that was not deleted, when it is not simply still there.
+---@class Images.OrphanLeft
+---@field changed? boolean  it is not the file that was looked at
+---@field at? string        where it lies now, when that is another place
+
+--- What to do about a file that was not moved or deleted, to go behind the message about it ("" for nothing).
+---@param path string
+---@param left? Images.OrphanLeft
 ---@return string
-function M.for_good()
-  return ("left where it is; `:%s! orphans` deletes for good"):format(require("images.config").get().command or "Image")
+function M.advice(path, left)
+  local command = require("images.config").get().command or "Image"
+  if left and left.at then return ("it lies at %s now"):format(left.at) end
+  if not vim.uv.fs_lstat(path) then return "" end
+  if left and left.changed then return ("left where it is; `:%s orphans` looks again"):format(command) end
+  return ("left where it is; `:%s! orphans` deletes for good"):format(command)
 end
 
 --- Move an orphaned image file to the trash of the system (`lib.nvim.fs.trash`). There is no way from here to a
---- delete for good: without a trash, or when it fails, the file stays.
----
---- On Windows the program reports success also where a drive has no Recycle Bin and the file is deleted for good.
---- That is not told apart here.
+--- delete for good: without a trash, or when it fails, the file stays, see `M.without_trash` for Windows.
 ---@param path string absolute path
 ---@param stamp string|nil `M.stamp` of the file when it was judged
----@param cb fun(ok: boolean, err: string|nil) called later, on the main loop
+---@param cb fun(ok: boolean, err: string|nil, left: Images.OrphanLeft|nil) called later, on the main loop
 function M.trash(path, stamp, cb)
   local answered = false
-  local answer = vim.schedule_wrap(function(ok, err)
+  ---@param result? { no_trash?: string, path?: string }  from a lib.nvim that tells it
+  local answer = vim.schedule_wrap(function(ok, err, result, changed)
     if answered then return end
     answered = true
     if ok and vim.uv.fs_lstat(path) then
       ok, err = false, "the trash reported success, but the file is still there"
     end
     if ok then return cb(true) end
-    cb(false, (vim.trim(tostring(err or "unknown error")):gsub("%s*[\r\n]+%s*", " ")))
+    local left = { changed = changed }
+    local at = type(result) == "table" and result.path or nil
+    if
+      type(at) == "string" and vim.fs.normalize(at, { expand_env = false }) ~= vim.fs.normalize(path, { expand_env = false })
+    then
+      left.at = at
+    end
+    cb(false, (vim.trim(tostring(err or "unknown error")):gsub("%s*[\r\n]+%s*", " ")), left)
   end)
   local why = other_file(path, stamp)
+  if why then return answer(false, why, nil, true) end
+  why = M.without_trash(path)
   if why then return answer(false, why) end
   local found, trash = pcall(require, "lib.nvim.fs.trash")
   if not found or type(trash) ~= "table" or type(trash.trash) ~= "function" then return answer(false, "lib.nvim has no trash") end
-  local ran, err = pcall(trash.trash, path, answer)
+  local ran, err = pcall(trash.trash, path, function(ok, reason, result)
+    answer(ok, reason, result)
+  end)
   if not ran then answer(false, err) end
 end
 
@@ -221,9 +290,10 @@ end
 ---@param stamp string|nil `M.stamp` of the file when it was judged
 ---@return boolean ok
 ---@return string|nil err
+---@return Images.OrphanLeft|nil left
 function M.delete(path, stamp)
   local why = other_file(path, stamp)
-  if why then return false, why end
+  if why then return false, why, { changed = true } end
   local call_ok, unlink_ok, err_msg = pcall(vim.uv.fs_unlink, path)
   if not call_ok then return false, tostring(unlink_ok) end
   if not unlink_ok then return false, err_msg or "unknown error" end

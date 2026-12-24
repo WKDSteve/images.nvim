@@ -696,20 +696,21 @@ function M.orphans(opts)
   ---@param choice Images.Orphan
   local function remove(choice)
     if permanent then
-      local ok, err = require("images.orphans").delete(choice.path, choice.stamp)
+      local ok, err, left = require("images.orphans").delete(choice.path, choice.stamp)
       if ok then
         notify().info("deleted for good: " .. choice.rel)
       else
-        notify().error(("could not delete: %s (%s)"):format(choice.rel, err))
+        local advice = left and require("images.orphans").advice(choice.path, left) or ""
+        notify().error(("could not delete: %s (%s)%s"):format(choice.rel, err, advice ~= "" and ", " .. advice or ""))
       end
       return
     end
-    require("images.orphans").trash(choice.path, choice.stamp, function(ok, err)
+    require("images.orphans").trash(choice.path, choice.stamp, function(ok, err, left)
       if ok then
         notify().info("moved to the trash: " .. choice.rel)
       else
-        local hint = vim.uv.fs_lstat(choice.path) and ", " .. require("images.orphans").for_good() or ""
-        notify().error(("not moved to the trash: %s (%s)%s"):format(choice.rel, err, hint))
+        local advice = require("images.orphans").advice(choice.path, left)
+        notify().error(("not moved to the trash: %s (%s)%s"):format(choice.rel, err, advice ~= "" and ", " .. advice or ""))
       end
     end)
   end
@@ -717,6 +718,12 @@ function M.orphans(opts)
   ---@param choice Images.Orphan|nil
   local function on_pick(choice)
     if not choice then return end
+    local without = not permanent and require("images.orphans").without_trash(choice.path)
+    if without then
+      local advice = require("images.orphans").advice(choice.path)
+      notify().warn(("no trash for %s (%s), %s"):format(choice.rel, without, advice))
+      return
+    end
 
     ---@param confirmed boolean
     local function delete_if_confirmed(confirmed)

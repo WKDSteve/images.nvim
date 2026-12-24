@@ -543,13 +543,27 @@ function M.delete(paths)
   ---@param targets string[]
   ---@param stamps table<string, string>
   local function move(targets, stamps)
-    local moved, stale, left, failed = 0, 0, 0, {}
+    local moved, stale, left = 0, 0, 0
+    local failed, advices = {}, {} ---@type table<string, string[]>, string[]
+    ---@param path string
+    ---@param err string
+    ---@param what? Images.OrphanLeft
+    local function fail(path, err, what)
+      local advice = orphans.advice(path, what)
+      if what and what.at then moved = moved + 1 end -- the tree shows it in its old place
+      if not failed[advice] then
+        failed[advice] = {}
+        advices[#advices + 1] = advice
+      end
+      table.insert(failed[advice], ("%s (%s)"):format(vim.fs.basename(path), err))
+    end
     local unused, still, judged_at
     local function finish()
       say_stale(stale)
       if left > 0 then say(("%d image%s not moved"):format(left, left == 1 and "" or "s"), vim.log.levels.WARN) end
-      if failed[1] then
-        say(("not moved to the trash: %s, %s"):format(table.concat(failed, ", "), orphans.for_good()), vim.log.levels.WARN)
+      for _, advice in ipairs(advices) do
+        local names = table.concat(failed[advice], ", ")
+        say(("not moved to the trash: %s%s"):format(names, advice ~= "" and ", " .. advice or ""), vim.log.levels.WARN)
       end
       if moved == 0 then return end
       M.prune()
@@ -565,11 +579,11 @@ function M.delete(paths)
           stale = stale + 1
           return step(at + 1)
         end
-        orphans.trash(path, stamps[path], function(ok, err)
+        orphans.trash(path, stamps[path], function(ok, err, what)
           if ok then
             moved = moved + 1
           else
-            failed[#failed + 1] = ("%s (%s)"):format(vim.fs.basename(path), err)
+            fail(path, err, what)
           end
           step(at + 1)
         end)
@@ -604,6 +618,22 @@ function M.delete(paths)
       if not ok then say("the trash of the tree failed: " .. tostring(err), vim.log.levels.WARN) end
       return
     end
+    local sure, reasons = {}, {}
+    for _, path in ipairs(targets) do
+      local why = orphans.without_trash(path)
+      if why then
+        reasons[#reasons + 1] = ("%s (%s)"):format(vim.fs.basename(path), why)
+      else
+        sure[#sure + 1] = path
+      end
+    end
+    if reasons[1] then
+      local rest = #reasons > MAX_NAMES and (" and %d more"):format(#reasons - MAX_NAMES) or ""
+      local names = table.concat(vim.list_slice(reasons, 1, MAX_NAMES), ", ")
+      say(("no trash for %s%s, %s"):format(names, rest, orphans.advice(targets[1])), vim.log.levels.WARN)
+    end
+    targets = sure
+    if #targets == 0 then return end
     local names, stamps = {}, {}
     for _, path in ipairs(targets) do
       if #names < MAX_NAMES then names[#names + 1] = "  " .. vim.fs.basename(path) end
