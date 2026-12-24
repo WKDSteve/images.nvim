@@ -211,7 +211,7 @@ touched a lot of images, not on every save.
 - **Asked** are all Markdown and HTML files below it, documents with unsaved
   changes and the open buffer: Markdown links and reference definitions, `src`,
   `srcset`, `href` and `poster` in HTML, `![[name.png]]`, escaped names
-  (`my%20pic.png`). Folders `node_modules`, `target`, `dist`, `build` and those of version
+  (`my%20pic.png`), and any quoted path (`import x from "./a.png"`). Folders `node_modules`, `target`, `dist`, `build` and those of version
   control and tools (`.git`, `.cache`, `.venv`, …) are not entered. Source code is not read.
 - **A name in the text is enough** in `.mdx`, `.qmd` and `.rmd` documents, whatever refers
   to it (`import`, `require`, a component, a shortcode, a code chunk, an alias such as `@/…`),
