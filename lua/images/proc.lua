@@ -126,7 +126,8 @@ function M.sync(argv, opts)
   return res, res.code == 124
 end
 
---- Async `vim.system` for an argv, with the limits and the timeout.
+--- Async `vim.system` for an argv, with the limits and the timeout. `on_exit` is called exactly once, also
+--- for a program that could not be started (code -1, the reason in `stderr`; the return value is nil then).
 ---@param argv string[]
 ---@param opts table|nil
 ---@param on_exit fun(result: vim.SystemCompleted)
@@ -135,7 +136,12 @@ function M.async(argv, opts, on_exit)
   local ok, obj = pcall(vim.system, M.magick(argv), M.opts(opts), function(res)
     on_exit(M.settle(res))
   end)
-  return ok and obj or nil
+  if ok then return obj end
+  -- No process, no exit: whoever waits for `on_exit` would wait for good.
+  vim.schedule(function()
+    on_exit({ code = -1, signal = 0, stdout = "", stderr = tostring(obj) })
+  end)
+  return nil
 end
 
 return M

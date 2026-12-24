@@ -157,7 +157,7 @@ function M.collect_async(path, callback)
     answer(nil)
     return
   end
-  if not require("images.proc").async(identify_argv(path), { text = true }, answer) then answer(nil) end
+  require("images.proc").async(identify_argv(path), { text = true }, answer)
 end
 
 --- Metadata as lines, ready to display.
