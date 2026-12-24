@@ -1787,13 +1787,14 @@ end
 --- Where `gs` writes the part `rect` of `original`: next to it (or in `dir`), named
 --- `<stem>.crop-<x>-<y>-<w>x<h>.png`, with `-2`, `-3`, ... added when that file
 --- exists already -- a save never overwrites anything.
+--- In `dir` only `~` and environment variables are replaced, the rest is the name itself.
 ---@param original string
 ---@param rect Images.Viewport.Rect
 ---@param dir string|nil
 ---@return string path
 function M.save_target(original, rect, dir)
   local folder = vim.fs.dirname(original)
-  if type(dir) == "string" and dir ~= "" then folder = M.resolve_name(vim.fn.expand(dir), original) end
+  if type(dir) == "string" and dir ~= "" then folder = M.resolve_name(require("lib.nvim.cross.fs.expand_path")(dir), original) end
   local stem = vim.fn.fnamemodify(original, ":t:r")
   return M.free_name(("%s/%s.crop-%d-%d-%dx%d.png"):format(folder, stem, rect.x, rect.y, rect.w, rect.h))
 end
