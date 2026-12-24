@@ -85,6 +85,7 @@ return function(H)
     ---@diagnostic disable-next-line: duplicate-set-field
     exe.exists = function(name)
       if name == "magick" then return has_magick end
+      if name == "convert" then return false end -- ImageMagick 6
       return real_exists(name)
     end
     local function spy(level)
@@ -127,6 +128,7 @@ return function(H)
     ---@diagnostic disable-next-line: duplicate-set-field
     exe.exists = function(name)
       if name == "magick" then return magick_present end
+      if name == "convert" then return false end -- ImageMagick 6
       return real_exists(name)
     end
     ---@diagnostic disable-next-line: duplicate-set-field
@@ -276,7 +278,7 @@ return function(H)
   -- ── run: an unknown language reports what IS installed ───────────────────
   H.ok(#ocr.languages() > 0, "tesseract reports at least one installed language")
 
-  if vim.fn.executable("magick") == 0 then
+  if not require("images.proc").has_magick() then
     -- No way to produce an image with known text in it, so the recognition
     -- itself cannot be asserted on -- only guessed at, which is worse than
     -- skipping.
@@ -293,20 +295,23 @@ return function(H)
   -- a hard sample. A small or noisy image would make this spec flaky for
   -- reasons that have nothing to do with the code under test.
   local made = vim
-    .system({
-      "magick",
-      "-size",
-      "600x160",
-      "xc:white",
-      "-pointsize",
-      "72",
-      "-fill",
-      "black",
-      "-annotate",
-      "+30+100",
-      "NEOVIM",
-      img,
-    }, { text = true })
+    .system(
+      require("images.proc").magick({
+        "magick",
+        "-size",
+        "600x160",
+        "xc:white",
+        "-pointsize",
+        "72",
+        "-fill",
+        "black",
+        "-annotate",
+        "+30+100",
+        "NEOVIM",
+        img,
+      }),
+      { text = true }
+    )
     :wait()
   if made.code ~= 0 or not vim.uv.fs_stat(img) then
     -- ImageMagick without a usable font cannot render the sample; that is a

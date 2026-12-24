@@ -188,7 +188,7 @@ end
 ---@return nil
 local function upscale(input, factor, on_ready)
   local function noop() end
-  if not require("lib.nvim.cross.executable").exists("magick") then
+  if not require("images.proc").has_magick() then
     return on_ready(input, noop, "`ocr.upscale` needs ImageMagick (`magick` not found); the image was read at its original size")
   end
 

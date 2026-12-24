@@ -6,6 +6,15 @@ return function(H)
   local proc = require("images.proc")
   local prev = config.get()
 
+  -- The argv below are those of ImageMagick 7, whatever this machine has.
+  local executable = require("lib.nvim.cross.executable")
+  local real_exists = executable.exists
+  local installed = { magick = true }
+  ---@diagnostic disable-next-line: duplicate-set-field
+  executable.exists = function(name)
+    return installed[name] == true
+  end
+
   -- Defaults: limits right after the binary name, the rest of the argv untouched and in order.
   config.setup({})
   local argv = proc.magick({ "magick", "in.png", "-resize", "50%", "out.png" })
@@ -34,6 +43,32 @@ return function(H)
   H.contains(joined, "-limit time 5", "configured time limit")
   config.setup({ process = { magick_memory = false, magick_time_s = false } })
   H.eq(table.concat(proc.magick({ "magick", "a.png", "b.png" }), " "), "magick a.png b.png", "false leaves both limits off")
+
+  -- ImageMagick 6 (Debian 12, Ubuntu 24.04 and older) has no `magick`: `convert` and `identify` are its programs.
+  config.setup({ process = { magick_memory = "64MiB", magick_time_s = false } })
+  installed = { convert = true, identify = true }
+  if vim.fn.has("win32") == 0 then
+    H.ok(proc.has_magick(), "version 6 counts as installed")
+    H.eq(
+      table.concat(proc.magick({ "magick", "a.png", "b.png" }), " "),
+      "convert -limit memory 64MiB -limit map 64MiB a.png b.png",
+      "version 6: convert, with the limits"
+    )
+    H.eq(
+      table.concat(proc.magick({ "magick", "identify", "a.png" }), " "),
+      "identify -limit memory 64MiB -limit map 64MiB a.png",
+      "version 6: the subcommand is a program of its own"
+    )
+    installed.magick = true
+    H.eq(proc.magick({ "magick", "a.png" })[1], "magick", "version 7 comes first")
+  else
+    H.falsy(proc.has_magick(), "convert.exe of Windows is not ImageMagick")
+  end
+  installed = { convert = true }
+  H.falsy(proc.has_magick(), "a convert without identify is something else")
+  installed = {}
+  H.falsy(proc.has_magick(), "neither: not installed")
+  executable.exists = real_exists
 
   -- Only magick argv are touched.
   H.eq(proc.magick({ "tesseract", "a.png" })[1], "tesseract", "another program's argv is returned as it is")

@@ -67,7 +67,8 @@ For `:Image paste` additionally:
     Linux     wl-paste (Wayland) or xclip (X11)
 
                                                              *images-magick*
-ImageMagick (`magick` on PATH) appears in two roles. As an IMPROVEMENT it
+ImageMagick (`magick` on PATH; on Linux and macOS also `convert` and
+`identify` of version 6) appears in two roles. As an IMPROVEMENT it
 adds `:Image info`'s dimensions and `:Image compare`'s relative scaling; its
 absence degrades the result rather than removing the command. As a
 REQUIREMENT it has no fallback at all:
@@ -1057,7 +1058,8 @@ The image does not disappear ~
     always returns null.
 
 An .svg says "ImageMagick (`magick` not found)" ~
-    Install ImageMagick and make sure `magick` is on PATH — WezTerm cannot
+    Install ImageMagick and make sure `magick` is on PATH (on Linux and macOS
+    `convert` and `identify` of version 6 do as well) — WezTerm cannot
     decode SVG itself, so there is no fallback for this one format.
 
 A URL says "remote images are disabled" ~
