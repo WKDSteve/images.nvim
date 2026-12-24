@@ -270,6 +270,9 @@ flowchart LR
 What counts:
 
 - A **document** is a Markdown or HTML file (`.md`, `.markdown`, `.mdx`, `.qmd`, `.rmd`, `.html`, `.htm`).
+- In style sheets, `.rst`, `.adoc`, `.tex` and `.ipynb` files, in the front matter of a document and in
+  addresses of the project's own repository at GitHub, the **name** of the image is enough, see
+  [commands.md](../commands.md#image-orphans).
 - A **paste folder** is `<folder of a document>/<paste.dir>` (the folder itself when `paste.dir` is
   empty), and a folder beside the document that `paste.existing_dir_names` names (`Resources`). Only images directly in a paste folder are judged: an icon somewhere else that the code loads
   is unlinked for a good reason.

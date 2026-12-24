@@ -333,7 +333,9 @@ Calling |images.setup()| is optional when using `opts`.
                         directory or the document's folder) links anymore,
                         and offer to delete one. Only considers images in
                         those folders, the ones this plugin itself writes
-                        into. In doubt an image is in use: when the
+                        into. In doubt an image is in use: its name
+                        in a style sheet, an .rst, .adoc, .tex or .ipynb file
+                        or in front matter is enough, and when the
                         project cannot be read to the end, nothing is offered
                         and the message says why.
                         Deletion always asks for confirmation first.
