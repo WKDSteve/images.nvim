@@ -116,33 +116,18 @@ return function(H)
     vim.uv.fs_unlink(root .. "/other/shown.png")
   end
 
-  -- ── the folders a paste prefers to paste.dir (paste.existing_dir_names) ───
-  write("docs/resources/res.png")
-  write("docs/resources/used.png")
-  write("docs/Ressourcen/zwei.png")
-  write("docs/Pictures/no.png")
-  local with_resources = write("docs/other.md", "![](resources/used.png)\n")
-  local all = "|" .. found() .. "|"
-  H.contains(all, "|resources/res.png|", "a Resources folder is searched, in any case")
-  H.contains(all, "|Ressourcen/zwei.png|", "and every other one of that list")
-  H.contains(all, "|assets/left.png|", "paste.dir as well")
-  H.falsy(all:find("used.png", 1, true), "a linked image there is in use")
-  H.falsy(all:find("no.png", 1, true), "another folder is not searched")
-  local badges = index.scan_sync(root).orphans
-  H.ok(badges[root .. "/docs/resources/res.png"], "the badges of the tree know the folder too")
-  H.falsy(badges[root .. "/docs/resources/used.png"])
-  H.falsy(badges[root .. "/docs/Pictures/no.png"])
-  require("images.config").setup({ paste = { existing_dir_names = {} } })
-  H.falsy(found():find("res.png", 1, true), "switched off with the option")
-  require("images.config").setup(nil)
+  -- ── the folders of paste.existing_dir_names are not searched ──────────────
   vim.fn.delete(root .. "/docs/assets", "rf")
-  H.eq((found()), "Ressourcen/zwei.png|resources/res.png", "also without paste.dir")
-  for _, name in ipairs({ "pic.png", "left.png" }) do
-    write("docs/assets/" .. name)
-  end
-  vim.uv.fs_unlink(with_resources)
+  write("docs/assets/left.png")
+  write("docs/resources/res.png")
+  write("docs/Ressourcen/zwei.png")
+  H.eq((found()), "left.png", "no image in a Resources folder is offered")
+  local badges = index.scan_sync(root).orphans
+  H.ok(badges[root .. "/docs/assets/left.png"], "a badge in the tree for the one in paste.dir")
+  H.eq(vim.tbl_count(badges), 1, "and for no other")
   vim.fn.delete(root .. "/docs/resources", "rf")
   vim.fn.delete(root .. "/docs/Ressourcen", "rf")
+  write("docs/assets/pic.png")
 
   -- ── large documents: read to the end, in time, and in slices ──────────────
   local large = write("docs/large.html", ("x"):rep(3 * 1024 * 1024) .. '<img src="assets/pic.png">')

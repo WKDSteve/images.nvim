@@ -199,9 +199,9 @@ failure mode, under-redacting is not. Needs ImageMagick. Full rationale in
 
 ### `:Image orphans`
 
-Find image files in `paste.dir`, and in a `Resources` or `Ressourcen` folder
-beside the document (`paste.existing_dir_names`), that no document of the project links anymore,
-and offer to delete them one at a time. Worth running before a commit that
+Find image files in `paste.dir` that no document of the project links anymore,
+and offer to delete them one at a time. Images in a `Resources` folder
+(`paste.existing_dir_names`) are not offered. Worth running before a commit that
 touched a lot of images, not on every save.
 
 - **The project** is the repository the document lies in (`.git`, `.hg`, `.svn`,
