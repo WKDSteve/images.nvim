@@ -106,6 +106,14 @@ return function(H)
     H.eq(vim.fs.normalize(got.out), base .. "/out.pdf", "export: --out is the target")
     H.eq(asked, 0, "export: a small set is not asked about")
 
+    -- a target is a name, not a pattern: no other file, no buffer name, nothing from 'wildignore'
+    vim.o.wildignore = "*.pdf"
+    for _, name in ipairs({ "plain.pdf", "[ab] shots.pdf", "C# 100%.pdf" }) do
+      images.export(base .. "/shots/page*.png", base .. "/" .. name)
+      H.eq(vim.fs.normalize(got.out), base .. "/" .. name, "export: --out=" .. name .. " is taken as written")
+    end
+    vim.o.wildignore = ""
+
     got = nil
     H.falsy(images.export(base .. "/shots/*.gif"), "export: no match starts nothing")
     H.eq(got, nil, "export: ...and makes no PDF")
