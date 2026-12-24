@@ -174,6 +174,30 @@ return function(H)
   H.eq((found()), all, "fixture: a file of another kind is not read")
   keeps("page.qmd", "{{< include part.inc >}}")
   vim.uv.fs_unlink(part)
+  -- ── the other files a page is made of ─────────────────────────────────────
+  for ext in
+    (
+      "astro vue svelte jsx tsx js ts mjs yml yaml toml json xhtml xml asc txt org norg wiki typ textile mdown mdc "
+      .. "njk liquid hbs ejs pug erb php styl pcss Rnw R py jl svg"
+    ):gmatch("%S+")
+  do
+    keeps("page." .. ext, 'x "@/assets/pic.png"')
+  end
+  keeps("Card.astro", "<img src={`./assets/${name}-dark.webp`} />", "it's.png|left.png|pic.png")
+  local drawing = write("docs/assets/drawing.svg", '<svg docname="drawing.svg"/>')
+  H.eq((found()), "drawing.svg|" .. all, "an SVG does not keep itself by its own name")
+  vim.uv.fs_unlink(drawing)
+  local component = write("docs/Card.vue", "changed since, and not readable\n")
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.uv.fs_open = function(path, ...)
+    if vim.endswith(path, "/Card.vue") then return nil, "EACCES", "EACCES" end
+    return open(path, ...)
+  end
+  list, result = found()
+  vim.uv.fs_open = open
+  H.eq(list, "", "nothing is marked while a component is not readable")
+  H.contains(result.reason or "", "/Card.vue")
+  vim.uv.fs_unlink(component)
   -- ── from the top of the site, which may be another folder than that of the project ──
   local top = write("assets/pic.png")
   keeps("page.md", "![](/assets/pic.png)")
