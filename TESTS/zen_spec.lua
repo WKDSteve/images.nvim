@@ -89,6 +89,7 @@ return function(H)
     wanted = function()
       return not cap_ok and ascii_ok
     end,
+    close = function() end,
   }
   package.loaded["images.canvas"] = {
     text = function() end,

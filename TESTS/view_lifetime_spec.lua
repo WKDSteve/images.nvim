@@ -78,6 +78,24 @@ return function(H)
       replaced(name, true)
       replaced(name, false)
     end
+
+    -- ── :Image show just before: its clearing at the next cursor movement ──
+    views.zen = function()
+      zen.open(a)
+      return zen
+    end
+    for name, open in pairs(views) do
+      images.show(a)
+      H.eq(#screen, 1, name .. ": a picture is shown in passing")
+      open()
+      vim.wait(30)
+      H.eq(#screen, 1, name .. ": the view shows its own")
+      for _, event in ipairs({ "CursorMoved", "InsertEnter", "WinScrolled" }) do
+        vim.api.nvim_exec_autocmds(event, {})
+      end
+      H.eq(#screen, 1, name .. ": ... and keeps it when the cursor moves")
+      images.clear()
+    end
   end)
   board.close()
   zen.close()

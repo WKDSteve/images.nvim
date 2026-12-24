@@ -73,6 +73,19 @@ local function arm_clear()
   })
 end
 
+---@internal
+--- Make room for a view with a window of its own (zen, the gallery window):
+--- what a passing `M.show` left goes now. Its clearing autocmds would otherwise
+--- fire at the first cursor movement in the new window and take the pictures
+--- shown there off the terminal.
+---@return nil
+function M.end_passing()
+  if pinned then return end
+  pcall(vim.api.nvim_del_augroup_by_name, "images.clear")
+  require("images.hover_float").close()
+  require("images.ascii").close()
+end
+
 --- Guard before the first draw: can this terminal show images at all? Shared
 --- with `images.browse`/`images.zen`, which face the same draw path — see
 --- `images.guard` for the reasoning.

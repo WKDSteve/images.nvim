@@ -1722,6 +1722,7 @@ function M.open(path, opts)
   -- window. Otherwise draw anyway (`images.guard`: detection is a heuristic).
   local blocks = opts.fallback ~= false and require("images.ascii").wanted()
   if not blocks then require("images.guard").check() end
+  require("images").end_passing()
 
   -- Replace an already open zen window (stack and all) rather than stacking.
   return open_view(url and "" or file, {

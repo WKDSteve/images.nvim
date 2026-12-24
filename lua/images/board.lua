@@ -381,6 +381,7 @@ function M.open(pictures, columns)
   end
   local blocks = require("images.ascii").wanted()
   if not blocks then require("images.guard").check() end
+  require("images").end_passing()
 
   local win, buf = require("lib.nvim.window.make_scratch")({
     width = width,
