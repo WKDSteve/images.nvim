@@ -63,9 +63,12 @@ local function call(root, names, limit)
   for _, name in ipairs(FOREIGN) do
     env[name] = nil
   end
+  -- The configuration of a repository may name programs, and it comes with the project. Two of them would run here:
+  -- the file watcher when the index is read, and the transport of a partial clone when a `.gitignore` is missing.
+  env.GIT_NO_LAZY_FETCH = "1"
   -- `./`: a name that begins with a colon is a pattern to git
   local input = "./" .. table.concat(names, "\0./") .. "\0"
-  return { "git", "-C", root, "check-ignore", "--stdin", "-z" }, {
+  return { "git", "-C", root, "-c", "core.fsmonitor=false", "check-ignore", "--stdin", "-z" }, {
     stdin = input,
     env = env,
     clear_env = true,

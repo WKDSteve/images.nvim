@@ -32,6 +32,8 @@ return {
       -- ...which is these two programs in version 6 (Debian 12, Ubuntu 24.04 and older).
       "convert",
       "identify",
+      -- ignored_git_spec.lua asks the real git (n/a where it is absent).
+      "git",
       -- ocr_spec.lua runs the real tesseract binary (the specs skip when it is absent).
       "tesseract",
       -- proc_spec.lua starts the running Neovim as the stand-in for a process that hangs and one that exits 0;

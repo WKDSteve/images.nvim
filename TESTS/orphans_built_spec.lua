@@ -128,7 +128,9 @@ return function(H)
     -- ── what git is asked ───────────────────────────────────────────────────
     project()
     write("build/dist/y.md", "nothing\n")
-    write(":odd/target/y.md", "nothing\n")
+    -- a pattern to git; Windows has no such name
+    local odd = vim.fn.has("win32") == 1 and "-odd" or ":odd"
+    write(odd .. "/target/y.md", "nothing\n")
     write("docs/build/y.md", "nothing\n")
     write("node_modules/dist/y.md", "nothing\n")
     says = function(name)
@@ -137,9 +139,9 @@ return function(H)
     finds("docs/assets/plot.png", nil, "several")
     H.eq(#calls, 1, "one question for all")
     local call = calls[1]
-    H.eq(table.concat(call.argv, "|"), "git|-C|" .. root .. "|check-ignore|--stdin|-z")
+    H.eq(table.concat(call.argv, "|"), "git|-C|" .. root .. "|-c|core.fsmonitor=false|check-ignore|--stdin|-z")
     table.sort(call.names)
-    H.eq(table.concat(call.names, "|"), "./:odd/target|./build|./docs/build|./node_modules", "names that are no pattern")
+    H.eq(table.concat(call.names, "|"), "./" .. odd .. "/target|./build|./docs/build|./node_modules", "names that are no pattern")
     H.ok(call.opts.timeout <= 10000, "with a limit")
     vim.env.GIT_INDEX_FILE = "/nowhere"
     found()
