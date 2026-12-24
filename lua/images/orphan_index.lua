@@ -60,7 +60,7 @@ M.SKIP_HIDDEN = {
 M.MAX_ENTRIES = 50000
 
 ---A document larger than this is not read; the scan is `partial` then.
-M.MAX_DOC_BYTES = 2 * 1024 * 1024
+M.MAX_DOC_BYTES = 16 * 1024 * 1024
 
 ---How long one slice of a background scan may run, in milliseconds.
 M.SLICE_MS = 8
@@ -228,19 +228,17 @@ end
 ---No path is longer (an escaped one included); a `data:` image or the text after a forgotten quote is.
 local MAX_TARGET_BYTES = 4096
 
+---The readers below go through a whole document, which may be one line of many megabytes (minified HTML).
+---Each goes forward only and looks at most `MAX_TARGET_BYTES` ahead, or to the next place it stops at, and
+---calls `pause` at every stop, so that a scan in the background stays in its slices.
+
 ---Every target of the attributes in `text` that name a file (`src`, `srcset`, `href`, `poster`, `data`), which may go over several lines: between
 ---the name, the `=` and the value, and inside the value. Where a value can be read in more than one way
 ---(a line break or a comma inside a name), every reading is a target.
 ---@param text string
----@return string[]
-function M.html_targets(text)
-  local out = {}
-  ---@param target string
-  local function add(target)
-    target = vim.trim(target)
-    if target ~= "" and #target <= MAX_TARGET_BYTES then out[#out + 1] = target end
-  end
-
+---@param add fun(target: string)
+---@param pause fun()
+local function html_targets(text, add, pause)
   ---@param value string
   local function add_src(value)
     if not value:find("[\r\n]") then return add(value) end
@@ -260,11 +258,16 @@ function M.html_targets(text)
   ---@param value string
   local function add_srcset(value)
     for word in value:gmatch("%S+") do
-      add((word:gsub("^,+", ""):gsub(",+$", "")))
+      if #word <= MAX_TARGET_BYTES then add((word:gsub("^,+", ""):gsub(",+$", ""))) end
+      pause()
     end
-    for entry in value:gsub("[\r\n]", " "):gmatch("[^,]+") do
-      add(entry)
-      add((vim.trim(entry):gsub("%s[%d.]+[wxh]$", "")))
+    for entry in value:gmatch("[^,]+") do
+      if #entry <= MAX_TARGET_BYTES then
+        entry = vim.trim((entry:gsub("[\r\n]", " ")))
+        add(entry)
+        add((entry:gsub("%s[%d.]+[wxh]$", "")))
+      end
+      pause()
     end
   end
 
@@ -273,7 +276,7 @@ function M.html_targets(text)
   local from = 1
   while true do
     local at = text:find("=", from, true)
-    if not at then return out end
+    if not at then return end
     local name_end = at - 1
     while name_end >= from and text:find("^%s", name_end) do
       name_end = name_end - 1
@@ -288,37 +291,84 @@ function M.html_targets(text)
     end
     if equals then
       local quote = text:match("^[\"']", equals + 1)
-      local value
       if quote then
         local close = text:find(quote, equals + 2, true)
-        value = close and text:sub(equals + 2, close - 1)
+        if close and set_end then
+          add_srcset(text:sub(equals + 2, close - 1))
+        elseif close and close - equals <= MAX_TARGET_BYTES then
+          add_src(text:sub(equals + 2, close - 1))
+        end
       else
         -- HTML needs no quotes around a value without spaces
-        value = text:match("^[^%s\"'>]+", equals + 1)
+        -- (`a.src=b.src=…` without a space is a script: no name holds a third `=`)
+        local stop = equals
+        for _ = 1, 3 do
+          stop = stop and text:find("=", stop + 1, true)
+        end
+        stop = math.min(stop or #text + 1, equals + MAX_TARGET_BYTES) - 1
+        local value = text:sub(equals + 1, stop):match("^[^%s\"'>]+")
+        if value then (set_end and add_srcset or add_src)(value) end
       end
-      if value then (set_end and add_srcset or add_src)(value) end
     end
     from = (equals or at) + 1
+    pause()
   end
 end
 
----Every link target in `text`, a whole document.
+---Call `visit` with what follows every `mark` in `text`, up to the next one.
 ---@param text string
----@return string[]
-function M.targets_in_text(text)
-  local out = M.html_targets(text)
-  for line in text:gmatch("[^\r\n]+") do
-    vim.list_extend(out, M.targets_in_line(line))
+---@param mark string plain text
+---@param pause fun()
+---@param visit fun(rest: string)
+local function after_each(text, mark, pause, visit)
+  local at = text:find(mark, 1, true)
+  while at do
+    local next_at = text:find(mark, at + 1, true)
+    local from = at + #mark
+    visit(text:sub(from, math.min((next_at or #text + 1) - 1, from + MAX_TARGET_BYTES)))
+    at = next_at
+    pause()
   end
-  -- a target on the line below `](` or `[label]:`, and a `](target` whose `)` stands further down
-  for target in text:gmatch("%][%(:][ \t]*\r?\n%s*([^\r\n]+)") do
-    out[#out + 1] = target
-    out[#out + 1] = target:match("^<([^<>]*)>") or target:match("^[^%s%)]+")
+end
+
+---Every Markdown link target in `text`: `](target)` and `[label]: target`, the target on the same line or the
+---next one, closed or not.
+---@param text string
+---@param add fun(target: string)
+---@param pause fun()
+local function markdown_targets(text, add, pause)
+  after_each(text, "](", pause, function(rest)
+    rest = "(" .. rest
+    local _, close = rest:find("^%(%s*<[^<>]*>[^)]*%)")
+    if not close then
+      _, close = rest:find("^%b()")
+    end
+    close = close or rest:find(")", 1, true)
+    if close then add(rest:sub(2, close - 1)) end
+    add(rest:match("^%(%s*([^\r\n%)]+)") or "")
+    add(rest:match("^%(%s*([^%s%)]+)") or "")
+  end)
+  after_each(text, "]:", pause, function(rest)
+    local line = rest:match("^%s*([^\r\n]+)") or ""
+    add(line)
+    add(line:match("^%S+") or "")
+  end)
+  -- markdown.nvim's scanner knows more, but reads a line as a whole
+  if not text:find("](", 1, true) then return end
+  local from = 1
+  while from <= #text do
+    local line = text:sub(from, from + MAX_TARGET_BYTES)
+    local stop = line:find("[\r\n]") or #line < MAX_TARGET_BYTES and #line + 1
+    if stop then
+      for _, target in ipairs(M.targets_in_line(line:sub(1, stop - 1))) do
+        add(target)
+      end
+      from = from + stop
+    else
+      from = (text:find("\n", from, true) or #text) + 1
+    end
+    pause()
   end
-  for target in text:gmatch("%]%(%s*([^\r\n%)%]]+)[\r\n]") do
-    out[#out + 1] = target
-  end
-  return out
 end
 
 ---What a document links, kept between scans: a scan after one written document then reads that one
@@ -334,6 +384,8 @@ end
 ---document are another list below another root. A tree view scans one root per tree it shows.
 ---@type table<string, table<string, Images.OrphanIndex.DocLinks>>  root -> document -> its links
 local caches = {}
+---The image extensions the links in `caches` were chosen by.
+local cached_for = ""
 
 ---How many documents the scans read from disk so far (specs: a scan of an unchanged project reads none).
 M.stats = { docs_read = 0 }
@@ -350,22 +402,57 @@ function M.clear_cache(root)
   end
 end
 
----What a text links.
+---The extensions of an image (`extensions` in the setup), lower case.
+---@return table<string, true>
+local function image_extensions()
+  local extensions = require("images.config").get().extensions
+  if type(extensions) ~= "table" then extensions = require("images.config.DEFAULTS").extensions end
+  local out = {}
+  for _, ext in ipairs(extensions) do
+    if type(ext) == "string" then out[ext:lower()] = true end
+  end
+  return out
+end
+
+---What a text links. Only what can be an image is kept.
 ---@param text string
 ---@param doc_dir string
 ---@param root string
+---@param pause fun()
 ---@return Images.OrphanIndex.DocLinks links  without the size and time of a file
-local function text_links(text, doc_dir, root)
+local function text_links(text, doc_dir, root, pause)
   local links = { targets = {}, names = {} }
-  for _, target in ipairs(M.targets_in_text(text)) do
-    local files = vim.tbl_map(M.file_key, M.target_files(target, doc_dir, root))
+  local images, seen = image_extensions(), {}
+  ---@param name string
+  local function is_image(name)
+    return images[(name:match("%.(%w+)%s*$") or ""):lower()] == true
+  end
+  ---@param target string
+  local function add(target)
+    if #target > MAX_TARGET_BYTES then target = target:sub(1, MAX_TARGET_BYTES) end
+    if seen[target] then return end
+    seen[target] = true
+    -- most of a large file is no image: not worth taking apart
+    local worth = target:find("%%2[eE]") or target:find("&#", 1, true)
+    for ext in target:gmatch("%.(%w+)") do
+      worth = worth or images[ext:lower()]
+    end
+    if not worth then return end
+    -- no name holds that many spaces in a row, and the patterns that look for a title try each of them
+    target = vim.trim(target):gsub("%s+", function(space)
+      return #space > 16 and " " or nil
+    end)
+    local files = vim.tbl_filter(is_image, vim.tbl_map(M.file_key, M.target_files(target, doc_dir, root)))
     if files[1] then links.targets[#links.targets + 1] = files end
   end
-  for line in text:gmatch("[^\r\n]+") do
-    for _, name in ipairs(M.wiki_names_in_line(line)) do
-      links.names[#links.names + 1] = name:lower()
+  html_targets(text, add, pause)
+  markdown_targets(text, add, pause)
+  after_each(text, "[[", pause, function(rest)
+    local inner = rest:match("^[^%]]+%]%]")
+    for _, name in ipairs(inner and M.wiki_names_in_line("[[" .. inner) or {}) do
+      if is_image(name) then links.names[#links.names + 1] = name:lower() end
     end
-  end
+  end)
   return links
 end
 
@@ -374,8 +461,9 @@ end
 ---@param doc_dir string
 ---@param root string
 ---@param cache table<string, Images.OrphanIndex.DocLinks>  the documents of this root
+---@param pause fun()
 ---@return Images.OrphanIndex.DocLinks|nil links  nil: too large or unreadable
-local function doc_links(path, doc_dir, root, cache)
+local function doc_links(path, doc_dir, root, cache, pause)
   local st = uv.fs_stat(path)
   if not st or st.size > M.MAX_DOC_BYTES then return nil end
   local known = cache[path]
@@ -386,7 +474,7 @@ local function doc_links(path, doc_dir, root, cache)
   uv.fs_close(fd)
   if type(text) ~= "string" or #text < st.size then return nil end
   M.stats.docs_read = M.stats.docs_read + 1
-  local links = text_links(text, doc_dir, root)
+  local links = text_links(text, doc_dir, root, pause)
   links.size, links.sec, links.nsec = st.size, st.mtime.sec, st.mtime.nsec
   cache[path] = links
   return links
@@ -395,8 +483,9 @@ end
 ---The links in documents that are open with unsaved changes: an image pasted a moment ago is linked
 ---there and not on disk yet. They count in addition to what the file on disk links.
 ---@param root string normalized
+---@param pause fun()
 ---@return Images.OrphanIndex.DocLinks[]
-local function unsaved_links(root)
+local function unsaved_links(root, pause)
   local out = {}
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].modified and vim.bo[buf].buftype == "" then
@@ -404,7 +493,7 @@ local function unsaved_links(root)
       local ext = (path:match("%.([%w]+)$") or ""):lower()
       if M.DOC_EXTENSIONS[ext] and vim.startswith(M.file_key(path), M.file_key(root):gsub("/*$", "/")) then
         local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-        out[#out + 1] = text_links(text, path:match("^(.*)/[^/]+$") or root, root)
+        out[#out + 1] = text_links(text, path:match("^(.*)/[^/]+$") or root, root, pause)
       end
     end
   end
@@ -447,8 +536,8 @@ local function drop_doubtful(orphans, all_links, pause)
           end
         end
       end
+      pause()
     end
-    pause()
   end
 end
 
@@ -553,6 +642,11 @@ local function run(root, pause, opts)
     end
   end
 
+  local extensions = vim.tbl_keys(image_extensions())
+  table.sort(extensions)
+  if table.concat(extensions, ",") ~= cached_for then
+    caches, cached_for = {}, table.concat(extensions, ",")
+  end
   local cache = not opts.fresh and caches[root] or {}
   if not opts.fresh then caches[root] = cache end
   ---@type Images.OrphanIndex.DocLinks[]
@@ -566,7 +660,7 @@ local function run(root, pause, opts)
       for _, dir in ipairs(resources_in[doc_dir] or {}) do
         paste_dirs[dir] = true
       end
-      local links = doc_links(doc, doc_dir, root, cache)
+      local links = doc_links(doc, doc_dir, root, cache, pause)
       if not links then
         -- too large or unreadable: its links are unknown
         partial, reason = true, "document too large or not readable: " .. doc
@@ -585,9 +679,9 @@ local function run(root, pause, opts)
     end
   end
 
-  vim.list_extend(all_links, unsaved_links(root))
+  vim.list_extend(all_links, unsaved_links(root, pause))
   for _, extra in ipairs(opts.texts or {}) do
-    all_links[#all_links + 1] = text_links(extra.text, extra.dir, root)
+    all_links[#all_links + 1] = text_links(extra.text, extra.dir, root, pause)
   end
   for _, path in ipairs(linked_images) do
     referenced[M.file_key(M.norm(path))] = true
@@ -597,6 +691,7 @@ local function run(root, pause, opts)
       for _, path in ipairs(files) do
         referenced[path] = true
       end
+      pause()
     end
     for _, name in ipairs(links.names) do
       referenced_names[name] = true
