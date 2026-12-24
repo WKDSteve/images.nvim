@@ -122,9 +122,7 @@ function M.collect(path)
   if not key then return info end
 
   local res = nil
-  if require("lib.nvim.cross.executable").exists("magick") then
-    res = require("images.proc").sync(identify_argv(path), { text = true })
-  end
+  if require("images.proc").has_magick() then res = require("images.proc").sync(identify_argv(path), { text = true }) end
   return finish(info, key, res)
 end
 
@@ -155,7 +153,7 @@ function M.collect_async(path, callback)
     end)
   end
 
-  if not require("lib.nvim.cross.executable").exists("magick") then
+  if not require("images.proc").has_magick() then
     answer(nil)
     return
   end
@@ -172,7 +170,7 @@ function M.lines(info)
   }
   if info.width and info.height then
     table.insert(out, 2, ("Format:   %s %dx%d"):format(info.format or "?", info.width, info.height))
-  elseif not require("lib.nvim.cross.executable").exists("magick") then
+  elseif not require("images.proc").has_magick() then
     out[#out + 1] = "Format:   (ImageMagick not installed)"
   end
   if info.mtime > 0 then out[#out + 1] = "Modified: " .. os.date("%Y-%m-%d %H:%M", info.mtime) end

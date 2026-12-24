@@ -78,9 +78,7 @@ end
 ---@return string|nil png_path
 ---@return string|nil err
 function M.to_png(path)
-  if not require("lib.nvim.cross.executable").exists("magick") then
-    return nil, "SVG requires ImageMagick (`magick` not found)"
-  end
+  if not require("images.proc").has_magick() then return nil, "SVG requires ImageMagick (`magick` not found)" end
 
   local stat = vim.uv.fs_stat(path)
   if not stat then return nil, "file not found: " .. path end
@@ -118,9 +116,7 @@ end
 ---@return string|nil png_path
 ---@return string|nil err
 function M.shrink(path, px)
-  if not require("lib.nvim.cross.executable").exists("magick") then
-    return nil, "shrinking needs ImageMagick (`magick` not found)"
-  end
+  if not require("images.proc").has_magick() then return nil, "shrinking needs ImageMagick (`magick` not found)" end
   local stat = vim.uv.fs_stat(path)
   if not stat then return nil, "file not found: " .. path end
 
@@ -188,9 +184,7 @@ function M.to_pdf_multi(paths, out, on_done)
     return nil
   end
 
-  if not require("lib.nvim.cross.executable").exists("magick") then
-    return fail("PDF export requires ImageMagick (`magick` not found)")
-  end
+  if not require("images.proc").has_magick() then return fail("PDF export requires ImageMagick (`magick` not found)") end
   local argv = { "magick" }
   vim.list_extend(argv, paths)
   argv[#argv + 1] = out
@@ -242,7 +236,7 @@ function M.to_pdf(path, on_done)
     return nil, nil
   end
 
-  if not require("lib.nvim.cross.executable").exists("magick") then
+  if not require("images.proc").has_magick() then
     local err = "PDF export requires ImageMagick (`magick` not found)"
     if on_done then on_done(false, err) end
     return nil, err
@@ -304,9 +298,7 @@ function M.redact(path, boxes, on_done, out)
     if on_done then on_done(out_path, err) end
   end
 
-  if not require("lib.nvim.cross.executable").exists("magick") then
-    return done(nil, "redaction requires ImageMagick (`magick` not found)")
-  end
+  if not require("images.proc").has_magick() then return done(nil, "redaction requires ImageMagick (`magick` not found)") end
   if not boxes or #boxes == 0 then return done(nil, "no box given to redact") end
 
   local stat = vim.uv.fs_stat(path)
@@ -345,9 +337,7 @@ end
 ---@return boolean ok
 ---@return string|nil err
 local function precheck(path)
-  if not require("lib.nvim.cross.executable").exists("magick") then
-    return false, "this needs ImageMagick (`magick` not found)"
-  end
+  if not require("images.proc").has_magick() then return false, "this needs ImageMagick (`magick` not found)" end
   if not vim.uv.fs_stat(path) then return false, "file not found: " .. path end
   return true, nil
 end

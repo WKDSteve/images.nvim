@@ -60,7 +60,7 @@ end
 ---@return Ui.ContextMenu.Item|nil ...
 local function processing_entries(path)
   local images = require("images")
-  local magick = have("magick")
+  local magick = require("images.proc").has_magick()
   return contextmenu.entry(have("tesseract"), "Read text (OCR)", function()
     images.ocr(path)
   end, nil, { icon = ICON.ocr }),

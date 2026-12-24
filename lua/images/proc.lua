@@ -47,9 +47,26 @@ local SUBCOMMANDS = {
   stream = true,
 }
 
+--- How ImageMagick is started here: `magick` (version 7), or `convert` and `identify` (version 6, all that
+--- Debian 12, Ubuntu 24.04 and older have). Not on Windows, where `convert.exe` is a system program that converts
+--- file systems.
+---@return "magick"|"convert"|nil
+function M.magick_bin()
+  local executable = require("lib.nvim.cross.executable")
+  if executable.exists("magick") then return "magick" end
+  if vim.fn.has("win32") == 0 and executable.exists("convert") and executable.exists("identify") then return "convert" end
+  return nil
+end
+
+--- Whether ImageMagick is installed, whichever version.
+---@return boolean
+function M.has_magick()
+  return M.magick_bin() ~= nil
+end
+
 --- `argv` (`{ "magick", ... }`) with the resource limits inserted after the binary, or after its subcommand
 --- (`magick identify`). Anything else is returned unchanged, so a caller can wrap an argv without checking what
---- it starts.
+--- it starts. With ImageMagick 6 the binary is its `convert`, or the subcommand itself (`identify`).
 ---@param argv string[]
 ---@return string[]
 function M.magick(argv)
@@ -69,6 +86,13 @@ function M.magick(argv)
   end
   for i = first, #argv do
     out[#out + 1] = argv[i]
+  end
+  if M.magick_bin() == "convert" then
+    if first == 3 then
+      table.remove(out, 1)
+    else
+      out[1] = "convert"
+    end
   end
   return out
 end

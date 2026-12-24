@@ -336,7 +336,7 @@ return function(H)
       for i = 1, 3 do
         local png = dir .. "/f" .. i .. ".png"
         local colour = ({ "red", "lime", "blue" })[i]
-        vim.system({ "magick", "-size", "32x16", "xc:" .. colour, png }):wait()
+        vim.system(require("images.proc").magick({ "magick", "-size", "32x16", "xc:" .. colour, png })):wait()
         paths[#paths + 1] = png
       end
 

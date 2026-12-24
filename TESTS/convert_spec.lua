@@ -40,7 +40,7 @@ return function(H)
   H.falsy(png, "a missing file yields no result")
   H.contains(err or "", "not found", "…but a reason")
 
-  if vim.fn.executable("magick") == 0 then
+  if not require("images.proc").has_magick() then
     -- The actual conversion path cannot be checked meaningfully without
     -- ImageMagick -- exactly the case the guardrail anticipates.
     print("n/a  the conversion checks need ImageMagick (magick)")
@@ -183,7 +183,7 @@ return function(H)
   -- coordinates put the box beside it, and the red square stayed readable.
   local gif = vim.fs.dirname(assert(png)) .. "/anim.gif"
   vim
-    .system({
+    .system(require("images.proc").magick({
       "magick",
       "-size",
       "100x100",
@@ -199,14 +199,16 @@ return function(H)
       "-loop",
       "0",
       gif,
-    })
+    }))
     :wait()
   if vim.uv.fs_stat(gif) then
     local gif_out = await(function(cb)
       convert.redact(gif, { { x1 = 50, y1 = 50, x2 = 69, y2 = 69 } }, cb, vim.fs.dirname(gif) .. "/anim.out.gif")
     end)
     H.eq(gif_out, vim.fs.dirname(gif) .. "/anim.out.gif", "redact writes to the target it is given")
-    local probe = vim.system({ "magick", assert(gif_out), "-coalesce", "-format", "%[pixel:p{60,60}];", "info:" }):wait()
+    local probe = vim
+      .system(require("images.proc").magick({ "magick", assert(gif_out), "-coalesce", "-format", "%[pixel:p{60,60}];", "info:" }))
+      :wait()
     H.eq(probe.stdout, "srgb(0,0,0);srgb(0,0,0);", "the box is black on the second frame too")
   end
 
@@ -446,7 +448,7 @@ return function(H)
   -- animation; with a temp name that would be litter next to the source.
   do
     local anim = root .. "/anim.gif"
-    local made = vim.system({ "magick", "-size", "4x4", "xc:red", "xc:blue", anim }):wait()
+    local made = vim.system(require("images.proc").magick({ "magick", "-size", "4x4", "xc:red", "xc:blue", anim })):wait()
     H.eq(made.code, 0, "sanity: a two-frame gif could be made")
     local c_out = await(function(cb)
       convert.to_format(anim, "png", cb)
