@@ -346,19 +346,33 @@ function M.under_cursor()
   return resolve_target(cfile, lnum)
 end
 
+--- A first part that is `~`, `$NAME`, `${NAME}` or `%NAME%` and nothing else, as the commands of lib.nvim see it.
+local REFERENCES = { "^~$", "^%$[%w_]+$", "^%${[%w_]+}$", "^%%[%w_]+%%$" }
+
+---@param path string
+---@return boolean
+local function starts_with_reference(path)
+  local first = path:match("^[^/\\]*")
+  return vim.iter(REFERENCES):any(function(pattern)
+    return first:find(pattern) ~= nil
+  end)
+end
+
 --- Resolve a path the user typed (`:Image replace assets/a.png`): relative to
 --- the working directory, as every command reads it and as `<Tab>` completed it.
 --- Only what is not there is read like a link (`M.to_path`, the document's
 --- directory first).
 ---
---- `~` and `$NAME` are expanded, once. An absolute path that exists as it is
---- stays what it is: that is what `images.resolve` itself, a file tree or a
---- picker hands on, and it may hold a `$` of its own.
+--- A file that exists as written comes first, also one called `$NAME.png`; else
+--- `~` and `$NAME` are expanded, once. Only a `~` or a variable that is the whole
+--- first part (`$NAME/a.png`) is expanded in any case, as the commands do it.
 ---@param path string
 ---@return string|nil absolute path, if the file exists
 function M.typed_path(path)
   if not path:match("^%a+://") then
-    if is_absolute(path) and vim.uv.fs_stat(path) then return normalize(vim.fn.fnamemodify(path, ":p")) end
+    if not starts_with_reference(path) and vim.uv.fs_stat(path) then
+      return normalize(is_absolute(path) and vim.fn.fnamemodify(path, ":p") or vim.uv.cwd() .. "/" .. path)
+    end
     local expanded = require("lib.nvim.cross.fs.expand_path")(path)
     if vim.uv.fs_stat(expanded) then return normalize(vim.fn.fnamemodify(expanded, ":p")) end
   end

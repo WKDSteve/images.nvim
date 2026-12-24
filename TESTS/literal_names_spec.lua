@@ -171,8 +171,13 @@ return function(H)
 
     -- ── typed by the user: expanded, exactly once ───────────────────────────
     reset()
-    H.eq(resolve.typed_path("$IMAGES_SPEC_NAME.png"), OTHER .. ".png", "a typed variable is expanded")
-    H.eq(resolve.typed_path("$IMAGES_SPEC_TWICE.png"), LITERAL .. ".png", "but not what it holds")
+    H.eq(resolve.typed_path("$IMAGES_SPEC_NAME.png"), LITERAL .. ".png", "a typed name that is there is taken as it is")
+    H.eq(resolve.typed_path("./$IMAGES_SPEC_NAME/a.png"), LITERAL .. "/a.png", "...also in a folder named so")
+    H.eq(resolve.typed_path("$IMAGES_SPEC_NAME/a.png"), OTHER .. "/a.png", "a variable alone in front is expanded")
+    H.eq(resolve.typed_path("$IMAGES_SPEC_TWICE.png"), LITERAL .. ".png", "what a variable holds is not expanded again")
+    vim.uv.fs_unlink(LITERAL .. ".png")
+    H.eq(resolve.typed_path("$IMAGES_SPEC_NAME.png"), OTHER .. ".png", "without that file the variable is expanded")
+    H.write(LITERAL .. ".png", "literal")
     require("images.bindings.usrcmds").register(require("images.config").setup({ command = "ImageLiteral" }))
     local replaced = {}
     local real = images.replace
