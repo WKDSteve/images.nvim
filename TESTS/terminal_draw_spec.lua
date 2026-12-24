@@ -89,10 +89,10 @@ return function(H)
       H.ok(entry ~= "payload", "a missing file sends no payload")
     end
 
-    -- ── tmux: only the OSC payload goes into the passthrough envelope ───────
+    -- ── tmux: the whole sequence goes into the passthrough envelope ─────────
     -- tmux forwards an image only inside `ESC P tmux; ... ESC \` with every ESC
-    -- doubled. The cursor sequences must stay outside: they act on tmux, which
-    -- owns the pane's cursor. Everything still goes out in ONE send.
+    -- doubled, and at the cursor of the outer terminal: the cursor sequences
+    -- must be inside too, in that terminal's cells. Everything goes out in ONE send.
     local ESC = string.char(27)
     ---@param tmux string|nil value for $TMUX during the draw
     ---@return string[] sends every string handed to nvim_ui_send
@@ -118,19 +118,20 @@ return function(H)
     H.falsy(plain[1]:find(ESC .. "Ptmux;", 1, true), "outside tmux: no passthrough envelope")
     H.ok(plain[1]:find(ESC .. "]1337;File=", 1, true), "outside tmux: the OSC payload is sent as is")
 
+    local origin = require("images.tmux_origin")
+    local real_get = origin.get
+    origin.get = function()
+      return { row = 4, col = 20 }
+    end
     local wrapped = sends_with("/tmp/tmux-1000/default,1234,0")
+    H.eq(sends_with(nil)[1], plain[1], "outside tmux: the offset of a pane changes nothing")
+    origin.get = real_get
     H.eq(#wrapped, 1, "in tmux: still one send for cursor sequences and payload")
-    local seq = wrapped[1]
-    local open = seq:find(ESC .. "Ptmux;", 1, true)
-    H.ok(open, "in tmux: the payload sits in the passthrough envelope")
-    H.ok(seq:find(ESC .. ESC .. "]1337;File=", 1, true), "in tmux: the ESC inside the envelope is doubled")
-    H.eq(seq:sub(1, 3), ESC .. "[s", "in tmux: save-cursor stays outside, first")
-    H.eq(seq:sub(-3), ESC .. "[u", "in tmux: restore-cursor stays outside, last")
-    local pos = seq:find(ESC .. "[2;3H", 1, true)
-    H.ok(pos and pos < open, "in tmux: the cursor position goes to tmux, before the envelope")
-    local close = seq:find(string.char(7) .. ESC .. "\\", 1, true)
-    H.ok(close and seq:find(ESC .. "[?7h", 1, true) > close, "in tmux: the envelope closes right after the payload")
-    H.eq(select(2, seq:gsub("Ptmux;", "")), 1, "in tmux: exactly one envelope, around the payload only")
+    H.eq(
+      wrapped[1],
+      ESC .. "Ptmux;" .. plain[1]:gsub(ESC .. "%[2;3H", ESC .. "[6;23H"):gsub(ESC, ESC .. ESC) .. ESC .. "\\",
+      "in tmux: the same sequence in one envelope, saved cursor first, restored last, moved by the pane's offset"
+    )
 
     -- ── A failing send is reported, not raised ──────────────────────────────
     -- `lib.nvim.terminal.osc.send` catches an error from `nvim_ui_send`; draw and
