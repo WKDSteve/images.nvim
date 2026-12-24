@@ -10,6 +10,7 @@
 ---  - a paste folder is `<folder of a document>/<paste.dir>` (the folder itself when `paste.dir` is
 ---    empty). Only images directly in a paste folder are judged: an image anywhere else may well be
 ---    unlinked for a good reason (an icon the code loads)
+---  - an image whose name a document may put together (`${name}.png`, a search for `*.png`) counts as referred to
 ---  - an image is referred to when any document below the root links it: `![alt](target)`,
 ---    `[text](target)`, a reference definition `[label]: target`, `<img src="target">`, `srcset="target 1x, …"`,
 ---    relative to the document, absolute, or from the root (`/docs/a.png`); or embeds it the Obsidian way,
@@ -430,6 +431,55 @@ local function quoted_targets(text, add, pause)
   end
 end
 
+---What an extension stands behind when the name before it is put together at run time: `${name}.png`, `{{ x }}.png`,
+---`plot%02d.png`, `name + ".png"`, `paste0("plot", i, ".png")`. The second result is what is fixed of the name.
+---@param before string  the text before the extension, lower case
+---@return string|nil fixed
+local function computed(before)
+  -- `.*` first: it finds the last one without trying every place before it
+  local start = before:match(".*()[/\\%s\"'`]") or 0
+  local token = before:sub(start + 1)
+  local fixed = token:match("}([^}]*)$") or token:match("%%0?%d?[ds](.*)$") -- not `%20d`
+  if fixed then return fixed end
+  -- the end of a name that begins with a quote, and something is joined before it (`+`, `..`, `,`, `.`)
+  if not before:find("^[\"'`]", start) then return nil end
+  local rest = before:sub(math.max(1, start - 32), start)
+  if rest:find("[+.,&~]%s*[\"'`]$") and rest:find("[%w_%)%]}][%s+.,&~]+[\"'`]$") then return token end
+end
+
+---The ends of the image names in `text` that are only known when it runs, see `computed`. A search for files
+---(`import.meta.glob("./*.{png,jpg}")`, `require.context(…, /\.png$/)`) means every image of its extensions.
+---@param lower string  the text, lower case
+---@param extensions table<string, true>
+---@param pause fun()
+---@param add fun(ending: string)
+local function computed_names(lower, extensions, pause, add)
+  for extension in pairs(extensions) do
+    local dotted = "." .. extension
+    local at = lower:find(dotted, 1, true)
+    while at do
+      if not lower:find("^%w", at + #dotted) then
+        local fixed = computed(lower:sub(math.max(1, at - 128), at - 1))
+        if fixed then add(fixed .. dotted) end
+      end
+      pause()
+      at = lower:find(dotted, at + 1, true)
+    end
+  end
+  for _, call in ipairs({ "glob(", "globeager(", "require.context(" }) do
+    after_each(lower, call, pause, function(rest)
+      local arguments = rest:match("^[^\r\n;]*")
+      for word in arguments:gmatch("%w+") do
+        if extensions[word] then add("." .. word) end
+      end
+      if arguments:find("jpe%?g") then
+        add(".jpg")
+        add(".jpeg")
+      end
+    end)
+  end
+end
+
 ---What a document links, kept between scans: a scan after one written document then reads that one
 ---document again and only asks the others for their size and time.
 ---@class Images.OrphanIndex.DocLinks
@@ -439,6 +489,7 @@ end
 ---@field targets string[][]  for each link the files it may mean (keys as `file_key` makes them)
 ---@field names string[]  the file names it embeds the Obsidian way, lower case
 ---@field front? string  its front matter
+---@field endings table<string, true>  ends of image names it puts together, lower case, see `computed_names`
 ---@field urls { repo: string, path: string }[]  addresses of files at GitHub, lower case
 
 ---What is known of a file whose text is searched.
@@ -505,7 +556,7 @@ local GITHUB = {
 ---@param pause fun()
 ---@return Images.OrphanIndex.DocLinks links  without the size and time of a file
 local function text_links(text, doc_dir, root, pause)
-  local links = { targets = {}, names = {}, urls = {}, front = front_matter(text) }
+  local links = { targets = {}, names = {}, urls = {}, endings = {}, front = front_matter(text) }
   local images, seen = image_extensions(), {}
   ---@param name string
   local function is_image(name)
@@ -535,7 +586,12 @@ local function text_links(text, doc_dir, root, pause)
   after_each(text, "url(", pause, function(rest) -- CSS in a `style`
     add((rest:match("^[^)\r\n]*"):gsub("^%s*[\"']?", ""):gsub("[\"']?%s*$", "")))
   end)
+  pause()
   local lower = text:lower()
+  pause()
+  computed_names(lower, images, pause, function(ending)
+    links.endings[ending] = true
+  end)
   for host, form in pairs(GITHUB) do
     after_each(lower, host, pause, function(rest)
       local url = rest:match("^[^\r\n\"'<>)]*")
@@ -620,6 +676,23 @@ local function same_file(a, b)
   return real_a ~= nil and real_b ~= nil and M.file_key(M.norm(real_a)) == M.file_key(M.norm(real_b))
 end
 
+---Take out of `orphans` every image whose name may be one that a document puts together.
+---@param orphans table<string, true>
+---@param all_links Images.OrphanIndex.DocLinks[]
+local function drop_computed(orphans, all_links)
+  local endings = {}
+  for _, links in ipairs(all_links) do
+    for ending in pairs(links.endings) do
+      endings[ending] = true
+    end
+  end
+  for image in pairs(orphans) do
+    for ending in pairs(endings) do
+      if vim.endswith(vim.fn.tolower(image), ending) then orphans[image] = nil end
+    end
+  end
+end
+
 ---Take out of `orphans` what a link of the same name may mean: one that leads to no file, or to the image
 ---by another way.
 ---@param orphans table<string, true>
@@ -697,8 +770,8 @@ local function name_search(names, pause)
     local found = {}
     local from = 1
     while from <= #text do
-      -- the parts overlap by the longest name; without the zero bytes of UTF-16, which `tolower` refuses
-      local part = vim.fn.tolower((text:sub(from, from + SEARCH_BYTES + 2 * longest):gsub("%z", "")))
+      -- the parts overlap by the longest name and what `computed` looks at; without the zero bytes of UTF-16, which `tolower` refuses
+      local part = vim.fn.tolower((text:sub(from, from + SEARCH_BYTES + 2 * longest + 256):gsub("%z", "")))
       for extension in pairs(extensions) do
         local _, stop = part:find(extension, 1, true)
         while stop do
@@ -712,6 +785,11 @@ local function name_search(names, pause)
           _, stop = part:find(extension, stop + 1, true)
         end
       end
+      computed_names(part, image_extensions(), pause, function(ending)
+        for name in pairs(names) do
+          if vim.endswith(vim.fn.tolower(name), ending) then found[name] = true end
+        end
+      end)
       for spelling, of in pairs(tex and by_spelling or {}) do
         if part:find(spelling:gsub("%.[^.]*$", ""), 1, true) then
           for name in pairs(of) do
@@ -1009,6 +1087,7 @@ local function run(root, pause, opts)
       end
     end
     drop_doubtful(orphans, all_links, pause)
+    drop_computed(orphans, all_links)
     if next(orphans) then
       local own = repository_names(repositories)
       for _, links in ipairs(all_links) do

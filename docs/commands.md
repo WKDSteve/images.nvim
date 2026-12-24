@@ -221,7 +221,8 @@ touched a lot of images, not on every save.
   extension (`\includegraphics{plot}`). So is an address of the project's own
   repository at GitHub (`raw.githubusercontent.com/…`, `github.com/…/raw/…`); other
   web addresses are no files.
-- **In doubt an image is in use.** A link that leads to no file counts for every
+- **In doubt an image is in use.** A name that is put together when the page is built
+  (`${name}-dark.png`, `import.meta.glob("./*.png")`) counts for every image it may be. A link that leads to no file counts for every
   image of that name. When a folder or a document cannot be read, a
   document is larger than 16 MiB, or the project
   has more than 50,000 entries, nothing is offered and the message says why.

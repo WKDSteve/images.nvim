@@ -23,6 +23,7 @@ return function(H)
   for _, name in ipairs({ "pic.png", "it's.png", "left.png" }) do
     write("docs/assets/" .. name)
   end
+  write("docs/assets/pic-dark.webp")
   -- of the same name: a path that leads there says nothing about the one in docs
   write("other/assets/pic.png")
 
@@ -37,7 +38,7 @@ return function(H)
     table.sort(out)
     return table.concat(out, "|"), result
   end
-  local all, rest = "it's.png|left.png|pic.png", "it's.png|left.png"
+  local all, rest = "it's.png|left.png|pic-dark.webp|pic.png", "it's.png|left.png|pic-dark.webp"
   H.eq((found()), all, "fixture: nothing is linked")
 
   ---@param file string
@@ -80,7 +81,7 @@ return function(H)
     keeps("page.qmd", text)
   end
   keeps("page.Rmd", '```{r}\nknitr::include_graphics("assets/pic.png")\n```')
-  keeps("page.mdx", "import pic from './assets/it\\'s.png'", "left.png|pic.png")
+  keeps("page.mdx", "import pic from './assets/it\\'s.png'", "left.png|pic-dark.webp|pic.png")
 
   -- one that is open with changes, and the one the command starts from
   local page = write("docs/page.mdx", "nothing\n")
@@ -130,6 +131,24 @@ return function(H)
   }) do
     keeps(case[1], case[2])
   end
+
+  -- ── a name that is put together when the page is built: every one it may be ──
+  for _, text in ipairs({
+    "<img src={`./assets/${name}-dark.webp`} />",
+    '<img src={"./assets/" + name + "-dark.webp"} />',
+    '<img :src="`/assets/${name}-dark.webp`">',
+    "![]({{ page.name }}-dark.webp)",
+    'const all = import.meta.glob("./assets/*.{webp,avif}")',
+    "const all = require.context('./assets', false, /\\.(webp|avif)$/)",
+  }) do
+    keeps("page.mdx", text, "it's.png|left.png|pic.png")
+    keeps("page.md", text, "it's.png|left.png|pic.png")
+    keeps("page.css", text, "it's.png|left.png|pic.png")
+  end
+  keeps("page.qmd", 'knitr::include_graphics(paste0("assets/", name, ".webp"))', "it's.png|left.png|pic.png")
+  keeps("page.qmd", 'knitr::include_graphics(sprintf("assets/pic%02d.webp", 1))', "it's.png|left.png|pic.png")
+  keeps("page.mdx", 'if (extension === ".webp") {}', all) -- names none
+
   keeps("page.md", 'import pic from "../other/assets/pic.png"', all) -- leads to another file
   keeps("page.md", "pic.png in the text is no link", all)
 
