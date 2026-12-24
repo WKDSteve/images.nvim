@@ -718,6 +718,15 @@ local function drop_doubtful(orphans, all_links, pause)
     table.insert(by_name[name], image)
   end
   if not next(by_name) then return end
+  ---`/img/a.png` starts at the top of the site, which may be any folder (`public`, `static`): also one of several
+  ---that hold such a file.
+  ---@param image string
+  ---@param files string[]
+  local function from_site(image, files)
+    return vim.iter(files):any(function(file)
+      return vim.endswith(M.file_key(image), file)
+    end)
+  end
   for _, links in ipairs(all_links) do
     for _, files in ipairs(links.targets) do
       for _, file in ipairs(files) do
@@ -727,7 +736,7 @@ local function drop_doubtful(orphans, all_links, pause)
             return uv.fs_stat(f) ~= nil
           end)
           for _, image in ipairs(images) do
-            if not there or same_file(there, image) then orphans[image] = nil end
+            if not there or from_site(image, files) or same_file(there, image) then orphans[image] = nil end
           end
         end
       end
