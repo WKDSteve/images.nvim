@@ -1,7 +1,7 @@
 ---@module 'images.cache'
----@brief Housekeeping for the three disk caches under `stdpath("cache")/images.nvim`.
+---@brief Housekeeping for the four disk caches under `stdpath("cache")/images.nvim`.
 ---
---- `svg`, `pdf` and `remote` key their files on path + mtime (or the URL), so a changed source
+--- `svg`, `pdf`, `remote` and `shrunk` (reduced copies of large photos) key their files on path + mtime (or the URL), so a changed source
 --- leaves the old entry behind and nothing else ever removes it. `sweep` deletes what is older
 --- than `cache.max_age_days` and then the oldest files of a cache until it fits `cache.max_size_mb`.
 --- It runs once per session, a few seconds after the first cache directory is used, and never
@@ -9,7 +9,7 @@
 
 local M = {}
 
-M.NAMES = { "svg", "pdf", "remote" }
+M.NAMES = { "svg", "pdf", "remote", "shrunk" }
 
 local PART_GRACE_S = 60 * 60
 local SWEEP_DELAY_MS = 3000

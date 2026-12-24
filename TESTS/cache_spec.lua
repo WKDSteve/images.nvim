@@ -1,4 +1,4 @@
--- TESTS/cache_spec.lua — images.cache: the sweep of the three disk caches. Files are aged with
+-- TESTS/cache_spec.lua — images.cache: the sweep of the four disk caches. Files are aged with
 -- `fs_utime`, so the spec needs no clock stub: old ones go, the young ones stay, a cache over its
 -- size limit loses its oldest files first, a fresh `.part` download is left alone.
 
@@ -45,6 +45,12 @@ return function(H)
     H.eq(res.removed, 3, "three aged files removed")
     H.ok(not exists(old_svg) and not exists(old_pdf) and not exists(old_remote), "the aged files are gone")
     H.ok(exists(new_svg) and exists(new_remote), "the young ones stay")
+
+    -- the reduced copies of large photos are a cache like the others
+    local old_shrunk, new_shrunk = put("shrunk", "old.png", 40), put("shrunk", "new.png", 1)
+    H.eq(cache.stats().shrunk and cache.stats().shrunk.count, 2, "they are counted")
+    cache.sweep({ max_age_days = 30, max_size_mb = 200 })
+    H.ok(not exists(old_shrunk) and exists(new_shrunk), "...and swept by age")
 
     -- a young .part download is never swept; an old one is
     local part = put("remote", "dl.part", 0)
