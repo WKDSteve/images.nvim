@@ -255,8 +255,7 @@ the real tree (a hand run, see [TESTS/README.md](../../TESTS/README.md)).
 
 An image that lies in a paste folder and is linked from no document of the project carries the badge
 `orphan` in the tree, and a folder shows how many such images lie below it. It is what `:Image orphans`
-finds for the folder of one document, shown for the whole project where the files are (the command also
-reads documents in dot folders such as `.github`).
+finds for the folder of one document, shown for the whole project where the files are.
 
 ```mermaid
 flowchart LR
@@ -289,8 +288,9 @@ file operation of the tree. `require("images.integrations.tree").rescan()` start
 roots, one below the other, an image carries the badge only when every scan that covers it says so:
 the wider one may know a document the narrower one never saw. A filetree.nvim that does not say which
 roots it shows (before `User FiletreeRoots`) stands for the working directory, scanned again after
-`:cd`. Folders whose name starts with a dot, `node_modules`, `target`, `dist` and `build` are not
-entered, and the home folder or the top of a drive is not scanned at all. A walk that is cut short (more than 50,000 entries, a document over 2 MiB, or a folder that cannot be read) names **no** orphan
+`:cd`. Folders `node_modules`, `target`, `dist`, `build` and those of version control and tools (`.git`,
+`.hg`, `.svn`, `.jj`, `.cache`, `.venv`, `.tox`, `.direnv`) are not entered, other dot folders (`.github`)
+are, and the home folder or the top of a drive is not scanned at all. A walk that is cut short (more than 50,000 entries, a document over 2 MiB, or a folder that cannot be read) names **no** orphan
 at all: a link it did not read would make an image look unlinked. An unreadable folder is named in one message,
 not again after every written document; "Look for unreferenced images again" repeats it.
 
