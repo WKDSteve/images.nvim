@@ -496,8 +496,8 @@ function M.register(cfg)
 
       {
         path = { "zen" },
-        args = { { name = "path", type = "IMAGE_FILE", optional = true } },
-        desc = "Show an image large, in an editable window (not a preview window)",
+        args = { { name = "path", type = "IMAGE_TARGET", optional = true } },
+        desc = "Show an image large, in a window with zoom, selection and paging; a URL too",
         run = function(ctx)
           require("images").zen(expanded_once(ctx.args.path))
         end,
