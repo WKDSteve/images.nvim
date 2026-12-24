@@ -200,11 +200,15 @@ end
 --- The file a crop is written to. The process id is part of the name: every
 --- Neovim deletes its own crops at exit, and another one may show the same
 --- part of the same picture.
+---
+--- A key holds NUL bytes (`crop_key`), which `vim.fn.sha256` of Neovim 0.11 refuses (`E976`). lib.nvim's hash
+--- stands in there only: for such a key it is another one, and the names of 0.12 stay what they were.
 ---@param kind string "" for a zoomed view, "sel-" for a selection, "yank-" for a copy
 ---@param key string
 ---@return string
 local function crop_file(kind, key)
-  return ("%s/%s%s-%d.png"):format(crop_dir(), kind, vim.fn.sha256(key), vim.uv.os_getpid())
+  local sha256 = vim.fn.has("nvim-0.12") == 1 and vim.fn.sha256 or require("lib.nvim.fs.etag").sha256
+  return ("%s/%s%s-%d.png"):format(crop_dir(), kind, sha256(key), vim.uv.os_getpid())
 end
 
 ---@param file string

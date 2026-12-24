@@ -32,8 +32,14 @@ return function(H)
       on_done(true)
     end
     local cut ---@type string[]
+    local names, expected = {}, {} ---@type string[], string[]
     ---@diagnostic disable-next-line: duplicate-set-field
-    convert.crop = function(_, _, out, _, on_done)
+    convert.crop = function(from, geometry, out, _, on_done)
+      local version = require("images.cache").version(assert(vim.uv.fs_stat(from)))
+      if vim.fn.has("nvim-0.12") == 1 then
+        names[#names + 1] = vim.fs.basename(out):match("(%x+)%-%d+%.png$")
+        expected[#expected + 1] = vim.fn.sha256(table.concat({ from, version, geometry }, "\0"))
+      end
       vim.fn.mkdir(vim.fs.dirname(out), "p")
       H.write(out, "crop")
       cut[#cut + 1] = out
@@ -66,6 +72,9 @@ return function(H)
 
     local first = instance(1001)
     H.eq(#first, 3, "a zoomed view, a copy and a selection")
+    -- 0.11 cannot hash such a key itself (E976), any name will do there; from 0.12 on it stays this one
+    H.eq(#expected, vim.fn.has("nvim-0.12") * 3, "from 0.12 on all three names are compared")
+    H.eq(table.concat(names, " "), table.concat(expected, " "), "a part's file is named after vim.fn.sha256 of its key")
     local second = instance(1002)
     H.eq(#second, 3, "the same in the second one")
 
