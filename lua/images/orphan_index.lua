@@ -489,6 +489,7 @@ end
 ---@field targets string[][]  for each link the files it may mean (keys as `file_key` makes them)
 ---@field names string[]  the file names it embeds the Obsidian way, lower case
 ---@field front? string  its front matter
+---@field stems table<string, true>  last parts of link targets without an extension, lower case
 ---@field endings table<string, true>  ends of image names it puts together, lower case, see `computed_names`
 ---@field urls { repo: string, path: string }[]  addresses of files at GitHub, lower case
 
@@ -556,7 +557,7 @@ local GITHUB = {
 ---@param pause fun()
 ---@return Images.OrphanIndex.DocLinks links  without the size and time of a file
 local function text_links(text, doc_dir, root, pause)
-  local links = { targets = {}, names = {}, urls = {}, endings = {}, front = front_matter(text) }
+  local links = { targets = {}, names = {}, urls = {}, endings = {}, stems = {}, front = front_matter(text) }
   local images, seen = image_extensions(), {}
   ---@param name string
   local function is_image(name)
@@ -583,6 +584,11 @@ local function text_links(text, doc_dir, root, pause)
   html_targets(text, add, pause)
   markdown_targets(text, add, pause)
   quoted_targets(text, add, pause)
+  -- `![](assets/plot)`: Pandoc and Quarto add the extension (`default-image-extension`)
+  after_each(text, "](", pause, function(rest)
+    local stem = rest:match("^%s*<?[^%s)>]*"):gsub("\\", "/"):match("([^/<]+)$")
+    if stem and not stem:find("[.#?]") then links.stems[vim.fn.tolower((vim.uri_decode(stem)))] = true end
+  end)
   after_each(text, "url(", pause, function(rest) -- CSS in a `style`
     add((rest:match("^[^)\r\n]*"):gsub("^%s*[\"']?", ""):gsub("[\"']?%s*$", "")))
   end)
@@ -676,7 +682,8 @@ local function same_file(a, b)
   return real_a ~= nil and real_b ~= nil and M.file_key(M.norm(real_a)) == M.file_key(M.norm(real_b))
 end
 
----Take out of `orphans` every image whose name may be one that a document puts together.
+---Take out of `orphans` every image whose name may be one that a document puts together, or that it links
+---without the extension.
 ---@param orphans table<string, true>
 ---@param all_links Images.OrphanIndex.DocLinks[]
 local function drop_computed(orphans, all_links)
@@ -687,6 +694,10 @@ local function drop_computed(orphans, all_links)
     end
   end
   for image in pairs(orphans) do
+    local stem = vim.fn.tolower(image:match("([^/]+)%.[^./]*$") or "")
+    for _, links in ipairs(all_links) do
+      if links.stems[stem] then orphans[image] = nil end
+    end
     for ending in pairs(endings) do
       if vim.endswith(vim.fn.tolower(image), ending) then orphans[image] = nil end
     end

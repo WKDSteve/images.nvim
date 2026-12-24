@@ -152,5 +152,10 @@ return function(H)
   keeps("page.md", 'import pic from "../other/assets/pic.png"', all) -- leads to another file
   keeps("page.md", "pic.png in the text is no link", all)
 
+  -- ── a link without the extension, which Pandoc and Quarto add ─────────────
+  keeps("page.qmd", "![](assets/pic)")
+  keeps("page.md", "![](<assets/PIC>)")
+  keeps("page.md", "![](assets/pi)", all)
+
   vim.fn.delete(root, "rf")
 end
