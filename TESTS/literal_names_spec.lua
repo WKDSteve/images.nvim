@@ -180,11 +180,13 @@ return function(H)
     images.replace = function(path)
       replaced[#replaced + 1] = resolve.path_or_cursor(path)
     end
-    vim.cmd("ImageLiteral replace $IMAGES_SPEC_NAME.png")
     vim.cmd("ImageLiteral replace $IMAGES_SPEC_TWICE.png")
+    -- which of the two is meant while both files are there is up to the composer of lib.nvim
+    vim.uv.fs_unlink(LITERAL .. ".png")
+    vim.cmd("ImageLiteral replace $IMAGES_SPEC_NAME.png")
     images.replace = real
-    H.eq(replaced[1], OTHER .. ".png", "...by the command as well")
-    H.eq(replaced[2], LITERAL .. ".png", "...and once there too")
+    H.eq(replaced[1], LITERAL .. ".png", "...by the command as well, once")
+    H.eq(replaced[2], OTHER .. ".png", "...and where no file has the name of the variable")
   end)
 
   vim.env.IMAGES_SPEC_NAME, vim.env.IMAGES_SPEC_TWICE, vim.env.IMAGES_SPEC_DIR = nil, nil, nil
