@@ -70,6 +70,26 @@ function H.write(path, content)
   f:close()
 end
 
+--- Answer for git which folders it ignores (`images.ignored`): the specs start no git, and their `.git` is no repository.
+---@param says? fun(name: string): boolean|nil  about a path relative to the project; default: all are ignored
+function H.git_ignores(says)
+  local ignored = require("images.ignored")
+  local function ask(_, names)
+    local out = {}
+    for _, name in ipairs(names) do
+      if not says or says(name) then out[name] = true end
+    end
+    return out
+  end
+  ignored.ask = ask
+  ignored.ask_later = function(root, names, done)
+    vim.schedule(function()
+      done(ask(root, names))
+    end)
+    return function() end
+  end
+end
+
 --- Wait until the search for unused images that runs in the background (`images.orphan_job`) has ended.
 function H.searched()
   local ended = vim.wait(20000, function()

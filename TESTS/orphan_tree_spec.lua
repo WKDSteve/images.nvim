@@ -7,6 +7,7 @@
 
 ---@param H table harness from TESTS/harness.lua
 return function(H)
+  H.git_ignores()
   local index = require("images.orphan_index")
   local tree = require("images.integrations.tree")
   local registry = require("lib.nvim.tree.registry")
