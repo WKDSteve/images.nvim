@@ -104,6 +104,15 @@ function M.opts(opts)
   return vim.tbl_extend("keep", opts or {}, { timeout = M.timeout_ms() })
 end
 
+--- A process a signal ended (killed for lack of memory, by the user) reports exit code 0 beside its
+--- signal. Nobody may take that for success, so the code becomes the shell's: 128 + signal.
+---@param res vim.SystemCompleted
+---@return vim.SystemCompleted
+local function settle(res)
+  if res.code == 0 and (res.signal or 0) ~= 0 then res.code = 128 + res.signal end
+  return res
+end
+
 --- Run `argv` to completion on the calling thread, but never longer than the timeout. A process that has to be
 --- killed answers `timed_out = true` (and the exit code 124 `vim.system` reports).
 ---@param argv string[]
@@ -113,7 +122,7 @@ end
 function M.sync(argv, opts)
   local ok, obj = pcall(vim.system, M.magick(argv), M.opts(opts))
   if not ok then return { code = -1, signal = 0, stdout = "", stderr = tostring(obj) }, false end
-  local res = obj:wait()
+  local res = settle(obj:wait())
   return res, res.code == 124
 end
 
@@ -123,7 +132,9 @@ end
 ---@param on_exit fun(result: vim.SystemCompleted)
 ---@return vim.SystemObj|nil
 function M.async(argv, opts, on_exit)
-  local ok, obj = pcall(vim.system, M.magick(argv), M.opts(opts), on_exit)
+  local ok, obj = pcall(vim.system, M.magick(argv), M.opts(opts), function(res)
+    on_exit(settle(res))
+  end)
   return ok and obj or nil
 end
 

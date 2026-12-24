@@ -131,4 +131,25 @@ return function(H)
   )
 
   config.setup(prev)
+
+  -- ── a process ended by a signal is no success, although its exit code is 0 ──
+  local real_system = vim.system
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.system = function(_, _, on_exit)
+    local killed = { code = 0, signal = 9, stdout = "", stderr = "" }
+    if on_exit then on_exit(killed) end
+    return {
+      wait = function()
+        return killed
+      end,
+    }
+  end
+  local sync_code = proc.sync({ "convert", "a.png", "b.png" }).code
+  local async_code
+  proc.async({ "convert", "a.png", "b.png" }, nil, function(done)
+    async_code = done.code
+  end)
+  vim.system = real_system
+  H.eq(sync_code, 137, "sync: killed by signal 9 is a failure")
+  H.eq(async_code, 137, "async: likewise")
 end
