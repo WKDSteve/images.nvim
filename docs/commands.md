@@ -215,6 +215,10 @@ touched a lot of images, not on every save.
   8 KiB are full of zero and control bytes is no text (UTF-16 is). Folders `node_modules`, `target`,
   `dist`, `build` and those of version control and tools (`.git`, `.cache`, `.venv`, …)
   are not entered.
+- **A linked folder** (symbolic link, junction) is not followed. When it leads out of the project or into a folder that is not
+  entered, documents behind it may use an image: nothing is offered, and the message names the link and its target. One that
+  leads to a folder of the project changes nothing, nor does one inside of a folder that is not entered, one named
+  like such a folder, or one that leads nowhere. A linked file is read like any other.
 - **The file name anywhere in the text is enough**, as it is or encoded
   (`my%20pic.png`), in any case: in a link, an `import`, a component, a shortcode, a
   MyST block, a web address, a sentence. So is `pic.*`, and as the argument of a TeX

@@ -27,7 +27,8 @@
 ---
 --- The walk reads folders and documents with the synchronous calls, in slices: after `SLICE_MS` it
 --- hands the editor back and goes on a moment later, so a large project costs many short steps and no
---- long one. A walk that hits `MAX_ENTRIES` or a folder it may not read did not see every document and therefore names no orphan
+--- long one. A walk that hits `MAX_ENTRIES`, a folder it may not read or a link to a folder it does not reach otherwise
+--- did not see every document and therefore names no orphan
 --- at all (`partial`), because a link it did not read would make an image look unlinked. What a
 --- document links is kept by its size and time, so the scan after one written document reads that
 --- one document and asks the others only whether they changed.
@@ -123,6 +124,7 @@ M.TRIES = 3
 ---@field orphans table<string, true> The unreferenced images, by path (`/`, drive letter upper case).
 ---@field partial boolean             The walk was cut short: `orphans` is empty on purpose.
 ---@field unreadable? string           The folder that could not be read, when that is why (`partial`).
+---@field linked? string               The link to a folder that was not searched, when that is why (`partial`).
 ---@field reason? string               Why the walk was cut short, for a message (`partial`).
 ---@field images integer              Images in paste folders that were judged.
 ---@field docs integer                Documents whose links were taken (from disk or from the cache).
@@ -1344,6 +1346,33 @@ local function drop_named(orphans, sources, root, cache, pause)
   end
 end
 
+---The links to folders whose target the walk did not read: it lies outside of `root` or in a folder that is not entered.
+---No link is followed, so a target is compared by where it really is, and a circle ends here.
+---@param links string[]               links to folders below `root`
+---@param walked table<string, string> file_key of a folder that was read -> the folder
+---@param root string                  normalized
+---@param pause fun()
+---@return { path: string, target: string|nil }[] missed  without a target: gone since the walk
+local function not_searched(links, walked, root, pause)
+  local missed = {}
+  -- the walk names its folders by `root`, which may itself be reached by a link
+  local top = M.file_key(M.norm(uv.fs_realpath(root) or root))
+  for _, path in ipairs(links) do
+    local target = uv.fs_realpath(path)
+    target = target and M.norm(target)
+    local key = target and M.file_key(target)
+    local seen = false
+    if key == top then
+      seen = true
+    elseif key and vim.startswith(key, (top:gsub("/*$", "/"))) then
+      seen = walked[M.file_key(root):gsub("/*$", "/") .. key:sub(#top:gsub("/*$", "/") + 1)] ~= nil
+    end
+    if not seen then missed[#missed + 1] = { path = path, target = target } end
+    pause()
+  end
+  return missed
+end
+
 ---The scan as a coroutine body: `pause()` is called between steps and may yield.
 ---@param root string
 ---@param pause fun()
@@ -1369,7 +1398,7 @@ local function run(root, pause, opts)
   local unreadable, reason ---@type string|nil, string|nil
   ---@type table<string, string>  file_key of a folder that was read -> the folder
   local walked = {}
-  local linked_images = {}
+  local linked_images, linked_dirs = {}, {}
   ---@type Images.OrphanIndex.Source[]
   local sources = {}
   local queue, head = { root }, 1
@@ -1400,7 +1429,7 @@ local function run(root, pause, opts)
         kind = st and st.type
       end
       if kind == "directory" then
-        -- a link to a folder is not followed: it may point back up
+        -- a link to a folder is not followed, it may point back up (see `not_searched`)
         if not M.SKIP_DIRS[name] and not M.SKIP_HIDDEN[name] then queue[#queue + 1] = path end
       elseif kind == "file" then
         local ext = (name:match("%.([%w]+)$") or ""):lower()
@@ -1414,13 +1443,15 @@ local function run(root, pause, opts)
         elseif M.is_document(ext) then
           sources[#sources + 1] = { path = path, any_kind = not M.PART_EXTENSIONS[ext], tex = M.TEX_EXTENSIONS[ext] }
         end
+      elseif kind == "link" and (uv.fs_stat(path) or {}).type == "directory" then
+        if not M.SKIP_DIRS[name] and not M.SKIP_HIDDEN[name] then linked_dirs[#linked_dirs + 1] = path end
       elseif kind == "link" and resolve.is_image(name) then
         -- whoever shows the link needs the file behind it
         linked_images[#linked_images + 1] = uv.fs_realpath(path)
       elseif kind == "link" then
         local ext = (name:match("%.([%w]+)$") or ""):lower()
         local st, _, lost = uv.fs_stat(path)
-        -- one that leads nowhere or to a folder holds no text
+        -- one that leads nowhere holds no text
         local there = st and st.type == "file" or not st and lost ~= "ENOENT" and lost ~= "ELOOP" and lost ~= "ENOTDIR"
         if there and M.DOC_EXTENSIONS[ext] then
           -- a linked document is read where the link lies and where the file lies: its relative links may mean either
@@ -1433,6 +1464,20 @@ local function run(root, pause, opts)
     end
     if partial then break end
     pause()
+  end
+
+  local linked ---@type string|nil
+  local missed = not partial and not_searched(linked_dirs, walked, root, pause) or {}
+  if missed[1] then
+    -- the documents behind it may link any image
+    local path, target = missed[1].path, missed[1].target
+    partial, linked = true, path
+    if not target then changed = path end
+    reason = ("linked folder not searched: %s -> %s%s"):format(
+      path,
+      target or "?",
+      missed[2] and (" (and %d more)"):format(#missed - 1) or ""
+    )
   end
 
   local listed = {}
@@ -1579,6 +1624,7 @@ local function run(root, pause, opts)
     orphans = orphans,
     partial = partial,
     unreadable = unreadable,
+    linked = linked,
     reason = reason,
     changed = changed,
     still = opts.steady and still or nil,

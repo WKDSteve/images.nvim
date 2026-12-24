@@ -94,7 +94,7 @@ local badge_text = "orphan"
 local last = nil
 ---Set by the action "look again": the next time no scan is on its way, say what was found.
 local announce = false
----Folders that could not be read and were named already. The scans run again after every written document:
+---Folders that could not be read, or are linked and not searched, and were named already. The scans run again after every written document:
 ---the reason is said once, and again after a scan got through or when "look again" asks.
 ---@type table<string, true>
 local named = {}
@@ -169,15 +169,15 @@ local function scanning()
   return false
 end
 
----Say why the scan of `root` marks nothing, when a folder it could not read is the reason.
+---Say why the scan of `root` marks nothing, when a folder it could not read or did not follow is the reason.
 ---@param root string
 ---@param result Images.OrphanIndex.Result
 local function explain(root, result)
-  local dir = result.unreadable
+  local dir = result.unreadable or result.linked
   if dir then
     if named[dir] then return end
     named[dir] = true
-    say("unused images are not marked, folder not readable: " .. dir, vim.log.levels.WARN)
+    say("unused images are not marked, " .. (result.reason or "folder not readable: " .. dir), vim.log.levels.WARN)
   elseif not result.partial then
     for known in pairs(named) do
       if known == root or below(known, root) then named[known] = nil end
