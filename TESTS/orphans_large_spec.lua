@@ -56,7 +56,7 @@ return function(H)
         H.eq((found()), "left.png|" .. long, ("%d bytes before the border%s"):format(shift, how))
         vim.uv.fs_unlink(path)
       end
-      local encoded = vim.uri_encode(long)
+      local encoded = require("lib.nvim.uri").encode(long)
       H.eq(#encoded, 64 * 6 + 4, "fixture")
       for _, shift in ipairs({ 1, 6, 200, #encoded - 1, #encoded }) do
         local path = write("data.csv", ("x"):rep(2 * STEP - shift) .. encoded .. ("x"):rep(STEP))

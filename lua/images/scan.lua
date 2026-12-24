@@ -24,7 +24,8 @@ function M.buffer(buf, first, last, opts)
   local found, missing = {}, {}
   for i, line in ipairs(lines) do
     for _, link in ipairs(resolve.links_in_line(line, from + i)) do
-      local far = (with_remote or leave_out) and require("images.orphan_index").is_network(vim.uri_decode(link.target))
+      local far = (with_remote or leave_out)
+        and require("images.orphan_index").is_network(require("lib.nvim.uri").decode(link.target))
       if resolve.is_image(link.target) and not (far and leave_out) then
         local path = not far and resolve.to_path(link.target, buf) or nil
         if not path and with_remote and require("images.remote").is_remote(link.target) then path = link.target end
