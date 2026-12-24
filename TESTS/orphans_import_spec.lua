@@ -46,6 +46,7 @@ return function(H)
   ---@param expected? string
   local function keeps(file, text, expected)
     local path = write("docs/" .. file, text .. "\n")
+    index.clear_cache(root) -- the file before it may have been as large, and written in the same tick of the clock
     H.eq((found()), expected or rest, file .. ": " .. text)
     vim.uv.fs_unlink(path)
   end
@@ -227,9 +228,11 @@ return function(H)
   keeps("page.qmd", "{{< include /chapter.md >}}")
   keeps("page.qmd", "{{< include chapter.md >}}")
   vim.uv.fs_unlink(part)
-  part = write("docs/part.inc", "![](assets/pic.png)\n")
-  H.eq((found()), all, "fixture: a file of another kind is not read")
-  keeps("page.qmd", "{{< include part.inc >}}")
+  part = write("dist/part.inc", "![](assets/pic.png)\n")
+  H.eq((found()), all, "fixture: that folder is not entered")
+  keeps("page.qmd", "{{< include ../dist/part.inc >}}")
+  write("dist/part.inc", "x\0 pic.png\n")
+  keeps("page.qmd", "{{< include ../dist/part.inc >}}", all)
   vim.uv.fs_unlink(part)
   -- ── the other files a page is made of ─────────────────────────────────────
   for ext in
@@ -263,6 +266,81 @@ return function(H)
   keeps("main.lua", 'entry(name, 100, ".webp")', all)
   keeps("main.js", 'const file = [name, "-dark.webp"].join("")', "it's.png|left.png|pic.png")
   keeps("main.lua", 'write(name .. ".webp.part")', all)
+  -- ── any file that is text, whatever its name ──────────────────────────────
+  for _, name in ipairs({ "Makefile", ".env", "data.csv", "run.log", "page.zz9", "page.c++", "README", "page.md~", "x.sql" }) do
+    keeps(name, "x assets/pic.png")
+    keeps(name, "x\0y assets/pic.png", all) -- a binary file of an unknown kind
+    keeps(name, ("x"):rep(8200) .. "\0 pic.png") -- begins like a text
+    keeps(name, "\\includegraphics{assets/pic}")
+    keeps(name, "assets/pic", all)
+  end
+  keeps("macros.sty", "\\newcommand\\fig{x} pic")
+  for _, name in ipairs({ "a.zip", "a.PDF", "a.woff2", "a.mp4", "a.tif" }) do
+    keeps(name, "pic.png", all) -- known to be no text: not opened
+  end
+  local wide = ("pic.png"):gsub(".", "%0\0")
+  keeps("page.csv", "\255\254" .. wide)
+  keeps("page.csv", "\254\255\0" .. wide)
+  keeps("page.csv", wide)
+  keeps("page.csv", "\0" .. wide)
+
+  -- a binary one is not read as a whole, and only once
+  local max = index.MAX_DOC_BYTES
+  index.MAX_DOC_BYTES = 100
+  local blob = write("docs/big.data", "x\0y" .. ("x"):rep(200))
+  H.eq((found()), all, "a large binary file does not end the search")
+  local real_open, opened = vim.uv.fs_open, 0
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.uv.fs_open = function(path, ...)
+    if vim.endswith(path, "/big.data") then opened = opened + 1 end
+    return real_open(path, ...)
+  end
+  local added = write("docs/assets/new.png")
+  H.eq((found()), (all:gsub("|pic%-dark", "|new.png%0")), "a name that is new is looked up")
+  vim.uv.fs_open = real_open
+  vim.uv.fs_unlink(added)
+  H.eq(opened, 0, "known from the scan before")
+  write("docs/big.data", ("x"):rep(203))
+  list, result = found()
+  H.eq(list, "", "a large text may name anything")
+  H.contains(result.reason or "", "/big.data")
+  index.MAX_DOC_BYTES = max
+  vim.uv.fs_unlink(blob)
+
+  -- one that is gone between the walk and the search, a link to one, to a folder and to nowhere
+  local brief = write("docs/brief", "x")
+  local real_stat = vim.uv.fs_stat
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.uv.fs_stat = function(path, ...)
+    if vim.endswith(path, "/brief") then vim.uv.fs_unlink(path) end
+    return real_stat(path, ...)
+  end
+  list, result = found()
+  vim.uv.fs_stat = real_stat
+  H.eq(vim.uv.fs_stat(brief), nil, "fixture: it is gone")
+  H.eq(list, all, "a file that is gone names nothing")
+  H.eq(result.reason, nil)
+  local behind = write("dist/behind", "assets/pic.png")
+  if vim.uv.fs_symlink(behind, root .. "/docs/shown") then -- Windows: with a privilege
+    H.eq((found()), rest, "a link to a text file")
+    vim.uv.fs_unlink(root .. "/docs/shown")
+    vim.uv.fs_symlink(root .. "/dist", root .. "/docs/folder")
+    vim.uv.fs_symlink(root .. "/nowhere", root .. "/docs/lost")
+    list, result = found()
+    H.eq(list, all, "a link to a folder or to nowhere holds no text")
+    H.eq(result.reason, nil)
+    vim.uv.fs_unlink(root .. "/docs/folder")
+    vim.uv.fs_unlink(root .. "/docs/lost")
+  end
+  vim.uv.fs_unlink(behind)
+
+  -- a new file without an extension that is not written yet
+  buf = vim.fn.bufadd(root .. "/docs/Justfile")
+  vim.fn.bufload(buf)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "cp assets/pic.png x" })
+  H.eq((found()), rest, "not written yet, and of no known kind")
+  vim.api.nvim_buf_delete(buf, { force = true })
+
   -- ── from the top of the site, which may be another folder than that of the project ──
   local top = write("assets/pic.png")
   keeps("page.md", "![](/assets/pic.png)")

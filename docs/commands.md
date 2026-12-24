@@ -209,11 +209,12 @@ touched a lot of images, not on every save.
   the working directory when it holds the document, otherwise the document's
   own folder. The list names the folder that was searched.
 - **Asked** are all Markdown and HTML files below it, documents with unsaved
-  changes and the open buffer, and the other text files of the project: style
-  sheets, components, templates, scripts, source code, settings, other markup,
-  notebooks, `.canvas`, `.excalidraw` and `.svg`. Folders `node_modules`, `target`,
+  changes and the open buffer, and **every other file that is text**, whatever
+  its extension and without one (`Makefile`, `.canvas`, `.csv`, `.log`). Not opened are
+  archives, fonts, audio, video, PDF and office files, programs; a file whose first
+  8 KiB hold a zero byte is no text (UTF-16 is). Folders `node_modules`, `target`,
   `dist`, `build` and those of version control and tools (`.git`, `.cache`, `.venv`, …)
-  are not entered. Files without an extension and data files such as `.csv` are not read.
+  are not entered.
 - **The file name anywhere in the text is enough**, as it is or encoded
   (`my%20pic.png`), in any case: in a link, an `import`, a component, a shortcode, a
   MyST block, a web address, a sentence. So is `pic.*`, and as the argument of a TeX
@@ -228,7 +229,7 @@ touched a lot of images, not on every save.
   (`${name}-dark.png`, `import.meta.glob("./*.png")`) counts for every image it may be. A link that leads to no file counts for every
   image of that name, and `/assets/a.png` for every `…/assets/a.png`: the top of the site may be
   `public` or `static`. When a folder or a document cannot be read, a
-  document is larger than 16 MiB, or the project
+  text file is larger than 16 MiB, or the project
   has more than 50,000 entries, nothing is offered and the message says why.
 - The image is judged once more right before it is deleted.
 

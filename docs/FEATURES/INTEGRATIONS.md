@@ -270,7 +270,7 @@ flowchart LR
 What counts:
 
 - A **document** is a Markdown or HTML file (`.md`, `.markdown`, `.mdx`, `.qmd`, `.rmd`, `.html`, `.htm`).
-- The **name** of the image anywhere in the text of a document or of another text file of the project is enough,
+- The **name** of the image anywhere in the text of a document or of any other text file of the project, whatever its extension, is enough,
   see [commands.md](../commands.md#image-orphans).
 - A **paste folder** is `<folder of a document>/<paste.dir>` (the folder itself when `paste.dir` is
   empty). Only images directly in a paste folder are judged: an icon somewhere else that the code loads
@@ -285,14 +285,14 @@ The tree asks for a badge while it draws a line, so that answer is a table looku
 scans that run in the background, in slices of a few milliseconds, and only while a tree shows the
 badges. What is scanned is **the root the tree shows**, not the working directory: one scan per root
 when several tabs have a tree, started when a tree first shows a root and forgotten when no tree shows
-it any more. Every root is scanned again a moment after a document or an image was written and after a
+it any more. Every root is scanned again a moment after an image or a file that can name one was written and after a
 file operation of the tree. `require("images.integrations.tree").rescan()` starts that by hand. With two
 roots, one below the other, an image carries the badge only when every scan that covers it says so:
 the wider one may know a document the narrower one never saw. A filetree.nvim that does not say which
 roots it shows (before `User FiletreeRoots`) stands for the working directory, scanned again after
 `:cd`. Folders `node_modules`, `target`, `dist`, `build` and those of version control and tools (`.git`,
 `.hg`, `.svn`, `.jj`, `.cache`, `.venv`, `.tox`, `.direnv`) are not entered, other dot folders (`.github`)
-are, and the home folder or the top of a drive is not scanned at all. A walk that is cut short (more than 50,000 entries, a document over 16 MiB, or a folder that cannot be read) names **no** orphan
+are, and the home folder or the top of a drive is not scanned at all. A walk that is cut short (more than 50,000 entries, a text file over 16 MiB, or a folder that cannot be read) names **no** orphan
 at all: a link it did not read would make an image look unlinked. An unreadable folder is named in one message,
 not again after every written document; "Look for unreferenced images again" repeats it.
 
