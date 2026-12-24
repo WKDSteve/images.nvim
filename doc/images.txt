@@ -813,6 +813,8 @@ images.hover()                                                *images.hover()*
                 then to the working directory. `/assets/a.png`, as site
                 generators write it, is that very file when it exists, else
                 the one below the project, then below the document's folder.
+                `$NAME` in a link is a file of that very name when there is
+                one, else the value of the variable.
 
 images.list({first}, {last})                                   *images.list()*
                 Pick from the image links of the buffer, optionally limited to
