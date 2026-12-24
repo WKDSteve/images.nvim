@@ -225,8 +225,8 @@ return function(H)
   end
 
   -- ── 4b. the window switched to ANOTHER BUFFER while the paste was running:
-  --      the position taken from that window means nothing in the document
-  --      buffer: no link is inserted (a warning says where the image is) ────
+  --      the link goes into the document all the same, where the cursor was
+  --      when the paste started, and that window is left alone ─────────────
   do
     setup({ paste = { link_cursor = { startinsert = false } } })
     local root = vim.fn.tempname()
@@ -247,8 +247,13 @@ return function(H)
     end
 
     paste.paste_with_name(buf, "shot.png", capture_then_switch_buffer)
-    H.eq(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1], "", "nothing is inserted into the document buffer")
-    H.eq(vim.fn.filereadable(root .. "/assets/shot.png"), 1, "…but the image file is on disk")
+    H.contains(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1], "assets/shot.png", "the document has its link")
+    H.eq(
+      vim.api.nvim_buf_get_lines(other_buf, 0, 1, false)[1],
+      "some other buffer with a long first line",
+      "the buffer shown by now has not"
+    )
+    H.eq(vim.fn.filereadable(root .. "/assets/shot.png"), 1, "the image file is on disk")
     H.eq(vim.api.nvim_win_get_cursor(win)[2], 7, "the window now showing another buffer keeps its cursor")
 
     setup(nil)

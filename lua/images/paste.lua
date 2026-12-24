@@ -487,9 +487,11 @@ M.move_file = move_file
 local function place_cursor(win, buf, row, col, link)
   -- The paste is asynchronous: if the window has since switched to another
   -- buffer, `row`/`col` mean nothing there, so the cursor is left alone.
-  if vim.api.nvim_win_get_buf(win) ~= buf then return end
+  if not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_buf(win) ~= buf then return end
+  -- `link_cursor` enters `win` and starts insert mode: not when the user is working elsewhere by now
+  local here = vim.api.nvim_get_current_win() == win
   local ok, link_cursor = pcall(require, "lib.nvim.markdown.link_cursor")
-  if ok and link_cursor.place(win, row, col, link, cfg().paste.link_cursor, buf) then return end
+  if here and ok and link_cursor.place(win, row, col, link, cfg().paste.link_cursor, buf) then return end
   pcall(vim.api.nvim_win_set_cursor, win, { row + 1, col + #link })
 end
 
@@ -531,43 +533,54 @@ local function tracked_selection(buf, sel)
   return range_text(buf, now) == sel.raw and now or nil
 end
 
---- Insert the link at the cursor position valid at the time of the call. Runs
---- after the clipboard write — synchronously right afterwards, or
---- asynchronously after the alt-text prompt — and therefore rechecks the
---- buffer's and window's state: between determining them and reaching here
---- there was at least one synchronous process call, plus user input in the
---- alt-text case. The buffer may have been closed or set `nomodifiable` in the
---- meantime, and the window that was current when the paste started may no
---- longer be — `k.input`'s alt-text prompt runs its `on_submit` from the
---- input float's own context, so `vim.api.nvim_win_get_cursor(0)` there would
---- return the popup's cursor, not the document's. `win` is therefore captured
---- by the caller before any of that can happen (see `paste_with_name`), not
---- read here. Either way the image is written regardless — only the link is
---- missing, and the user should hear about it.
----@param buf integer
----@param win integer window current when the paste started
+---@class ImagesNvim.PasteTarget
+---@field buf integer the document
+---@field win integer the window it was shown in
+---@field release fun(): ImagesNvim.Span|nil where the cursor of the start is by now (`images.hold`)
+---@field sel ImagesNvim.PasteSelection|nil the selection the link replaces, tracked
+
+--- Where a paste goes: settled when it is asked for, before the first prompt. The prompts stay open while another
+--- window is entered, and the capture takes its time.
+---@param sel ImagesNvim.PasteSelection|nil
+---@return ImagesNvim.PasteTarget
+local function target_here(sel)
+  local buf, win = vim.api.nvim_get_current_buf(), vim.api.nvim_get_current_win()
+  local pos = vim.api.nvim_win_get_cursor(win)
+  return {
+    buf = buf,
+    win = win,
+    release = require("images.hold").hold(buf, { pos[1] - 1, pos[2] }),
+    sel = sel and track_selection(buf, sel),
+  }
+end
+
+--- The paste ends without a link: nothing is watched any longer.
+---@param target ImagesNvim.PasteTarget
+---@return nil
+local function drop(target)
+  target.release()
+  if target.sel and vim.api.nvim_buf_is_valid(target.buf) then tracked_selection(target.buf, target.sel) end
+end
+
+--- Insert the link where the paste was asked for. Runs after the clipboard write — synchronously right afterwards, or
+--- asynchronously after the alt-text prompt — and therefore rechecks the buffer: it may have been closed or set
+--- `nomodifiable` in the meantime. Its window may have been closed too or show another buffer: the link goes into the
+--- document all the same. Either way the image is written regardless — only the link is missing, and the user should
+--- hear about it.
+---@param target ImagesNvim.PasteTarget
 ---@param rel string path as it goes into the link (relative, absolute, or env-rooted -- see `resolve_link_path`)
 ---@param alt string|nil alt text; empty or nil = no alt text
----@param sel ImagesNvim.PasteSelection|nil a visual selection the link replaces (its text is the alt text)
 ---@param url string|nil `rel` with its spaces encoded, for a template that takes a URL
 ---@return nil
-local function insert_link(buf, win, rel, alt, sel, url)
+local function insert_link(target, rel, alt, url)
+  local buf, win, sel = target.buf, target.win, target.sel
+  local at = target.release()
   if not vim.api.nvim_buf_is_valid(buf) then
     notify().warn("the buffer is gone — the image is at " .. rel)
     return
   end
   if not vim.bo[buf].modifiable then
     notify().warn("the buffer is not modifiable — the image is at " .. rel)
-    return
-  end
-  if not vim.api.nvim_win_is_valid(win) then
-    notify().warn("the window is gone — the image is at " .. rel)
-    return
-  end
-  -- The insertion point is read from `win`'s cursor; a window that has since
-  -- switched to another buffer holds a position that means nothing in `buf`.
-  if vim.api.nvim_win_get_buf(win) ~= buf then
-    notify().warn("the window no longer shows the document — the image is at " .. rel)
     return
   end
 
@@ -578,7 +591,7 @@ local function insert_link(buf, win, rel, alt, sel, url)
   local forward = ((takes_url(template) and url or rel):gsub("\\", "/"))
   local link = has_alt and template:format(alt, forward) or template:format(forward)
 
-  local pos = vim.api.nvim_win_get_cursor(win)
+  local pos
   if sel then
     sel = tracked_selection(buf, sel)
     if not sel then
@@ -586,6 +599,11 @@ local function insert_link(buf, win, rel, alt, sel, url)
       return
     end
     pos = { sel.srow + 1, sel.scol }
+  elseif at then
+    pos = { at[1] + 1, at[2] }
+  else
+    notify().warn("the line the link was for is gone — the image is at " .. rel)
+    return
   end
   local inserted = pcall(
     vim.api.nvim_buf_set_text,
@@ -645,27 +663,37 @@ end
 ---@param capture fun(out: string, cb: fun(ok: boolean, err: string|nil))
 ---@param path_mode string|nil see `resolve_link_path`; nil = "relative"
 ---@param sel ImagesNvim.PasteSelection|nil visual selection to replace by the link (its text becomes the alt text)
+---@param target ImagesNvim.PasteTarget|nil where the link goes, from before a prompt; nil = the cursor (or `sel`) now
 ---@return nil
-local function paste_with_name(buf, filename_override, capture, path_mode, sel)
+local function paste_with_name(buf, filename_override, capture, path_mode, sel, target)
+  target = target or target_here(sel)
+  sel = target.sel
+  if not vim.api.nvim_buf_is_loaded(buf) then
+    drop(target)
+    notify().warn("the document was closed — no image was saved")
+    return
+  end
   if vim.api.nvim_buf_get_name(buf) == "" then
+    drop(target)
     notify().error("the buffer has no file name — save it first")
     return
   end
 
-  -- Captured now, alongside `buf` -- the one point before the async gap
-  -- `capture` opens where both are certainly still valid (see
-  -- `insert_link`'s docstring for why `win` in particular has to be).
-  local win = vim.api.nvim_get_current_win()
-  if sel then sel = track_selection(buf, sel) end
   local tmp = vim.fn.tempname() .. ".png"
   local async = async_mod()
   local await_capture = async.wrap(capture, 2)
 
-  async.run(function()
+  ---@return boolean|nil linked nil when the paste ended before the link
+  local function save_and_link()
     local ok, cap_err = await_capture(tmp)
     if not ok then
       pcall(vim.uv.fs_unlink, tmp)
       notify().warn(cap_err or "paste failed")
+      return
+    end
+
+    if not vim.api.nvim_buf_is_loaded(buf) then
+      notify().warn("the document was closed — the image is only in a temporary file, until Neovim ends: " .. tmp)
       return
     end
 
@@ -701,7 +729,12 @@ local function paste_with_name(buf, filename_override, capture, path_mode, sel)
     elseif cfg().paste.ask_alt_text then
       alt = await_alt_text()
     end
-    insert_link(buf, win, rel, alt, sel, url)
+    insert_link(target, rel, alt, url)
+    return true
+  end
+
+  async.run(function()
+    if not save_and_link() then drop(target) end
   end, nil, { tag = "images.paste" })
 end
 
@@ -719,16 +752,20 @@ end
 ---@param force_ask boolean|nil  # prompt even when `paste.ask_filename` is off
 ---@param path_mode string|nil see `resolve_link_path`; nil = "relative"
 ---@return nil
-local function capture_with_optional_name(capture, direct_name, force_ask, path_mode, sel)
-  local buf = vim.api.nvim_get_current_buf()
+---@param sel ImagesNvim.PasteSelection|nil
+---@param target ImagesNvim.PasteTarget|nil see `paste_with_name`
+local function capture_with_optional_name(capture, direct_name, force_ask, path_mode, sel, target)
+  target = target or target_here(sel)
+  local buf = target.buf
 
   if direct_name then
     local sanitized = sanitize_filename(direct_name)
     if not sanitized then
+      drop(target)
       notify().error("invalid file name: " .. direct_name)
       return
     end
-    paste_with_name(buf, sanitized, capture, path_mode, sel)
+    paste_with_name(buf, sanitized, capture, path_mode, sel, target)
     return
   end
 
@@ -737,7 +774,7 @@ local function capture_with_optional_name(capture, direct_name, force_ask, path_
   -- keypress previously had no way to name the file at all -- only
   -- `:Image paste {name}` did.
   if not (cfg().paste.ask_filename or force_ask) then
-    paste_with_name(buf, nil, capture, path_mode, sel)
+    paste_with_name(buf, nil, capture, path_mode, sel, target)
     return
   end
 
@@ -746,10 +783,11 @@ local function capture_with_optional_name(capture, direct_name, force_ask, path_
     -- Unlike the alt-text prompt: nothing has been captured or written yet, so cancelling really does mean "do
     -- nothing" rather than "carry on with defaults".
     if name == nil or name == "" then
+      drop(target)
       notify().info("cancelled")
       return
     end
-    paste_with_name(buf, sanitize_filename(name), capture, path_mode, sel)
+    paste_with_name(buf, sanitize_filename(name), capture, path_mode, sel, target)
   end)
 end
 
@@ -911,12 +949,14 @@ end
 ---@return nil
 ---@param sel ImagesNvim.PasteSelection|nil a visual selection (see `M.visual_selection`) the link replaces; its text becomes the alt text
 function M.run(name, force_ask, path_mode, sel)
+  local target = target_here(sel)
   resolve_path_mode(path_mode, function(mode)
     if not mode then
+      drop(target)
       notify().info("cancelled")
       return
     end
-    capture_with_optional_name(clipboard_to_file, name, force_ask, mode, sel)
+    capture_with_optional_name(M.clipboard_to_file, name, force_ask, mode, sel, target)
   end)
 end
 
