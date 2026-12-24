@@ -271,7 +271,7 @@ What counts:
 
 - A **document** is a Markdown or HTML file (`.md`, `.markdown`, `.mdx`, `.qmd`, `.rmd`, `.html`, `.htm`).
 - The **name** of the image anywhere in the text of a document or of any other text file of the project, whatever its extension, is enough,
-  see [commands.md](../commands.md#image-orphans).
+  see [commands.md](../commands.md#image-orphans--image-orphans).
 - A **paste folder** is `<folder of a document>/<paste.dir>` (the folder itself when `paste.dir` is
   empty). Only images directly in a paste folder are judged: an icon somewhere else that the code loads
   is unlinked for a good reason.
@@ -300,7 +300,7 @@ not again after every written document; "Look for unreferenced images again" rep
 
 | Action | Where | What it does |
 | --- | --- | --- |
-| `images.orphan.delete`, "Delete this unreferenced image" | an image that carries the badge (with several nodes marked: the ones among them that do) | The image is judged once more right before (a document written since the last scan may link it; then nothing is deleted and one line says so). Then it goes to the trash of the tree, exactly as the tree's own delete key would send it: its question, its undo. Without a tree that has a trash it is deleted for good after one question. The badge goes at once, without a scan of the project |
+| `images.orphan.delete`, "Delete this unreferenced image" | an image that carries the badge (with several nodes marked: the ones among them that do) | The image is judged once more right before (a document written since the last scan may link it; then nothing is deleted and one line says so). Then it goes to the trash of the tree, exactly as the tree's own delete key would send it: its question, its undo. Without a tree that has a trash images.nvim asks once and moves it to the trash of the system; what the trash does not take stays, and one line says so and names `:Image! orphans`, which deletes for good. The badge goes with the file, without a scan of the project |
 | `images.orphan.rescan`, "Look for unreferenced images again" | a folder | Scans every root again and says how many unreferenced images there are |
 
 An image that disappears in any other way (trashed by hand in the tree) loses its badge with the file

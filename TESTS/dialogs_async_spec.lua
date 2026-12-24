@@ -22,7 +22,7 @@ return function(H)
     if not ok then error(err, 0) end
   end
 
-  -- ── 1. :Image orphans — Delete asks, and deletes only on a late yes ─────
+  -- ── 1. :Image orphans — asks, and moves to the trash only on a late yes ─────
   do
     local orphans = require("images.orphans")
     local deleted = {}
@@ -38,9 +38,8 @@ return function(H)
     with(orphans, "find", function()
       return { picked }
     end, function()
-      with(orphans, "delete", function(path)
+      with(orphans, "trash", function(path)
         deleted[#deleted + 1] = path
-        return true
       end, function()
         with(dialog, "yesno", function(question, label, cb)
           asked[#asked + 1] = { question = question, label = label }
@@ -48,7 +47,7 @@ return function(H)
         end, function()
           require("images").orphans()
           H.eq(#asked, 1, "orphans: one question per pick")
-          H.eq(asked[1].label, "delete", "orphans: the verb names the action")
+          H.eq(asked[1].label, "move to the trash", "orphans: the verb names the action")
           H.eq(#deleted, 0, "orphans: nothing is deleted before the answer")
           answers[1](false)
           H.eq(#deleted, 0, "orphans: a no deletes nothing")

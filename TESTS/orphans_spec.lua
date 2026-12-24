@@ -150,11 +150,25 @@ return function(H)
   -- rather than raising, so `pcall` around it alone is always `true`.
   do
     local path = root .. "/assets/a.png" -- still on disk from above
-    local ok, err = orphans.delete(path)
+    local stamp = orphans.stamp(path)
+    local ok, err = orphans.delete(path, "another")
+    H.falsy(ok, "a file that is not the one that was judged stays")
+    H.contains(err or "", "has changed")
+    H.ok(vim.uv.fs_stat(path))
+    local unlink = vim.uv.fs_unlink
+    ---@diagnostic disable-next-line: duplicate-set-field
+    vim.uv.fs_unlink = function()
+      return nil, "EPERM: not permitted", "EPERM"
+    end
+    ok, err = orphans.delete(path, stamp)
+    vim.uv.fs_unlink = unlink
+    H.falsy(ok, "a file that could not be deleted is no success")
+    H.contains(err or "", "EPERM")
+    ok, err = orphans.delete(path, stamp)
     H.ok(ok, "deleting an existing file reports success" .. (err and (" (" .. tostring(err) .. ")") or ""))
-    H.eq(vim.fn.filereadable(path), 0, "…and the file is actually gone")
+    H.eq(vim.uv.fs_stat(path), nil, "…and the file is actually gone")
 
-    local ok2, err2 = orphans.delete(path)
+    local ok2, err2 = orphans.delete(path, stamp)
     H.falsy(ok2, "deleting the same path again reports failure, not a false success")
     H.ok(type(err2) == "string" and #err2 > 0, "…with a reason: " .. tostring(err2))
   end

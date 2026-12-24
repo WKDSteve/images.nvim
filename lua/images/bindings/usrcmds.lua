@@ -397,9 +397,10 @@ function M.register(cfg)
 
       {
         path = { "orphans" },
-        desc = "Find images in the target directory with no link, and optionally delete them",
-        run = function()
-          require("images").orphans()
+        desc = "Find images in the target directory with no link, and optionally move one to the trash (with `!`: delete it for good)",
+        bang = true,
+        run = function(ctx)
+          require("images").orphans({ permanent = ctx.bang == true })
         end,
       },
 

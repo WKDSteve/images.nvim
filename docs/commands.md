@@ -197,10 +197,10 @@ The source file is never touched. Selection happens entirely in terminal cells
 failure mode, under-redacting is not. Needs ImageMagick. Full rationale in
 [FEATURES/CAPTURE.md](FEATURES/CAPTURE.md#why-boxes-are-padded-generously).
 
-### `:Image orphans`
+### `:Image orphans` / `:Image! orphans`
 
 Find image files in `paste.dir` that no document of the project links anymore,
-and offer to delete them one at a time. Images in a `Resources` folder
+and offer to move them to the trash one at a time. Images in a `Resources` folder
 (`paste.existing_dir_names`) are not offered. Worth running before a commit that
 touched a lot of images, not on every save.
 
@@ -231,7 +231,13 @@ touched a lot of images, not on every save.
   `public` or `static`. When a folder or a document cannot be read, a
   text file is larger than 16 MiB, or the project
   has more than 50,000 entries, nothing is offered and the message says why.
-- The image is judged once more right before it is deleted.
+- **`:Image orphans` moves to the trash** of the system, after a question (default: No). When there
+  is no trash or it fails, the file stays where it is and the message says so; nothing is ever
+  deleted for good instead. On Windows a drive without a Recycle Bin (a network share, some USB
+  sticks) deletes for good and reports success, which images.nvim cannot tell yet.
+- **`:Image! orphans` deletes for good**, after a question of its own (default: No). Without a user
+  interface (`--headless`) it refuses.
+- Right before, the image is judged once more, and it must be the file that was listed (size and time).
 
 ## Converting
 

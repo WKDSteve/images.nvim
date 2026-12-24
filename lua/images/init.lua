@@ -663,11 +663,18 @@ function M.redact(path)
 end
 
 --- Find image files in the target directory that no document of the project links
---- any more, and offer to delete one. Deletes only after explicit confirmation —
+--- any more, and offer to move one to the trash. Only after explicit confirmation —
 --- *finding* orphaned images should be risk-free, even if `:Image orphans` is
---- run twice by accident.
+--- run twice by accident. A file the trash does not take stays where it is; deleting for good
+--- is `:Image! orphans` (`opts.permanent`), which needs someone to answer its question.
+---@param opts? { permanent?: boolean }
 ---@return nil
-function M.orphans()
+function M.orphans(opts)
+  local permanent = opts ~= nil and opts.permanent == true
+  if permanent and #vim.api.nvim_list_uis() == 0 then
+    notify().warn("nothing is deleted for good without a user interface to ask in")
+    return
+  end
   local buf = vim.api.nvim_get_current_buf()
   local orphans, reason, root = require("images.orphans").find(buf)
   if reason then
@@ -700,15 +707,32 @@ function M.orphans()
         notify().warn("linked by now, or the project could not be read to the end, not deleted: " .. choice.rel)
         return
       end
-      local ok, err = require("images.orphans").delete(choice.path)
-      if ok then
-        notify().info("deleted: " .. choice.rel)
-      else
-        notify().error("could not delete: " .. choice.rel .. (err and (" (" .. err .. ")") or ""))
+      if permanent then
+        local ok, err = require("images.orphans").delete(choice.path, choice.stamp)
+        if ok then
+          notify().info("deleted for good: " .. choice.rel)
+        else
+          notify().error(("could not delete: %s (%s)"):format(choice.rel, err))
+        end
+        return
       end
+      require("images.orphans").trash(choice.path, choice.stamp, function(ok, err)
+        if ok then
+          notify().info("moved to the trash: " .. choice.rel)
+        else
+          local hint = vim.uv.fs_lstat(choice.path) and ", " .. require("images.orphans").for_good() or ""
+          notify().error(("not moved to the trash: %s (%s)%s"):format(choice.rel, err, hint))
+        end
+      end)
     end
 
-    require("lib.nvim.ui.dialog").yesno(("Delete '%s'?"):format(choice.rel), "delete", delete_if_confirmed, { kind = "danger" })
+    local question = permanent and "Delete '%s' for good? It does not go to the trash." or "Move '%s' to the trash?"
+    require("lib.nvim.ui.dialog").yesno(
+      question:format(choice.rel),
+      permanent and "delete for good" or "move to the trash",
+      delete_if_confirmed,
+      { kind = "danger" }
+    )
   end
 
   local k = kit()

@@ -146,7 +146,7 @@ end
 ---The two projects, images.nvim and the own tree of filetree.nvim, open on `_G.site` with the cursor in README.md.
 ---`trash` says what stands behind the trash of the tree: "folder" (default) the folder `_G.bin`; "program" the
 ---real backend, which starts the program of the platform (a sheet lists them as `fakes`); "none" a tree without a
----trash, where images.nvim asks itself and deletes for good.
+---trash, where images.nvim asks itself and hands the image to lib.nvim's `fs.trash`, also replaced by `_G.bin`.
 ---`images` is merged into the setup of images.nvim; `preview` is the tree's preview feature (off by default, as
 ---in filetree.nvim: `<Tab>`/`<CR>` on an image go through it).
 ---@param opts? { trash?: "folder"|"program"|"none", images?: table, preview?: table }
@@ -164,6 +164,11 @@ function _G.boot(opts)
   -- before the setup of the tree: its trash feature asks the backend whether it is there, and a Linux without
   -- gio or trash-cli has none
   if trash == "folder" then _G.trash_is_a_folder() end
+  if trash == "none" then
+    require("lib.nvim.fs.trash").trash = function(path, cb)
+      cb(vim.uv.fs_rename(path, _G.bin .. "/" .. vim.fn.fnamemodify(path, ":t")) == true)
+    end
+  end
   require("filetree").setup({
     adapter = "native",
     deps_popup = false,

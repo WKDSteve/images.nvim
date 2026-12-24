@@ -207,6 +207,12 @@ return function(H)
   -- ── the question before the delete is answered later: judged once more ────
   local dialog, kit_before = require("lib.nvim.ui.dialog"), package.loaded["ui.kit"]
   local yesno, answer = dialog.yesno, nil
+  local trash_before = package.loaded["lib.nvim.fs.trash"]
+  package.loaded["lib.nvim.fs.trash"] = {
+    trash = function(path, cb)
+      cb(vim.uv.fs_unlink(path) == true)
+    end,
+  }
   dialog.yesno = function(_, _, cb)
     answer = cb
   end
@@ -226,9 +232,16 @@ return function(H)
     vim.uv.fs_unlink(late)
     require("images").orphans()
     answer(true)
-    H.eq(vim.uv.fs_stat(root .. "/docs/assets/pic.png"), nil, "still unused: deleted")
+    H.ok(
+      vim.wait(5000, function()
+        return vim.uv.fs_stat(root .. "/docs/assets/pic.png") == nil
+      end, 5),
+      "still unused: gone"
+    )
+    vim.wait(20) -- the message about it
   end)
   dialog.yesno, package.loaded["ui.kit"] = yesno, kit_before
+  package.loaded["lib.nvim.fs.trash"] = trash_before
   H.ok(ran, tostring(err))
 
   vim.api.nvim_buf_delete(buf, { force = true })

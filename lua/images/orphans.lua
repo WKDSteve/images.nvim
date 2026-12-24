@@ -13,6 +13,7 @@ local M = {}
 ---@class Images.Orphan
 ---@field path string absolute path
 ---@field rel string path relative to the target directory
+---@field stamp? string what tells whether it is still the same file, see `M.stamp`
 
 --- Determine the target directory the same way pasting does (document
 --- directory + `paste.dir`). Normalised, so that path comparisons in `M.find`
@@ -90,7 +91,9 @@ function M.find(buf)
 
   local orphans = {}
   for path in pairs(result.orphans) do
-    if not shown[index.file_key(path)] then orphans[#orphans + 1] = { path = path, rel = path:sub(#dir + 2) } end
+    if not shown[index.file_key(path)] then
+      orphans[#orphans + 1] = { path = path, rel = path:sub(#dir + 2), stamp = M.stamp(path) }
+    end
   end
   table.sort(orphans, function(a, b)
     return a.rel < b.rel
@@ -98,16 +101,71 @@ function M.find(buf)
   return orphans, nil, root
 end
 
---- Delete an orphaned image file.
+--- What tells whether the file at `path` is still the one that was judged: its size and time.
+---@param path string
+---@return string|nil stamp  nil: there is no regular file
+function M.stamp(path)
+  local st = vim.uv.fs_lstat(path)
+  if not st or st.type ~= "file" then return nil end
+  return ("%d:%d:%d"):format(st.size, st.mtime.sec, st.mtime.nsec)
+end
+
+--- Why the file at `path` must be left alone: it is not the one that was judged.
+---@param path string
+---@param stamp string|nil
+---@return string|nil why
+local function other_file(path, stamp)
+  local now = M.stamp(path)
+  if not now then return "it is gone" end
+  if now ~= stamp then return "it has changed since it was looked at" end
+end
+
+--- How to delete for good, for the message about a file the trash did not take.
+---@return string
+function M.for_good()
+  return ("left where it is; `:%s! orphans` deletes for good"):format(require("images.config").get().command or "Image")
+end
+
+--- Move an orphaned image file to the trash of the system (`lib.nvim.fs.trash`). There is no way from here to a
+--- delete for good: without a trash, or when it fails, the file stays.
+---
+--- On Windows the program reports success also where a drive has no Recycle Bin and the file is deleted for good.
+--- That is not told apart here.
+---@param path string absolute path
+---@param stamp string|nil `M.stamp` of the file when it was judged
+---@param cb fun(ok: boolean, err: string|nil) called later, on the main loop
+function M.trash(path, stamp, cb)
+  local answered = false
+  local answer = vim.schedule_wrap(function(ok, err)
+    if answered then return end
+    answered = true
+    if ok and vim.uv.fs_lstat(path) then
+      ok, err = false, "the trash reported success, but the file is still there"
+    end
+    if ok then return cb(true) end
+    cb(false, (vim.trim(tostring(err or "unknown error")):gsub("%s*[\r\n]+%s*", " ")))
+  end)
+  local why = other_file(path, stamp)
+  if why then return answer(false, why) end
+  local found, trash = pcall(require, "lib.nvim.fs.trash")
+  if not found or type(trash) ~= "table" or type(trash.trash) ~= "function" then return answer(false, "lib.nvim has no trash") end
+  local ran, err = pcall(trash.trash, path, answer)
+  if not ran then answer(false, err) end
+end
+
+--- Delete an orphaned image file for good.
 ---
 --- `vim.uv.fs_unlink`'s synchronous form does not raise on failure — it
 --- returns `nil, err_name, err_msg`, so a bare `pcall` around it is always
 --- `true` regardless of whether the file was actually removed. The real
 --- success signal is the call's own return value.
 ---@param path string absolute path
+---@param stamp string|nil `M.stamp` of the file when it was judged
 ---@return boolean ok
 ---@return string|nil err
-function M.delete(path)
+function M.delete(path, stamp)
+  local why = other_file(path, stamp)
+  if why then return false, why end
   local call_ok, unlink_ok, err_msg = pcall(vim.uv.fs_unlink, path)
   if not call_ok then return false, tostring(unlink_ok) end
   if not unlink_ok then return false, err_msg or "unknown error" end
