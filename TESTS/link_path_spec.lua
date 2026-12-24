@@ -40,6 +40,14 @@ return function(H)
       H.eq(found[1].path, dir .. "/docs/assets/a.png", "...and for a scan of the buffer")
       H.eq(found[2].path, dir .. "/assets/only-root.png", "a file only the cwd holds is still found")
 
+      -- ── a name with a space or an umlaut, percent-encoded as Markdown wants it ──
+      touch(dir .. "/docs/assets/my größe.png")
+      touch(dir .. "/docs/assets/50%25.png")
+      H.eq(resolve.to_path("assets/my%20gr%C3%B6%C3%9Fe.png"), dir .. "/docs/assets/my größe.png", "an encoded name is found")
+      H.eq(resolve.to_path("assets/my größe.png"), dir .. "/docs/assets/my größe.png", "...and the plain one")
+      H.eq(resolve.to_path("assets/50%25.png"), dir .. "/docs/assets/50%25.png", "a file of the literal name comes first")
+      H.eq(resolve.to_path("assets/no%00.png"), nil, "an encoded control character names no file")
+
       -- ── a typed path is relative to the working directory ────────────────
       H.eq(resolve.path_or_cursor("assets/a.png"), dir .. "/assets/a.png", "`:Image replace assets/a.png` means the cwd's file")
     end)
