@@ -127,6 +127,7 @@ Everything else with real branching logic has an assertion-based spec.
 | `ocr.lua` | `ocr_spec.lua` | Binary discovery, language parsing |
 | `orphans.lua` | `orphans_spec.lua` | Orphan detection |
 | `orphan_index.lua` | `orphans_encoding_spec.lua` | The name of an image in every encoding (UTF-8, UTF-16, Latin-1, composed and decomposed) and every form a character may be written in |
+| `orphan_index.lua` | `orphans_editions_spec.lua` | `icon@2x.png` is in use when `icon.png` beside it is |
 | `orphan_index.lua` | `orphans_large_spec.lua` | Data over the size limit is searched in parts, any other text of that size ends the search; a document that grows, shrinks or goes during the search |
 | `orphan_index.lua`, `integrations/tree.lua` | `orphans_linked_spec.lua` | A link to a folder that is not searched ends the search and is named; one to a folder of the project, a circle or nowhere does not |
 | `orphan_index.lua` | `orphans_linked_file_spec.lua` | A linked document, text or drawing is read like the file |
