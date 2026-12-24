@@ -213,7 +213,7 @@ function M.open(path)
     notify().warn("no image under the cursor or at the given path")
     return false
   end
-  if not require("lib.nvim.cross.executable").exists("magick") then
+  if not require("images.proc").has_magick() then
     notify().error("`:Image redact` needs ImageMagick (`magick` not found)")
     return false
   end

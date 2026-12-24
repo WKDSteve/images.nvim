@@ -31,9 +31,11 @@ return function(H)
       H.ok(terminal.read_file(img), "max_file_mb = 0 lifts the limit")
 
       -- Shrinking (ImageMagick present): a real PNG above the limit is read as a reduced copy.
-      if require("lib.nvim.cross.executable").exists("magick") then
+      if require("images.proc").has_magick() then
         local big = dir .. "/photo.png"
-        local made = vim.system({ "magick", "-size", "1600x1200", "plasma:fractal", big }, { text = true }):wait()
+        local made = vim
+          .system(require("images.proc").magick({ "magick", "-size", "1600x1200", "plasma:fractal", big }), { text = true })
+          :wait()
         if made.code == 0 and vim.uv.fs_stat(big) then
           local size = vim.uv.fs_stat(big).size
           config.setup({ display = { max_file_mb = size / 2 / 1048576, shrink_oversized = true, shrink_px = 200 } })

@@ -519,7 +519,7 @@ local function zoomable(view)
     tell_once("zoom: this image does not say how large it is")
     return false
   end
-  if not require("lib.nvim.cross.executable").exists("magick") then
+  if not require("images.proc").has_magick() then
     tell_once("zoom needs ImageMagick (magick) on PATH")
     return false
   end
@@ -734,7 +734,7 @@ function M.cheatsheet(view)
     "q / <Esc> in the picture   close the zen window",
   }
   -- A plain window has no zoom to need it for.
-  if not view.plain and not require("lib.nvim.cross.executable").exists("magick") then
+  if not view.plain and not require("images.proc").has_magick() then
     footer[#footer + 1] = "zoom needs ImageMagick (magick), which is not on PATH"
   end
   return require("lib.nvim.bindings.keymap").cheatsheet("images/zen", {
@@ -1504,7 +1504,7 @@ end
 function M.open_selection(view, rect)
   view = view or active()
   if not alive(view) or view.cutting or view.child then return false end
-  if not require("lib.nvim.cross.executable").exists("magick") then
+  if not require("images.proc").has_magick() then
     tell_once("cutting a selection needs ImageMagick (magick) on PATH")
     return false
   end
@@ -1866,7 +1866,7 @@ function M.save()
     tell_once("save: this image does not say how large it is")
     return false
   end
-  if not require("lib.nvim.cross.executable").exists("magick") then
+  if not require("images.proc").has_magick() then
     tell_once("saving a part needs ImageMagick (magick) on PATH")
     return false
   end
@@ -1960,7 +1960,7 @@ function M.yank()
     tell_once("copy: this image does not say how large it is")
     return false
   end
-  if not require("lib.nvim.cross.executable").exists("magick") then
+  if not require("images.proc").has_magick() then
     tell_once("copying a part needs ImageMagick (magick) on PATH")
     return false
   end

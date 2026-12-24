@@ -29,6 +29,9 @@ return {
     spawn = {
       -- The plugin shells out to ImageMagick (convert, crop, scale, identify) and the specs run it for real.
       "magick",
+      -- ...which is these two programs in version 6 (Debian 12, Ubuntu 24.04 and older).
+      "convert",
+      "identify",
       -- ocr_spec.lua runs the real tesseract binary (the specs skip when it is absent).
       "tesseract",
       -- proc_spec.lua starts the running Neovim as the stand-in for a process that hangs and one that exits 0;

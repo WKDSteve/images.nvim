@@ -115,9 +115,11 @@ end
 
 ---@return nil
 local function check_imagemagick()
-  if require("lib.nvim.cross.executable").exists("magick") then
+  local bin = require("images.proc").magick_bin()
+  if bin then
     vim.health.ok(
-      "`magick` found — `:Image info` dimensions, `:Image compare`'s relative scaling, SVG display, `:Image export`, `:Image redact`, `:Image scale`, `:Image optimise` and `:Image convert` available"
+      (bin == "magick" and "`magick`" or "`convert` and `identify` (ImageMagick 6)")
+        .. " found — `:Image info` dimensions, `:Image compare`'s relative scaling, SVG display, `:Image export`, `:Image redact`, `:Image scale`, `:Image optimise` and `:Image convert` available"
     )
   else
     -- Not `vim.health.warn`: ImageMagick improves info/compare/SVG but is not a
@@ -148,7 +150,7 @@ function M.check_ocr_upscale()
     return
   end
   if not factor then return end
-  if not require("lib.nvim.cross.executable").exists("magick") then
+  if not require("images.proc").has_magick() then
     vim.health.warn("`ocr.upscale` is set but `magick` is missing; images are read at their original size", {
       "install ImageMagick, or set `ocr.upscale = false`",
     })

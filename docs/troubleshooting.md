@@ -164,7 +164,8 @@ which, if either, was found.
 
 ## An `.svg` reports that `magick` was not found
 
-Install ImageMagick and make sure `magick` is on PATH. The terminal cannot
+Install ImageMagick and make sure `magick` is on PATH (on Linux and macOS the
+`convert` and `identify` of version 6 do as well). The terminal cannot
 decode SVG itself, so there is no fallback for this one format — see
 [architecture.md](architecture.md#where-imagemagick-is-a-requirement-rather-than-an-improvement)
 for where else that applies.

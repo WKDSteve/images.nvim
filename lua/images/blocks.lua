@@ -226,7 +226,7 @@ local created = 0
 --- Whether ImageMagick is available — this module's only prerequisite.
 ---@return boolean
 function M.available()
-  return require("lib.nvim.cross.executable").exists("magick")
+  return require("images.proc").has_magick()
 end
 
 --- Snap one channel to `levels` evenly spaced steps, mapped back onto 0..255
