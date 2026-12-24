@@ -59,6 +59,36 @@ return function(H)
   H.falsy(rels["notes.txt"], "notes.txt is not an image and does not appear")
   H.ok(rels["a.png"] and rels["b.png"], "both images are now unreferenced")
 
+  -- ── Every way to link a file counts: this list is offered for deletion ───
+  touch(root .. "/assets/my pic.png")
+  for line, used in pairs({
+    ["![](assets/my%20pic.png)"] = "my pic.png",
+    ["![](<assets/my pic.png>)"] = "my pic.png",
+    ["![](./assets/a.png)"] = "a.png",
+    ['![](assets/a.png "a title")'] = "a.png",
+    ["[pic]: assets/a.png"] = "a.png",
+    ['<img src="assets/a.png">'] = "a.png",
+    ["![[a.png]]"] = "a.png",
+  }) do
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { line })
+    local left = {}
+    for _, o in ipairs(orphans.find(buf)) do
+      left[o.rel] = true
+    end
+    H.falsy(left[used], used .. " is linked by " .. line)
+    H.ok(left["b.png"], "...and b.png is not")
+  end
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "![](assets/a.png)" })
+  for _, dir in ipairs({ "assets/", "./assets", "sub/../assets" }) do
+    require("images.config").setup({ paste = { dir = dir } })
+    local left = {}
+    for _, o in ipairs(orphans.find(buf)) do
+      left[#left + 1] = o.rel
+    end
+    H.eq(table.concat(left, ","), "b.png,my pic.png", "paste.dir written as " .. dir)
+  end
+  require("images.config").setup(nil)
+
   pcall(vim.api.nvim_buf_delete, buf, { force = true })
   pcall(vim.api.nvim_buf_delete, other_buf, { force = true })
 

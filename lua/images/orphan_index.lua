@@ -63,7 +63,7 @@ local IS_WINDOWS = vim.fn.has("win32") == 1
 ---The key two spellings of one file share: on Windows the case does not tell files apart.
 ---@param path string normalized
 ---@return string
-local function same_file_key(path)
+function M.file_key(path)
   return IS_WINDOWS and path:lower() or path
 end
 
@@ -181,7 +181,7 @@ end
 ---@field size integer
 ---@field sec integer
 ---@field nsec integer
----@field paths string[]  the files it links (keys as `same_file_key` makes them)
+---@field paths string[]  the files it links (keys as `file_key` makes them)
 ---@field names string[]  the file names it embeds the Obsidian way, lower case
 
 ---Per scanned root: a link from the root (`/docs/a.png`) is resolved against it, so the links of one
@@ -226,7 +226,7 @@ local function doc_links(path, doc_dir, root, cache)
   for line in text:gmatch("[^\r\n]+") do
     for _, target in ipairs(M.targets_in_line(line)) do
       for _, file in ipairs(M.target_files(target, doc_dir, root)) do
-        links.paths[#links.paths + 1] = same_file_key(file)
+        links.paths[#links.paths + 1] = M.file_key(file)
       end
     end
     for _, name in ipairs(M.wiki_names_in_line(line)) do
@@ -320,7 +320,7 @@ local function run(root, pause)
       for _, image in ipairs(images_in[dir] or {}) do
         judged = judged + 1
         local name = image:match("([^/]+)$") or image
-        if not referenced[same_file_key(image)] and not referenced_names[name:lower()] then orphans[image] = true end
+        if not referenced[M.file_key(image)] and not referenced_names[name:lower()] then orphans[image] = true end
       end
     end
   end

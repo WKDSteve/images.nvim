@@ -24,7 +24,8 @@ local function target_dir(buf)
   local resolve = require("images.resolve")
   local doc_dir = resolve.normalize_path(vim.fn.fnamemodify(name, ":p:h"))
   local sub = require("images.config").get().paste.dir or ""
-  return (sub ~= "") and (doc_dir .. "/" .. sub) or doc_dir
+  -- `./assets` and `assets/` name the folder `assets`: the paths built from it are compared as text
+  return require("images.orphan_index").collapse(resolve.normalize_path((sub ~= "") and (doc_dir .. "/" .. sub) or doc_dir))
 end
 
 --- List image files in `dir`. Not recursive — the paste target is a flat
@@ -44,6 +45,36 @@ local function list_images(dir)
   return out
 end
 
+--- What the buffer links: files (`keys`) and the names it embeds the Obsidian way
+--- (`names`, lower case). Read the way the tree view's index reads a document
+--- (`images.orphan_index`: `<img src>`, reference definitions, `%20`), plus what the
+--- buffer displays. Every doubt goes one way: `:Image orphans` offers to delete.
+---@param buf integer
+---@return table<string, true> keys
+---@return table<string, true> names
+local function referenced_in(buf)
+  local index = require("images.orphan_index")
+  local keys, names = {}, {}
+  for _, target in ipairs(require("images.scan").buffer(buf)) do
+    keys[index.file_key(index.collapse(target.path))] = true
+  end
+  local cwd = index.norm(vim.fn.getcwd())
+  local doc_dir = index.norm(vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":p:h"))
+  for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+    for _, target in ipairs(index.targets_in_line(line)) do
+      for _, base in ipairs({ doc_dir, cwd }) do
+        for _, file in ipairs(index.target_files(target, base, cwd)) do
+          keys[index.file_key(file)] = true
+        end
+      end
+    end
+    for _, name in ipairs(index.wiki_names_in_line(line)) do
+      names[name:lower()] = true
+    end
+  end
+  return keys, names
+end
+
 --- Find orphaned images: present in the target directory but referenced by no
 --- link in the buffer.
 ---@param buf integer|nil default: current buffer
@@ -53,14 +84,13 @@ function M.find(buf)
   local dir = target_dir(buf)
   if not dir or vim.fn.isdirectory(dir) == 0 then return {} end
 
-  local referenced = {}
-  for _, target in ipairs(require("images.scan").buffer(buf)) do
-    referenced[target.path] = true
-  end
+  local file_key = require("images.orphan_index").file_key
+  local referenced, names = referenced_in(buf)
 
   local orphans = {}
   for _, path in ipairs(list_images(dir)) do
-    if not referenced[path] then orphans[#orphans + 1] = { path = path, rel = path:sub(#dir + 2) } end
+    local rel = path:sub(#dir + 2)
+    if not referenced[file_key(path)] and not names[rel:lower()] then orphans[#orphans + 1] = { path = path, rel = rel } end
   end
   table.sort(orphans, function(a, b)
     return a.rel < b.rel
