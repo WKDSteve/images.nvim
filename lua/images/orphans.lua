@@ -83,8 +83,12 @@ function M.find(buf)
   local root = M.project_root(doc_dir)
   if require("images.integrations.tree").too_wide(root) then return {}, "no project, too much to search: " .. root, root end
 
-  local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-  local result = index.scan_sync(root, { dirs = dirs, fresh = true, texts = { { text = text, dir = doc_dir } } })
+  local extra = {
+    text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n"),
+    dir = doc_dir,
+    ext = vim.fn.fnamemodify(name, ":e"):lower(),
+  }
+  local result = index.scan_sync(root, { dirs = dirs, fresh = true, texts = { extra } })
   if result.partial then return {}, result.reason or "the project could not be read to the end", root end
 
   -- what the buffer displays counts too, wherever the resolver found it

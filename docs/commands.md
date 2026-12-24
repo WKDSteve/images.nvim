@@ -212,7 +212,13 @@ touched a lot of images, not on every save.
   changes and the open buffer: Markdown links and reference definitions, `src`,
   `srcset`, `href` and `poster` in HTML, `![[name.png]]`, escaped names
   (`my%20pic.png`). Folders `node_modules`, `target`, `dist`, `build` and those of version
-  control and tools (`.git`, `.cache`, `.venv`, …) are not entered. CSS, front matter and source code are not read.
+  control and tools (`.git`, `.cache`, `.venv`, …) are not entered. Source code is not read.
+- **A name in the text is enough** in style sheets (`.css`, `.scss`, `.sass`, `.less`),
+  `.rst`, `.adoc`, `.tex`, `.ipynb` and the front matter of a Markdown document: the
+  file name as it is or encoded (`my%20pic.png`), in any case, in TeX also without its
+  extension (`\includegraphics{plot}`). So is an address of the project's own
+  repository at GitHub (`raw.githubusercontent.com/…`, `github.com/…/raw/…`); other
+  web addresses are no files.
 - **In doubt an image is in use.** A link that leads to no file counts for every
   image of that name. When a folder or a document cannot be read, a
   document is larger than 16 MiB, or the project
