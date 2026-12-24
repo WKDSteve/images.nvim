@@ -65,10 +65,13 @@ local function call(root, names, limit)
   end
   -- The configuration of a repository may name programs, and it comes with the project. Two of them would run here:
   -- the file watcher when the index is read, and the transport of a partial clone when a `.gitignore` is missing.
+  -- Its hooks are off as well, none is needed for the answer.
   env.GIT_NO_LAZY_FETCH = "1"
   -- `./`: a name that begins with a colon is a pattern to git
   local input = "./" .. table.concat(names, "\0./") .. "\0"
-  return { "git", "-C", root, "-c", "core.fsmonitor=false", "check-ignore", "--stdin", "-z" }, {
+  local argv = { "git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null" }
+  vim.list_extend(argv, { "-C", root, "check-ignore", "--stdin", "-z" })
+  return argv, {
     stdin = input,
     env = env,
     clear_env = true,

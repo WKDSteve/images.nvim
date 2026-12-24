@@ -139,7 +139,8 @@ return function(H)
     finds("docs/assets/plot.png", nil, "several")
     H.eq(#calls, 1, "one question for all")
     local call = calls[1]
-    H.eq(table.concat(call.argv, "|"), "git|-C|" .. root .. "|-c|core.fsmonitor=false|check-ignore|--stdin|-z")
+    local switches = "git|-c|core.fsmonitor=false|-c|core.hooksPath=/dev/null|-C|"
+    H.eq(table.concat(call.argv, "|"), switches .. root .. "|check-ignore|--stdin|-z", "no program of the project")
     table.sort(call.names)
     H.eq(table.concat(call.names, "|"), "./" .. odd .. "/target|./build|./docs/build|./node_modules", "names that are no pattern")
     H.ok(call.opts.timeout <= 10000, "with a limit")
@@ -243,7 +244,7 @@ return function(H)
       local out = {}
       for _, one in ipairs(calls) do
         table.sort(one.names)
-        out[#out + 1] = one.argv[3]:sub(#root + 1) .. ": " .. table.concat(one.names, " ")
+        out[#out + 1] = one.argv[7]:sub(#root + 1) .. ": " .. table.concat(one.names, " ")
       end
       table.sort(out)
       return table.concat(out, "|")
@@ -277,7 +278,7 @@ return function(H)
     local answer = vim.system
     ---@diagnostic disable-next-line: duplicate-set-field
     vim.system = function(argv, opts, on_exit)
-      says = argv[3] == root and everything or { code = 128, stdout = "", stderr = "fatal: broken\n" }
+      says = argv[7] == root and everything or { code = 128, stdout = "", stderr = "fatal: broken\n" }
       return answer(argv, opts, on_exit)
     end
     finds("", "git does not say whether it ignores " .. root .. "/mod/dist: fatal: broken", "a submodule that is broken")
