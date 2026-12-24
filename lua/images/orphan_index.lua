@@ -70,6 +70,9 @@ for ext in
     "mdown mkd mkdn mdwn mdc markdoc xhtml shtml xml asc rest txt org norg wiki typ textile "
     .. "astro vue svelte njk liquid hbs handlebars mustache ejs pug jade haml slim erb php twig jinja jinja2 j2 tmpl "
     .. "js mjs cjs jsx ts mts cts tsx coffee styl pcss postcss r py jl "
+    -- a program beside its README loads `assets/icon.png` too
+    .. "lua vim rs go c h cc cpp cxx hpp hh m mm cs java kt kts swift dart rb pl pm sh bash zsh fish ps1 bat cmd "
+    .. "gd tscn tres ex exs hs ml clj scala zig nim nix qml ui qrc glsl cmake gradle ini cfg conf desktop iss nsi plist "
     .. "json jsonc json5 webmanifest yml yaml toml"
   ):gmatch("%S+")
 do
