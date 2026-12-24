@@ -277,6 +277,13 @@ function M.inset()
   return draw_inset(nil)
 end
 
+--- `display.terminal_padding`, for a caller that places its pictures itself.
+---@return integer rows
+---@return integer cols
+function M.padding()
+  return terminal_padding(nil)
+end
+
 ---@class Images.Anchor.Opts
 ---@field scale number|nil 0 < scale <= 1; ignored for `position = "full"`; otherwise defaults to `images.scale.DEFAULT_ANCHOR_SCALE`
 ---@field defer boolean|nil `vim.schedule` before drawing — required when `target` was opened/filled in the same tick (see module docs). Default `false`.

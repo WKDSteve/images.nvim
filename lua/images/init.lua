@@ -193,18 +193,25 @@ function M.hover()
   return M.show(target.path)
 end
 
---- Display several images side by side.
----@param paths string[]|nil absolute paths; nil = every image in the buffer
+--- The pictures the current buffer links to, every link as often as it is there.
+---@param first integer|nil
+---@param last integer|nil
+---@return string[] files and addresses
+local function linked_pictures(first, last)
+  return vim.tbl_map(function(target)
+    return target.path
+  end, (require("images.scan").buffer(0, first, last, { remote = true })))
+end
+
+--- Display several images side by side: straight on the terminal, until the
+--- cursor moves. With a picture from the net among them, or as block graphics,
+--- in a window with keys instead (`images.board`). A picture from the net is
+--- its address there until it is asked for by key.
+---@param paths string[]|nil absolute paths and addresses; nil = every image in the buffer
 ---@param columns integer|nil column count; nil = automatic
 ---@return boolean ok
 function M.gallery(paths, columns)
-  if not paths then
-    local found = require("images.scan").buffer(0)
-    paths = {}
-    for _, t in ipairs(found) do
-      paths[#paths + 1] = t.path
-    end
-  end
+  if not paths then paths = linked_pictures() end
 
   if #paths == 0 then
     notify().info("no images to display")
@@ -212,6 +219,11 @@ function M.gallery(paths, columns)
   end
 
   request = request + 1
+  local board = require("images.board")
+  if require("images.ascii").wanted() or vim.iter(paths):any(require("images.remote").is_remote) then
+    return board.open(paths, columns)
+  end
+  board.close()
   guard_capability()
 
   local display = cfg().display
@@ -252,11 +264,7 @@ end
 ---@param columns integer|nil column count; nil = automatic
 ---@return boolean ok
 function M.gallery_range(first, last, columns)
-  local found = require("images.scan").buffer(0, first, last)
-  local paths = {}
-  for _, t in ipairs(found) do
-    paths[#paths + 1] = t.path
-  end
+  local paths = linked_pictures(first, last)
   if #paths == 0 then
     notify().info("no images in this range")
     return false
@@ -908,6 +916,7 @@ function M.clear()
   request = request + 1
   cursor_state = nil
   require("images.zen").close()
+  require("images.board").close()
   require("images.hover_float").close()
   require("images.ascii").close()
   require("images.terminal").clear()
