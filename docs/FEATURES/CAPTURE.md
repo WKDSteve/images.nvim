@@ -238,7 +238,7 @@ routes actually found the binary.
 
 ## Orphan cleanup
 
-Scans `paste.dir` and the folders of `paste.existing_dir_names` for image files that no document of the project links
+Scans `paste.dir` for image files that no document of the project links
 anymore, and offers to delete them one at a time. What counts as the project
 and as a link: [commands.md](../commands.md#image-orphans).
 
