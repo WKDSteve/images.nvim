@@ -470,7 +470,7 @@ function _G.desk(images)
 end
 
 ---A small HTTP server in this editor on a free local port, serving the fixture hello.png at `/hello.png` (anything
----else is a 404); `_G.requests` counts what it was asked. The real curl fetches from it, nothing leaves the machine
+---else is a 404, a query is ignored); `_G.requests` counts what it was asked. The real curl fetches from it, nothing leaves the machine
 ---(the pattern of diff.nvim's url sheet). `_G.port` is its port.
 function _G.serve()
   local fd = assert(io.open(FIXTURES .. "/hello.png", "rb"))
@@ -487,7 +487,7 @@ function _G.serve()
       client:read_stop()
       local path = data:match("^GET (%S+)") or "?"
       _G.requests[#_G.requests + 1] = path
-      local found = path == "/hello.png"
+      local found = path:match("^[^?]*") == "/hello.png"
       local body = found and png or "not found\n"
       local head = ("HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"):format(
         found and "200 OK" or "404 Not Found",
@@ -500,6 +500,32 @@ function _G.serve()
     end)
   end))
   _G.port = server:getsockname().port
+end
+
+---What the current window shows over its cells (virtual text), one entry per line: the texts and names of the zen
+---window and the gallery, which are not in the buffer.
+---@return string
+function _G.written()
+  local out = {}
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, { details = true })) do
+    local chunk = (mark[4].virt_text or {})[1]
+    if chunk then out[#out + 1] = chunk[1] end
+  end
+  return table.concat(out, "\n")
+end
+
+---The rows of the current window that hold block characters painted by `images.canvas`.
+---@return integer
+function _G.block_rows()
+  local rows = {}
+  for name, ns in pairs(vim.api.nvim_get_namespaces()) do
+    if name:find("^images%.canvas%.") then
+      for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, ns, 0, -1, {})) do
+        rows[mark[2]] = true
+      end
+    end
+  end
+  return vim.tbl_count(rows)
 end
 
 ---Count the pictures images.nvim sends to the terminal instead of sending them: the child has no terminal that draws
