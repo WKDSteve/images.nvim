@@ -167,18 +167,36 @@ function M.room(buf, rows)
   vim.bo[buf].modifiable = modifiable
 end
 
+--- How many bytes of `text` from byte `from` on fit into `width` cells. One walk over the characters: a document may
+--- name an address of any length, and measuring what is left of it again and again took minutes for a long one.
+---@param text string printable (`strtrans`)
+---@param from integer 1-based byte where a character starts
+---@param width integer
+---@return integer last the last byte that fits, `from - 1` when nothing does
+local function fitting(text, from, width)
+  local at, cells = from, 0
+  while at <= #text do
+    local size = 1
+    if text:byte(at) < 0x80 then
+      cells = cells + 1
+    else
+      size = vim.str_utf_end(text, at) + 1
+      cells = cells + vim.fn.strdisplaywidth(text:sub(at, at + size - 1))
+    end
+    if cells > width then break end
+    at = at + size
+  end
+  return at - 1
+end
+
 --- `text` cut to `width` cells, with `…` where something is missing.
 ---@param text string
 ---@param width integer
 ---@return string
 function M.fit(text, width)
   text = vim.fn.strtrans(text)
-  if vim.fn.strdisplaywidth(text) <= width then return text end
-  local out = text
-  while out ~= "" and vim.fn.strdisplaywidth(out) > width - 1 do
-    out = vim.fn.strcharpart(out, 0, vim.fn.strchars(out) - 1)
-  end
-  return width > 0 and out .. "…" or ""
+  if fitting(text, 1, width) == #text then return text end
+  return width > 0 and text:sub(1, fitting(text, 1, width - 1)) .. "…" or ""
 end
 
 --- `lines` broken to `width` cells, between words where there are any.
@@ -191,20 +209,21 @@ function M.wrap(lines, width)
     local row = ""
     for word in vim.fn.strtrans(line):gmatch("%S+") do
       local longer = row == "" and word or (row .. " " .. word)
-      if vim.fn.strdisplaywidth(longer) <= width then
+      if fitting(longer, 1, width) == #longer then
         row = longer
       else
         if row ~= "" then out[#out + 1] = row end
         -- an address has no words to break it at
-        while vim.fn.strdisplaywidth(word) > width and width > 0 do
-          local n = vim.fn.strchars(word)
-          while n > 1 and vim.fn.strdisplaywidth(vim.fn.strcharpart(word, 0, n)) > width do
-            n = n - 1
-          end
-          out[#out + 1] = vim.fn.strcharpart(word, 0, n)
-          word = vim.fn.strcharpart(word, n)
+        local from = 1
+        while width > 0 do
+          local last = fitting(word, from, width)
+          -- at least one character, also where it is wider than the window
+          if last < from then last = from + vim.str_utf_end(word, from) end
+          if last == #word then break end
+          out[#out + 1] = word:sub(from, last)
+          from = last + 1
         end
-        row = word
+        row = word:sub(from)
       end
     end
     out[#out + 1] = row

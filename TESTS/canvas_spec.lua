@@ -160,4 +160,15 @@ return function(H)
   H.eq(canvas.fit("日本語", 4), "日…", "fit counts cells, not characters")
   H.eq(table.concat(canvas.wrap({ "one two three" }, 8), "|"), "one two|three", "wrap breaks between words")
   H.eq(table.concat(canvas.wrap({ "https://h.example" }, 8), "|"), "https://|h.exampl|e", "wrap breaks an address anywhere")
+  H.eq(table.concat(canvas.wrap({ "日本語 x" }, 3), "|"), "日|本|語|x", "... between whole characters")
+  H.eq(table.concat(canvas.wrap({ "日本" }, 1), "|"), "日|本", "... also when each is wider than the window")
+
+  -- An address comes out of a document and can be of any length: 8000 characters took 45 seconds.
+  local address = "https://h.example/" .. ("a"):rep(8000)
+  local before = vim.uv.hrtime()
+  local rows = canvas.wrap({ address }, 40)
+  local cut = canvas.fit(address, 40)
+  H.ok((vim.uv.hrtime() - before) / 1e9 < 5, "a long address does not hold the editor")
+  H.eq(table.concat(rows), address, "... and nothing of it is lost")
+  H.eq(cut, address:sub(1, 39) .. "…", "... or it is cut")
 end
