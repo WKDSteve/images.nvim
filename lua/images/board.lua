@@ -54,7 +54,11 @@ end
 ---@param board Images.Board
 ---@return boolean
 local function alive(board)
-  return open == board and not board.closed and vim.api.nvim_win_is_valid(board.win)
+  return open == board
+    and not board.closed
+    and vim.api.nvim_win_is_valid(board.win)
+    -- `:edit` in the window: it shows another buffer, the gallery's own is wiped
+    and vim.api.nvim_buf_is_valid(board.buf)
 end
 
 --- On screen, so that a terminal picture lands in this window and not in another tab or on the zen window.
@@ -355,6 +359,12 @@ local function watch(board)
       show_all(board)
     end
   end, { group = group, desc = "images.board: clean up, or draw again when a float over it closes" })
+  autocmd.create("BufWipeout", function()
+    -- Not from within `:edit`, which has not finished with the window yet.
+    vim.schedule(function()
+      if open == board then M.close() end
+    end)
+  end, { group = group, buffer = board.buf, desc = "images.board: clean up when the window shows another buffer" })
 end
 
 --- Open the gallery window on `pictures`.
@@ -427,7 +437,8 @@ function M.is_open()
   return open ~= nil and alive(open)
 end
 
---- Close the gallery window and stop what it is loading (a no-op when none is open).
+--- Close the gallery window and stop what it is loading (a no-op when none is open). A window that shows another
+--- buffer by now is the user's and stays.
 ---@return nil
 function M.close()
   local board = open
@@ -439,7 +450,9 @@ function M.close()
     stop(tile)
     tile.canvas:clear()
   end
-  if vim.api.nvim_win_is_valid(board.win) then pcall(vim.api.nvim_win_close, board.win, true) end
+  if vim.api.nvim_win_is_valid(board.win) and vim.api.nvim_win_get_buf(board.win) == board.buf then
+    pcall(vim.api.nvim_win_close, board.win, true)
+  end
   require("images.terminal").clear()
 end
 

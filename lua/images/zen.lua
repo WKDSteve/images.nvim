@@ -123,7 +123,11 @@ local DEFAULT_SIZES = {
 ---@param view ImagesNvim.ZenView|nil
 ---@return boolean
 local function alive(view)
-  return view ~= nil and views[view.win] == view and vim.api.nvim_win_is_valid(view.win)
+  return view ~= nil
+    and views[view.win] == view
+    and vim.api.nvim_win_is_valid(view.win)
+    -- `:edit` in the window: it shows another buffer, the view's own is wiped
+    and vim.api.nvim_buf_is_valid(view.buf)
 end
 
 --- The view the user is acting on: the zen window they are in, else the one
@@ -1526,8 +1530,11 @@ local function open_view(file, opts)
     group = group,
     desc = "images.zen: draw again when its tab page comes back",
   })
-  autocmd.create("WinClosed", function()
-    views[win] = nil
+  local gone = false
+  local function cleanup()
+    if gone then return end
+    gone = true
+    if views[win] == view then views[win] = nil end
     if current == win then current = nil end
     view.closing = true
     end_select(view)
@@ -1548,11 +1555,21 @@ local function open_view(file, opts)
       if parent.child == view then parent.child = nil end
       if not closing_all and not parent.closing then restore(parent) end
     end
-  end, {
+  end
+  autocmd.create("WinClosed", cleanup, {
     group = group,
     pattern = tostring(win),
     once = true,
     desc = "images.zen: clean up on close",
+  })
+  autocmd.create("BufWipeout", function()
+    -- Not from within `:edit`, which has not finished with the window yet.
+    vim.schedule(cleanup)
+  end, {
+    group = group,
+    buffer = buf,
+    once = true,
+    desc = "images.zen: clean up when the window shows another buffer",
   })
 
   -- Whoever opens a window on a picture from the net named that picture.
