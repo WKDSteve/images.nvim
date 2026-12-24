@@ -405,6 +405,7 @@ function _G.tools(specs)
   if next(missing) then
     _G.stand_ins = require("testing.fake_programs").new(missing)
     vim.env.PATH = _G.stand_ins:path(vim.env.PATH)
+    require("lib.nvim.cross.executable").clear() -- it remembers that a program was missing a moment ago
   end
   _G.real = real
   return real
