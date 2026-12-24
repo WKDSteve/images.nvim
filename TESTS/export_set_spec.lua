@@ -85,6 +85,82 @@ return function(H)
     "collect: a directory whose name holds [ ] is listed, not read as a pattern"
   )
 
+  -- ── collect: the part that exists by that very name is no pattern ────────
+  local odd = { "[2024] Fotos", "$IMAGES_SPEC_SET", "x`mkdir marker`", "it's 50% #1", "{a,b}", "~x", "Ünal b" }
+  if vim.fn.has("win32") == 0 then vim.list_extend(odd, { "st*r?", 'say "hi"', "back\\slash" }) end
+  for _, name in ipairs(odd) do
+    touch("odd/" .. name .. "/one.png")
+    touch("odd/" .. name .. "/sub/two.png")
+  end
+  touch("odd/2 Fotos/other.png")
+  touch("odd/val/other.png")
+  local cwd, saved_env = vim.uv.cwd(), vim.env.IMAGES_SPEC_SET
+  vim.env.IMAGES_SPEC_SET = "val"
+  local passed, failure = pcall(function()
+    vim.cmd.cd({ base .. "/odd", magic = { file = false, bar = false } })
+    for _, name in ipairs(odd) do
+      local label = "collect: " .. name
+      local one, two = "odd/" .. name .. "/one.png", "odd/" .. name .. "/sub/two.png"
+      H.eq(names(set.collect(base .. "/odd/" .. name .. "/*.png")), one, label .. " as the folder of a glob")
+      H.eq(names(set.collect(name .. "/*.png")), one, label .. " from the working directory")
+      H.eq(names(set.collect(name .. "/**/*.png")), join(one, two), label .. " with **")
+      H.eq(names(set.collect(name)), one, label .. " as a directory")
+      H.ok(set.is_set(name), label .. " is a set")
+      H.falsy(set.is_set(name .. "/one.png"), label .. "/one.png is one file")
+    end
+
+    -- the rest stays a pattern, whatever it holds
+    H.eq(#set.collect("`mkdir marker`*.png"), 0, "collect: backticks in the pattern")
+    H.eq(#set.collect("{`mkdir marker`,b}*.png"), 0, "collect: ...in a list")
+    H.eq(#set.collect("*\nmkdir marker\n{a,b}.png"), 0, "collect: a line break in the pattern")
+    H.eq(names(set.collect("x`*/one.png")), "odd/x`mkdir marker`/one.png", "collect: a backtick is itself")
+    H.eq(vim.uv.fs_stat(base .. "/odd/marker"), nil, "collect: nothing was run")
+
+    -- `~` and a variable that names no folder here
+    vim.env.IMAGES_SPEC_SET = base .. "/shots"
+    vim.cmd.cd({ base .. "/shots", magic = { file = false, bar = false } })
+    H.eq(names(set.collect("$IMAGES_SPEC_SET/page*.png")), join("shots/page2.png", "shots/page10.png"), "collect: $VAR")
+    H.eq(names(set.collect("$IMAGES_SPEC_SET/sub")), "shots/sub/deep.png", "collect: $VAR and a directory")
+    local home = vim.uv.os_homedir
+    vim.uv.os_homedir = function()
+      return base
+    end
+    local at_home = names(set.collect("~/shots/page*.png"))
+    vim.uv.os_homedir = home
+    H.eq(at_home, join("shots/page2.png", "shots/page10.png"), "collect: ~")
+  end)
+  vim.cmd.cd({ cwd, magic = { file = false, bar = false } })
+  vim.env.IMAGES_SPEC_SET = saved_env
+  if not passed then error(failure, 0) end
+
+  -- ── collect: the pattern itself ──────────────────────────────────────────
+  for _, name in ipairs({ "a.png", "b1.png", "c^.png", ".dot.png", ".h/x.png", "d/a.png", "d/e/a.png" }) do
+    touch("pat/" .. name)
+  end
+  local linked = vim.uv.fs_symlink(base .. "/pat/d", base .. "/pat/d/e/loop", { dir = true })
+  for pattern, want in pairs({
+    ["?.png"] = "a.png",
+    ["[a-b]*.png"] = "a.png|b1.png",
+    ["[^a]*.png"] = "b1.png|c^.png",
+    ["b[0-9].PNG"] = "b1.png",
+    [".*"] = ".dot.png",
+    ["{a,d/a,c?}.png"] = "a.png|c^.png|d/a.png",
+    ["*/a.png"] = "d/a.png",
+    ["d//a.p*"] = "d/a.png",
+    ["**/a.png"] = "a.png|d/a.png|d/e/a.png",
+    ["[a.png"] = "",
+  }) do
+    local got = vim.tbl_map(function(p)
+      return p:sub(#"pat/" + 1)
+    end, vim.split(names(set.collect(base .. "/pat/" .. pattern)), "|"))
+    -- the link leads back into d, once
+    got = vim.tbl_filter(function(p)
+      return not p:find("loop", 1, true)
+    end, got)
+    H.eq(table.concat(got, "|"), want, "pattern: " .. pattern)
+  end
+  if linked then H.ok(#set.collect(base .. "/pat/**/*.png") < 10, "pattern: ** does not run in circles") end
+
   -- ── export_set ───────────────────────────────────────────────────────────
   local real_to_pdf_multi, real_confirm = convert.to_pdf_multi, set.confirm
   local got, asked, answer = nil, 0, true

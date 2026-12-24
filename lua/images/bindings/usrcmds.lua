@@ -40,6 +40,18 @@ composer.register_type("IMAGE_TARGET", {
   end,
 })
 
+-- The argument of `:Image export` goes on as typed: the handler replaces `~` and `$VAR` itself, after looking for a
+-- folder of that very name.
+composer.register_type("IMAGE_EXPORT", {
+  desc = "Image file, directory or glob such as shots/*.png",
+  validate = function(raw)
+    return true, raw, nil
+  end,
+  complete = function(arg_lead)
+    return require("lib.nvim.bindings.usercmd.composer.argtypes").get("PATH").complete(arg_lead)
+  end,
+})
+
 -- The three scope words of `:Image pickers` and `:Image compare` (see `images.browse.roots`), with
 -- the line the option float shows for each.
 local SCOPE_DESC = {
@@ -237,8 +249,7 @@ function M.register(cfg)
 
       {
         path = { "export" },
-        -- PATH, not FILE: a glob is not a readable file, the handler decides what the token names
-        args = { { name = "path", type = "PATH", optional = true } },
+        args = { { name = "path", type = "IMAGE_EXPORT", optional = true } },
         flags = {
           {
             name = "out",

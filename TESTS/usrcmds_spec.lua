@@ -91,6 +91,13 @@ return function(H)
   H.eq(call[3], 4, "…line2")
   H.eq(call[4], 3, "…and the column count arrives with it")
 
+  -- ── :Image export hands its argument on as typed ─────────────────────────
+  vim.env.IMAGES_SPEC_SET = "val"
+  local exported = run("ImageTest export $IMAGES_SPEC_SET/*.png")
+  vim.env.IMAGES_SPEC_SET = nil
+  H.eq(exported[1], "export", "export dispatches to export")
+  H.eq(exported[2], "$IMAGES_SPEC_SET/*.png", "…with the path as typed, a folder may be called that")
+
   -- ── The remaining subcommands, sampled ───────────────────────────────────
   H.eq(run("ImageTest next")[1], "step", "next dispatches to step")
   H.eq(run("ImageTest next")[2], 1, "…with delta 1")

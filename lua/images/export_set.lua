@@ -3,14 +3,45 @@
 
 local M = {}
 
+local uv = vim.uv or vim.loop
+local is_windows = vim.fn.has("win32") == 1
+
+---Cut `spec` into the part that exists by that very name, which is a path and no pattern, and the rest. `~` at the
+---start and `$VAR` in the rest are replaced; a folder really called `$VAR` comes first.
+---@param spec string
+---@param expanded? boolean the variables are replaced already
+---@return string root absolute, `/`-separated; ends in `/` when a pattern follows
+---@return string rest what is left; "" when all of `spec` exists
+local function split_existing(spec, expanded)
+  if is_windows then spec = (spec:gsub("\\", "/")) end
+  if spec == "~" or spec:sub(1, 2) == "~/" then
+    spec = vim.fs.normalize(uv.os_homedir() or "~", { expand_env = false }) .. spec:sub(2)
+  end
+  local root = is_windows and (spec:match("^//[^/]+/[^/]+/+") or spec:match("^%a:/+")) or spec:match("^/+")
+  local relative = root == nil
+  local rest = spec:sub(#(root or "") + 1)
+  root = root or vim.fs.normalize(uv.cwd(), { expand_env = false }):gsub("/+$", "") .. "/"
+  local start = root
+  while rest ~= "" do
+    local name, sep, tail = rest:match("^([^/]*)(/*)(.*)$")
+    if not uv.fs_stat(root .. name) then break end
+    root, rest = root .. name .. sep, tail
+  end
+  if rest ~= "" and not expanded then
+    local replaced = rest:gsub("%$([%w_]+)", uv.os_getenv)
+    if replaced ~= rest then return split_existing((relative and root == start) and replaced or root .. replaced, true) end
+  end
+  return root, rest
+end
+
 ---Does `spec` name a set of files (a glob or a directory) rather than one file?
 ---@param spec string|nil
 ---@return boolean
 function M.is_set(spec)
   if type(spec) ~= "string" or spec == "" then return false end
-  if vim.fn.filereadable(vim.fs.normalize(spec)) == 1 then return false end
-  if spec:find("[*?%[]") then return true end
-  return vim.fn.isdirectory(vim.fs.normalize(spec)) == 1
+  local root, rest = split_existing(spec)
+  if rest == "" then return vim.fn.isdirectory(root) == 1 end
+  return rest:find("[*?%[]") ~= nil
 end
 
 ---Natural order: `page2.png` before `page10.png`, case ignored, equal keys fall back to plain order so the sort
@@ -44,6 +75,87 @@ function M.icase_extension(pattern)
   )
 end
 
+---`{a,b}` spelled out: one pattern for each.
+---@param pattern string
+---@return string[]
+local function alternatives(pattern)
+  local before, list, after = pattern:match("^(.-){([^{}]*,[^{}]*)}(.*)$")
+  if not before then return { pattern } end
+  local out = {}
+  for _, one in ipairs(vim.split(list, ",", { plain = true })) do
+    vim.list_extend(out, alternatives(before .. one .. after))
+  end
+  return out
+end
+
+---One part of a glob (no `/` in it) as a regex: `*`, `?`, `[...]`, and `\x` for the character itself.
+---@param part string
+---@return vim.regex|nil
+local function part_regex(part)
+  local out, i = {}, 1
+  while i <= #part do
+    local c = part:sub(i, i)
+    local set = c == "[" and part:match("^%[%^?.[^%]]*%]", i)
+    if c == "*" then
+      out[#out + 1] = "\\.\\*"
+    elseif c == "?" then
+      out[#out + 1] = "\\."
+    elseif set then
+      out[#out + 1] = "\\" .. set
+      i = i + #set - 1
+    elseif c == "\\" then
+      i = i + 1
+      local escaped = part:sub(i, i)
+      out[#out + 1] = (escaped == "" or escaped == "\\") and "\\\\" or escaped
+    else
+      out[#out + 1] = c
+    end
+    i = i + 1
+  end
+  local case = (is_windows or vim.o.fileignorecase) and "\\c" or "\\C"
+  local ok, re = pcall(vim.regex, case .. "\\V\\^" .. table.concat(out) .. "\\$")
+  return ok and re or nil
+end
+
+---The files below `dir` that match `parts` from the `at`-th on. Names are read from the directory and compared; the
+---pattern never reaches Neovim's own wildcard expansion.
+---@param dir string ends in `/`
+---@param parts string[]
+---@param at integer
+---@param found table<string, true>
+---@param inside table<string, true> real paths of the folders `**` is in, so a link back is not followed
+local function match_parts(dir, parts, at, found, inside)
+  local part, last = parts[at], at == #parts
+  local deep = part == "**"
+  if deep and not last then match_parts(dir, parts, at + 1, found, {}) end
+  local real = deep and uv.fs_realpath(dir)
+  if deep and (not real or inside[real]) then return end
+  if real then inside = vim.tbl_extend("force", inside, { [real] = true }) end
+
+  if not deep and not part:find("[*?%[\\]") then
+    local path = dir .. part
+    if last then
+      found[path] = true
+    elseif uv.fs_stat(path) then
+      match_parts(path .. "/", parts, at + 1, found, {})
+    end
+    return
+  end
+
+  local re = not deep and part_regex(part) or nil
+  local handle = (deep or re) and uv.fs_scandir(dir)
+  while handle do
+    local name, kind = uv.fs_scandir_next(handle)
+    if not name then break end
+    if (name:sub(1, 1) ~= "." or part:sub(1, 1) == ".") and (deep or re:match_str(name)) then
+      if last then found[dir .. name] = true end
+      if (deep or not last) and kind ~= "file" and (uv.fs_stat(dir .. name) or {}).type == "directory" then
+        match_parts(dir .. name .. "/", parts, deep and at or at + 1, found, inside)
+      end
+    end
+  end
+end
+
 ---The image files `spec` names: every file of a directory, or every match of a glob (`**` recurses), kept when its
 ---extension is one of `extensions`, sorted naturally by full path.
 ---@param spec string a directory or a glob
@@ -57,27 +169,30 @@ function M.collect(spec, extensions)
     allowed[tostring(ext):lower()] = true
   end
 
-  -- `normalize` expands `~` and `$VAR` but, unlike `expand()`, leaves `*` and `[` alone
-  local expanded = vim.fs.normalize(spec)
+  local root, rest = split_existing(spec)
   ---@type string[]
   local candidates
-  if vim.fn.isdirectory(expanded) == 1 then
-    -- a directory is listed, not globbed: a name with `[` or `*` in it is a name here, not a pattern
-    local dir = (expanded:gsub("/+$", ""))
+  if rest ~= "" then
+    local found = {}
+    for _, pattern in ipairs(alternatives(rest)) do
+      -- the extension filter below ignores case; the glob has to as well, or Linux drops `Alpha1.PNG` before it
+      match_parts(root, vim.split(M.icase_extension(pattern), "/+"), 1, found, {})
+    end
+    candidates = vim.tbl_keys(found)
+  elseif vim.fn.isdirectory(root) == 1 then
+    local dir = (root:gsub("/+$", ""))
     candidates = vim.tbl_map(function(name)
       return dir .. "/" .. name
-    end, vim.fn.readdir(dir))
+    end, vim.fn.readdir(root))
   else
-    -- the extension filter below ignores case; the glob has to as well, or Linux drops `Alpha1.PNG` before it
-    -- `nosuf`: without it 'wildignore' (often `*.png,*.pdf`) and 'suffixes' silently leave files out
-    candidates = vim.fn.glob(M.icase_extension(expanded), true, true)
+    candidates = { root }
   end
 
   local out = {}
   for _, f in ipairs(candidates) do
     local ext = f:match("%.([^./\\]+)$")
     if ext and allowed[ext:lower()] and vim.fn.filereadable(f) == 1 then
-      out[#out + 1] = vim.fs.normalize(vim.fn.fnamemodify(f, ":p"))
+      out[#out + 1] = vim.fs.normalize(f, { expand_env = false })
     end
   end
   table.sort(out, natural_less)

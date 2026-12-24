@@ -211,7 +211,10 @@ Calling |images.setup()| is optional when using `opts`.
                         multi-page PDF, natural order (page2 before
                         page10). No match: a message. Above
                         `export.confirm_over` files (default 50) it asks
-                        first; --yes skips that.
+                        first; --yes skips that. The part of the path that
+                        exists by that very name is taken literally, the
+                        rest is the pattern: `*`, `?`, `[abc]`, `{a,b}`
+                        and `**` for any depth.
 
 :Image redact [{path}]  Open {path} — or the image under the cursor — in a
                         censor mode in a zen window (|:Image| zen): drag
