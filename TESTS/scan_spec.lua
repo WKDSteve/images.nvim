@@ -50,6 +50,42 @@ return function(H)
     H.eq(#found, 0, "a range with no resolvable image finds nothing")
     H.eq(#missing, 1, "…but the unresolvable one inside the range is still reported")
 
+    -- ── a link to another computer: neither a list nor `:Image next` looks at it ─
+    local images = require("images")
+    local stat, show, looked, shown = vim.uv.fs_stat, images.show, {}, {}
+    vim.uv.fs_stat = function(path, ...)
+      if path:match("^[/\\][/\\]") or path:match("^\\%?%?") then
+        looked[#looked + 1] = path
+        return nil
+      end
+      return stat(path, ...)
+    end
+    images.show = function(path)
+      shown[#shown + 1] = vim.fs.basename(path)
+      return true
+    end
+    local ok, err = pcall(function()
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+        "![a](a.png)",
+        "![cdn](//far.example/x.png)",
+        [[![share](\\far.example\pics\x.png)]],
+        [[![mixed](\/far.example/pics/x.png)]],
+        "![encoded](%5C%5Cfar.example/pics/x.png)",
+        [[![device](\\?\UNC\far.example\pics\x.png)]],
+        [[![device](\??\UNC\far.example\pics\x.png)]],
+      })
+      H.eq(#scan.pictures(buf), 1, "the pictures of a document: only the file beside it")
+      H.eq(table.concat(looked, " "), "", "... and no computer is looked at")
+      vim.api.nvim_win_set_cursor(0, { 1, 0 })
+      images.step(1)
+      images.step(1)
+      images.step(-1)
+      H.eq(table.concat(looked, " "), "", ":Image next and prev look at none either")
+      H.eq(table.concat(shown, " "), "a.png a.png a.png", "... and turn to the picture that is there")
+    end)
+    vim.uv.fs_stat, images.show = stat, show
+    if not ok then error(err, 0) end
+
     pcall(vim.api.nvim_buf_delete, buf, { force = true })
   end)
 end

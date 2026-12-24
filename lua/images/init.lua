@@ -336,7 +336,8 @@ end
 ---@return boolean ok
 function M.step(delta)
   local buf = vim.api.nvim_get_current_buf()
-  local found = require("images.scan").buffer(buf)
+  -- `here`: turning to the next picture looks up no link to another computer
+  local found = require("images.scan").buffer(buf, nil, nil, { here = true })
   if #found == 0 then
     notify().info("no images in this buffer")
     return false

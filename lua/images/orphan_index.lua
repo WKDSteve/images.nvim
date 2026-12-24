@@ -162,11 +162,12 @@ function M.file_key(path)
 end
 
 ---Whether a path or a link leads to another computer: `//server/share`, `\\server\share`, or `//cdn.example.org/a.png`,
----which is a web address in a page. To Windows both are the same, and a look at one goes to the network.
+---which is a web address in a page. To Windows both are the same, and a look at one goes to the network. So does one at
+---`\??\UNC\server\share`, the name Windows itself gives such a path.
 ---@param path string
 ---@return boolean
 function M.is_network(path)
-  return path:match("^[/\\][/\\]") ~= nil
+  return path:match("^[/\\][/\\]") ~= nil or path:match("^\\%?%?\\") ~= nil
 end
 
 ---What to say about a project there: its paths are not told apart from those of this computer.
