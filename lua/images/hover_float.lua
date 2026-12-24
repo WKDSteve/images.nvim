@@ -56,8 +56,13 @@ end
 ---@return nil
 local function redraw(file)
   if not winid or not vim.api.nvim_win_is_valid(winid) then return end
-  require("images.anchor").draw(winid, "full", file, {
+  local win = winid
+  require("images.anchor").draw(win, "full", file, {
     defer = true,
+    -- The draw runs a tick later. A float closed by then (the cursor moved on) is no error.
+    skip_if = function()
+      return not vim.api.nvim_win_is_valid(win)
+    end,
     on_done = function(ok, err)
       if not ok then notify().error(err or "could not display the image") end
     end,

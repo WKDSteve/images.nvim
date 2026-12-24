@@ -31,4 +31,38 @@ return function(H)
   H.falsy(hover_float.is_open(), "no hover float is open")
   hover_float.close() -- must not fail
   H.falsy(hover_float.is_open(), "close() stays a no-op without an open window")
+
+  -- ── Closed before the deferred draw: nothing is drawn, nothing is said ────
+  local terminal, notifier = require("images.terminal"), require("lib.nvim.notify")
+  local real_draw, real_clear, real_create = terminal.draw, terminal.clear, notifier.create
+  local draws, said = 0, {}
+  ---@diagnostic disable-next-line: duplicate-set-field
+  terminal.draw = function()
+    draws = draws + 1
+    return true
+  end
+  ---@diagnostic disable-next-line: duplicate-set-field
+  terminal.clear = function() end
+  ---@diagnostic disable-next-line: duplicate-set-field
+  notifier.create = function()
+    local function say(msg)
+      said[#said + 1] = msg
+    end
+    return { info = say, warn = say, error = say }
+  end
+  local passed, failure = pcall(H.tmpdir, function(dir)
+    local file = dir .. "/a.png"
+    H.write(file, "x")
+    H.ok(hover_float.open(file), "the float opens")
+    hover_float.close()
+    vim.wait(50)
+    H.eq(table.concat(said, "; "), "", "closing it at once is no error")
+    H.eq(draws, 0, "...and draws nothing")
+    H.ok(hover_float.open(file), "the float opens again")
+    vim.wait(50)
+    H.eq(draws, 1, "an open one is drawn into")
+    hover_float.close()
+  end)
+  terminal.draw, terminal.clear, notifier.create = real_draw, real_clear, real_create
+  if not passed then error(failure, 0) end
 end
