@@ -209,8 +209,26 @@ served stale forever. Redirects are followed by the plugin, not by curl/wget: at
 only to `http(s)`, and every hop's host goes through the same private-address
 check as the first. A download that grows past `max_bytes` is stopped while it
 runs (wget's own quota does not limit a single file) and discarded; the file
-is written beside the cache entry and moved into place only when complete. Only the single-image path resolves remote targets;
-`:Image gallery`, `compare`, `pickers` and `zen` do not.
+is written beside the cache entry and moved into place only when complete.
+
+A picture from the net is loaded only by an explicit call for exactly that
+picture. Everywhere else it is a placeholder with its address (without user,
+password, query and fragment), also when it is in the cache:
+
+| View | Shows the address, asks nobody | Loads it |
+| --- | --- | --- |
+| `:Image`, `:Image show`, hover | — | the call itself |
+| `:Image list` | in the list | choosing it |
+| `:Image gallery` | in its tile, moving over it | `<CR>` on the tile |
+| `:Image zen` | reached with `n` / `p` | opened on the link or address itself, or `<CR>` on the placeholder |
+| `:Image pickers` | in the list and the preview, marked with `<Tab>` | `<CR>` on it alone |
+| `:Image compare` | in the list, the preview and the marked slot | choosing the second picture |
+| `:Image next` / `prev` | skipped | — |
+
+Closing the window, turning the page or `x` in the gallery stops a running
+download. Commands that work on a file (`info`, `export`, `redact`, `replace`,
+`scale`, `convert`, `optimise`, `ocr`, `draw`, and `gs` in the zen window)
+refuse: the copy in the cache is not your original.
 
 ### display.screenshot
 
@@ -233,7 +251,7 @@ to write one.
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `enabled` | `true` | Draw coloured block graphics when the terminal check fails, instead of a silently ineffective OSC 1337 sequence. Needs ImageMagick. `false` restores the older silent-no-op-with-a-warning behaviour |
+| `enabled` | `true` | Draw coloured block graphics when the terminal check fails, instead of a silently ineffective OSC 1337 sequence. Needs ImageMagick. `false` restores the older silent-no-op-with-a-warning behaviour. For `:Image show`/hover, the zen window, the gallery and the preview of `:Image pickers`; `:Image redact` and `:Image compare` need the real picture and say so |
 | `levels` | `8` | Steps per colour channel. **Not a quality knob.** Every distinct colour *pair* becomes a highlight group; Neovim stops at 19 602 of them (measured 2026-09-08) and never frees one. Measured worst case — 24 frames of pure noise at 60x24 cells — is 811 groups at this setting, and a hard budget collapses the palette rather than reaching the ceiling |
 | `cells` | `"sextant"` | How finely a cell is divided: `"sextant"` (2x3), `"quadrant"` (2x2) or `"half"` (1x2, what this drew before 2026-09-08). **This is the sharpness knob** — see below |
 

@@ -66,10 +66,15 @@ When the terminal check fails, `:Image show`/hover draw a colored
 block-character (`█`) rendering instead of a silently ineffective OSC 1337
 sequence — a true-color foreground sampled per terminal cell straight from
 the image, the same technique `chafa`/`viu` use, rather than a brightness
-character ramp. Requires ImageMagick to read pixel data. Only the
-single-image path gets this fallback.
+character ramp. Requires ImageMagick to read pixel data. The zen window, the
+gallery and the preview of `:Image pickers` draw the same blocks into their own
+window: sampled in the background, the old picture staying until the new one is
+ready, two samples at a time. `:Image redact` and `:Image compare` have no
+fallback and say so: what has to be blacked out, or differs, is not to be
+guessed from coloured cells.
 
-- **Module:** `images/ascii.lua` (`M.open`, `M.available`)
+- **Module:** `images/ascii.lua` (`M.open`, `M.available`, `M.wanted`),
+  `images/blocks.lua`, `images/canvas.lua`
 - **Config:** `opts.display.ascii_fallback.enabled` (default `true`)
 
 ## Remote image display
@@ -80,10 +85,14 @@ single-image path gets this fallback.
 request, the same posture email clients take toward remote images.
 Downloads are bounded by a size and a download timeout, and cached by URL on
 disk for `cache_ttl_s` seconds (default a day) — past that, the same URL is
-fetched again rather than served stale forever. Gallery, compare, pickers and
-zen do not resolve remote images yet — only the single-image path does.
+fetched again rather than served stale forever.
 
-- **Module:** `images/remote.lua` (`M.is_remote`, `M.fetch`)
+The gallery, zen, `:Image list`, pickers and compare know such pictures too.
+Listing them, moving through them and turning pages sends no request: each is
+its address until it is asked for by itself — [which call does that where](../configuration.md#displayremote).
+
+- **Module:** `images/remote.lua` (`M.is_remote`, `M.fetch`, `M.load`,
+  `M.label`, `M.placeholder`)
 - **Config:** `opts.display.remote.enabled` (default `false`),
   `opts.display.remote.timeout_ms`, `opts.display.remote.max_bytes`,
   `opts.display.remote.cache_ttl_s`,
@@ -122,6 +131,10 @@ image (lib.nvim's `cross.copy_image_to_clipboard`). Both cut the visible
 rectangle from the original at full resolution, at any depth of the selection
 stack. The whole original is not saved again; `gy` copies a PNG original as it
 is.
+
+**Paging.** `n` and `p` turn to the next and previous picture of the document
+(or of the gallery the window was opened from) in the same window. One from the
+net is a placeholder there; `<CR>` loads it.
 
 **Legend and key list.** The title shows the zoom factor (`shot.png · 2×`),
 the footer `? help`; `?` opens a list of the keys bound in that window, built

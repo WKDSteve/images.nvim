@@ -112,8 +112,14 @@ bound then (filetree.nvim's `preview.image.float.viewport = false`).
 | `<LeftMouse>` held + drag, release | Select a part; on release it opens in a zen window of its own, stacked on this one (a click selects nothing) | `select_drag` |
 | `v`, then `h` `j` `k` `l` / `H` `J` `K` `L`, `<CR>` | Select a part by keyboard: both corners start in the middle, the keys move the second corner (one / five cells), `<CR>` opens it | `select` |
 | `<BS>` | From a selection back to the window it was cut from | `back` |
+| `n` / `p` | Next / previous picture of the document, or of the gallery the window was opened from; `3n` three on, round the ends. A picture from the net is its address there | `next` / `prev` |
+| `<CR>` | Load the picture from the net whose address is shown; otherwise take the selection | `load` |
 | `gs` | Save what is shown as a PNG next to the original: `shot.crop-<x>-<y>-<w>x<h>.png` (pixels of the original), `-2`, `-3` … rather than overwriting; nothing for the whole original | `save` |
 | `gy` | Copy what is shown to the clipboard as an image (Windows drops transparency) | `yank` |
+
+`next`, `prev` and `load` yield: a key you gave to another zen action stays
+with that action. They are not bound in a selection opened from the window, nor
+in a plain window or one of `:Image redact`.
 
 Saving cuts into the cache and moves the file into place last, looking again
 first: two quick saves get two files, and a file that appeared under the name
@@ -157,6 +163,19 @@ seen are cached, so stepping back is instant; while a crop runs, further key
 presses only move the target, and the view you have arrived at is the one cut
 next.
 
+### Gallery window
+
+`:Image gallery` is a window only with pictures from the net among its images,
+or where block graphics stand in for them; its keys are fixed and bound in its
+own buffer.
+
+| Key | Description |
+| --- | --- |
+| `h` `j` `k` `l`, arrows, `<Tab>` / `<S-Tab>` | Choose a picture (a count multiplies); sends no request |
+| `<CR>` | Load the chosen picture from the net, or open the chosen picture in a zen window; `n`/`p` there go through the gallery |
+| `x` | Stop loading it |
+| `q`, `<Esc>` | Close; downloads still running are stopped |
+
 ### which-key
 
 With [which-key](https://github.com/folke/which-key.nvim) installed, the
@@ -178,6 +197,11 @@ mapped keys, which would show an action and a group under the same key.
 | images.buffer_view | `BufWipeout`, `BufDelete`, `BufUnload` | Forgets a closed picture buffer |
 | images.zen | `WinResized`, `VimResized` | Redraws the `:Image zen` image so it follows the window's size |
 | images.zen | `WinClosed` | Clears the image when the zen window closes (`once`) |
+| images.zen | `WinClosed`, `TabEnter`, `WinScrolled` | Draws again after a float over the picture closed or its tab came back; keeps block graphics from being scrolled away |
+| images.board | `VimResized`, `WinResized`, `WinClosed`, `TabEnter`, `WinScrolled` | The gallery window: arranges the tiles anew, draws again after something covered them, stops downloads when it closes |
+| images.compare | `VimResized` | Draws both pictures again |
+| images.remote | `VimLeavePre` | Stops running downloads and removes their unfinished files |
+| images.blocks | `ColorScheme` | Defines the colours of block graphics again |
 | images.hover_float | `WinClosed` | Clears the image and resets state when the hover float closes (`once`) |
 | images.redact | `WinClosed` | Drops the boxes and deletes the previews when the redact window closes (`once`); the zen window clears the image |
 | images.ascii | `WinClosed` | Clears the ASCII-fallback window state when it closes (`once`) |

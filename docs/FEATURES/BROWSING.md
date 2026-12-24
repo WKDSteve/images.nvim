@@ -18,8 +18,14 @@ falls back to `vim.ui.select`.
 Shows every image of the buffer (or a range) side by side in a grid, with
 an automatically computed column count unless one is given explicitly.
 
+Files in a terminal that draws pictures go straight on the screen, until the
+cursor moves. With a picture from the net among them, or as block graphics, the
+gallery is a window with [keys](../BINDINGS.md#gallery-window): `<CR>` loads
+the picture from the net under the choice, or opens a picture large.
+
 - **Module:** `images/init.lua` (`M.gallery`, `M.gallery_range`),
-  `images/gallery.lua` (`M.layout`, `auto_columns`)
+  `images/gallery.lua` (`M.layout`, `auto_columns`), `images/board.lua` (the
+  window)
 - **Usercmds:** `:Image gallery [cols]`, `:'<,'>Image` (range with no
   subcommand) ([usercmds](../BINDINGS.md#user-commands))
 - **Keymaps:** `<leader>ig` ([keymaps](../BINDINGS.md#keymaps))
@@ -42,7 +48,8 @@ thumbnail preview when snacks.picker is installed (a custom preview
 function, not snacks.image's Kitty-only one), falling back to a plain
 list without preview otherwise. `<Tab>` multi-selects in the snacks
 picker; confirming a multi-selection shows the chosen images as a gallery
-instead of one image.
+instead of one image. The pictures from the net the current document links to
+follow the files, by address (not for an explicit path).
 
 - **Module:** `images/browse.lua` (`M.open`, `M.scan`, `M.roots`,
   `M.snacks_available`)
@@ -55,7 +62,8 @@ instead of one image.
 Picks two images from a directory scan and shows them side by side. With
 ImageMagick installed, they're scaled proportionally to their true
 relative size, so a small icon and a large photo don't render at the same
-size; without it, both are shown side by side at equal size.
+size; without it, both are shown side by side at equal size. A picture from the
+net is loaded once both are chosen.
 
 - **Module:** `images/compare.lua` (`M.open`)
 - **Usercmds:** `:Image compare [cfile|cwd|path] [dir]` ([usercmds](../BINDINGS.md#user-commands))
