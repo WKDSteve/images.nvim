@@ -190,6 +190,9 @@ Calling |images.setup()| is optional when using `opts`.
                         with the current clipboard content. The link stays
                         unchanged; useful to update a stale screenshot
                         in-place instead of pasting a new file and link.
+                        A file that is no PNG keeps its format: the image is
+                        converted, which needs ImageMagick. Without it, and
+                        for an SVG, the command refuses and changes nothing.
 
 :Image export [{path}]  Export {path} — or the image under the cursor — as a
                         PDF next to the source file (`photo.png` ->
@@ -877,7 +880,8 @@ images.screenshot()                                      *images.screenshot()*
 
 images.replace({path})                                      *images.replace()*
                 Overwrite {path} — or the image under the cursor when nil —
-                with the clipboard content. The link is left unchanged.
+                with the clipboard content, converted to the format of the
+                file. The link is left unchanged.
 
 images.export({path})                                        *images.export()*
                 Export {path} — or the image under the cursor when nil — as a

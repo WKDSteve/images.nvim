@@ -66,9 +66,13 @@ fallback if that polling doesn't work in a given environment.
 ## Replace
 
 Overwrites an existing image file with the current clipboard image,
-keeping the markdown link that already points at it unchanged.
+keeping the markdown link that already points at it unchanged. The clipboard
+gives a PNG; a file of another format gets it converted (ImageMagick), never PNG
+bytes under a `.jpg` name. An SVG is refused, and so is any other format without
+ImageMagick; the old file is only replaced by a finished one.
 
-- **Module:** `images/paste.lua` (`M.replace`)
+- **Module:** `images/paste.lua` (`M.replace`), `images/convert.lua`
+  (`M.png_to_temp`)
 - **Usercmds:** `:Image replace [path]` ([usercmds](../BINDINGS.md#user-commands))
 
 ## Export to PDF

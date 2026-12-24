@@ -633,6 +633,35 @@ function M.optimise(path, opts, on_done)
   end)
 end
 
+--- Formats without transparency: a see-through pixel would come out black.
+local OPAQUE = { jpg = true, jpeg = true, bmp = true }
+
+--- Write the PNG `src` as a new temporary file in `format`; the caller moves it to where it belongs.
+---@param src string
+---@param format string extension without the dot, lower case
+---@param on_done fun(out_path: string|nil, err: string|nil)
+---@return nil
+function M.png_to_temp(src, format, on_done)
+  local ok, err = precheck(src)
+  if not ok then return on_done(nil, err) end
+  local out = vim.fn.tempname() .. "." .. format
+  local args = { "magick", src }
+  if OPAQUE[format] then vim.list_extend(args, { "-background", "white", "-alpha", "remove", "-alpha", "off" }) end
+  args[#args + 1] = out
+  run_magick(args, out, "conversion to " .. format, function(path, run_err)
+    if not path then return on_done(nil, run_err) end
+    -- for an extension it does not know, ImageMagick writes the format it read, with exit code 0
+    local fd = io.open(path, "rb")
+    local head = fd and fd:read(8) or ""
+    if fd then fd:close() end
+    if head == "" or head == "\137PNG\r\n\26\n" then
+      pcall(vim.uv.fs_unlink, path)
+      return on_done(nil, "ImageMagick cannot write ." .. format)
+    end
+    on_done(path, nil)
+  end)
+end
+
 --- Write a copy in a different format, on the same stem ("photo.jpg" ->
 --- "photo.png").
 ---
