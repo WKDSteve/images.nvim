@@ -241,6 +241,24 @@ local function quantise(value, levels)
   return math.floor(step * 255 / (levels - 1) + 0.5)
 end
 
+--- `:colorscheme` clears every group, and `hl_cache` would go on naming them:
+--- the pictures on screen, and every later one with the same colours, would be
+--- grey. The groups are defined again instead.
+local colours_armed = false
+local function arm_colours()
+  if colours_armed then return end
+  colours_armed = true
+  local autocmd = require("lib.nvim.bindings.autocmd")
+  autocmd.create("ColorScheme", function()
+    for key, group in pairs(hl_cache) do
+      pcall(vim.api.nvim_set_hl, 0, group, { fg = "#" .. key:sub(1, 6), bg = "#" .. key:sub(7, 12) })
+    end
+  end, {
+    group = autocmd.group("images.blocks", true),
+    desc = "images.blocks: the colours of the block graphics survive a colour scheme",
+  })
+end
+
 --- The highlight group for one cell: `fg` is its upper pixel, `bg` its lower
 --- one. Created on first use and kept for the session.
 ---@param fg string six hex digits, no leading "#"
@@ -276,6 +294,7 @@ local function hl_group(fg, bg)
   end
   hl_cache[key] = group
   created = created + 1
+  arm_colours()
   return group
 end
 
