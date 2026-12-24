@@ -36,4 +36,24 @@ return function(H)
   H.eq(term.__debug_draw, original, "a fresh arm keeps the real original, not a stale wrapper")
   debug.disarm()
   H.eq(term.draw, original, "cleaned up: draw is back to the original for the specs that follow")
+
+  -- ── float: its `q` leaves the user's document with it ─────────────────────
+  local real_clear = term.clear
+  ---@diagnostic disable-next-line: duplicate-set-field
+  term.draw = function()
+    return true
+  end
+  ---@diagnostic disable-next-line: duplicate-set-field
+  term.clear = function() end
+  local passed, failure = pcall(function()
+    local document = vim.api.nvim_get_current_buf()
+    debug.float(20, 5)
+    vim.wait(50)
+    H.eq(#vim.api.nvim_list_wins(), 2, "float() opens its window")
+    vim.api.nvim_feedkeys("q", "xt", false)
+    H.eq(#vim.api.nvim_list_wins(), 1, "q closes it")
+    H.eq(#vim.api.nvim_buf_get_keymap(document, "n"), 0, "...and is an ordinary q in the document again")
+  end)
+  term.draw, term.clear = original, real_clear
+  if not passed then error(failure, 0) end
 end
