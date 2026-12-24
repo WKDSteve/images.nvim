@@ -1556,6 +1556,15 @@ local function drop_named(orphans, sources, root, cache, pause)
   end
 end
 
+---The file `image` is a larger edition of, for a screen with more dots: `icon.png` for `icon@2x.png`, `icon@1.5x.png`.
+---The system or the program that shows `icon.png` takes it by itself.
+---@param image string
+---@return string|nil
+local function edition_of(image)
+  local stem, ext = image:match("^(.*[^/])@%d+%.?%d*[xX](%.[^./]+)$")
+  return stem and stem .. ext
+end
+
 ---The name the walk has for the folder at `path`, by where it really is; nil when it was not read: it lies outside of
 ---`root` or in a folder that is not entered.
 ---@param walked table<string, string> file_key of a folder that was read -> the folder
@@ -1795,13 +1804,24 @@ local function run(root, pause, opts)
     end
   end
 
+  ---@param image string
+  local function is_referenced(image)
+    return referenced[M.file_key(image)] or referenced_names[(image:match("([^/]+)$") or image):lower()] or false
+  end
   local orphans, judged = {}, 0
+  local editions, stand_ins = {}, {} ---@type table<string, string>, table<string, true>
   if not partial then
     for dir in pairs(paste_dirs) do
       for _, image in ipairs(images_in[dir] or {}) do
         judged = judged + 1
-        local name = image:match("([^/]+)$") or image
-        if not referenced[M.file_key(image)] and not referenced_names[name:lower()] then orphans[image] = true end
+        orphans[image] = not is_referenced(image) or nil
+        editions[image] = orphans[image] and edition_of(image)
+      end
+    end
+    -- the file itself is asked about too, also one that is not there: a link to it may mean the edition
+    for _, base in pairs(editions) do
+      if not orphans[base] and not is_referenced(base) then
+        orphans[base], stand_ins[base] = true, true
       end
     end
     drop_doubtful(orphans, all_links, pause)
@@ -1825,6 +1845,12 @@ local function run(root, pause, opts)
         if not uv.fs_stat(unread) then changed = unread end
       end
     end
+  end
+  for image, base in pairs(editions) do
+    if not orphans[base] then orphans[image] = nil end
+  end
+  for base in pairs(stand_ins) do
+    orphans[base] = nil
   end
   local function still()
     return vim.deep_equal(ticks, open_documents(root, opts))
