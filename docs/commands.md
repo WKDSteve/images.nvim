@@ -239,9 +239,17 @@ touched a lot of images, not on every save.
   sticks) deletes for good and reports success, which images.nvim cannot tell yet.
 - **`:Image! orphans` deletes for good**, after a question of its own (default: No). Without a user
   interface (`--headless`) it refuses.
-- **Keys typed ahead answer nothing.** What was typed while the project was searched is dropped before the
-  list and before the question, and for half a second the question does not take the letters of its buttons.
-- Right before, the image is judged once more, and it must be the file that was listed (size and time).
+- **The search runs in the background**, the editor goes on. One that takes a moment says so;
+  **`:Image orphans cancel`** stops it, and then nothing is offered or moved. There is one search at a time,
+  calling again meanwhile starts no second one.
+- **The list opens only for somebody who still waits for it**: in the same window and text, with the cursor where it
+  was. Otherwise a message says how many images were found, and `:Image orphans` in that document shows
+  them within five minutes.
+- **Keys typed ahead answer nothing.** What is typed and not used yet is dropped before the list and before the
+  question, and for half a second the question does not take the letters of its buttons.
+- **Right before, the image is judged once more**, in the background too. That counts only when no file and no
+  open document changed while the project was read (after three tries it is given up and the image stays), and it
+  must be the file that was listed (size and time), which is checked at the very moment it goes.
 
 ## Converting
 

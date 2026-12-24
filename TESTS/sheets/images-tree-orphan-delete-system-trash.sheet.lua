@@ -36,7 +36,7 @@ return {
     },
     { keys = "<CR>", note = "pick the entry" },
     {
-      wait = [[_G.float_text():find("Move this image to the trash", 1, true) ~= nil]],
+      wait = [[_G.takes_answer("Move this image to the trash")]],
       timeout = 5000,
       note = "images.nvim asks whether to move the image to the trash",
     },
@@ -54,7 +54,7 @@ return {
     { wait = [[#_G.floats() > 0]], timeout = 5000 },
     { expect = [[_G.menu_on("Delete this unreferenced image")]] },
     { keys = "<CR>", note = "pick the entry again" },
-    { wait = [[_G.float_text():find("Move this image to the trash", 1, true) ~= nil]], timeout = 5000 },
+    { wait = [[_G.takes_answer("Move this image to the trash")]], timeout = 5000 },
     { keys = "l", note = "move to Yes" },
     { keys = "<CR>", note = "and confirm" },
     {

@@ -35,8 +35,11 @@ return function(H)
         o.on_select(o.items[1])
       end,
     }
-    with(orphans, "find", function()
-      return { picked }
+    with(orphans, "search", function(_, cb)
+      vim.schedule(function()
+        cb({ picked })
+      end)
+      return function() end
     end, function()
       with(orphans, "trash", function(path)
         deleted[#deleted + 1] = path
@@ -46,13 +49,16 @@ return function(H)
           answers[#answers + 1] = cb
         end, function()
           require("images").orphans()
+          H.searched()
           H.eq(#asked, 1, "orphans: one question per pick")
           H.eq(asked[1].label, "move to the trash", "orphans: the verb names the action")
           H.eq(#deleted, 0, "orphans: nothing is deleted before the answer")
           answers[1](false)
           H.eq(#deleted, 0, "orphans: a no deletes nothing")
           require("images").orphans()
+          H.searched()
           answers[2](true)
+          H.searched()
           H.eq(deleted[1], picked.path, "orphans: a late yes deletes the picked file")
         end)
       end)

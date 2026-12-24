@@ -115,6 +115,9 @@ end
 ---How long one slice of a background scan may run, in milliseconds.
 M.SLICE_MS = 8
 
+---How often a scan is made in all while the project keeps changing.
+M.TRIES = 3
+
 ---@class Images.OrphanIndex.Result
 ---@field root string                 The folder that was scanned (normalized).
 ---@field orphans table<string, true> The unreferenced images, by path (`/`, drive letter upper case).
@@ -123,12 +126,15 @@ M.SLICE_MS = 8
 ---@field reason? string               Why the walk was cut short, for a message (`partial`).
 ---@field images integer              Images in paste folders that were judged.
 ---@field docs integer                Documents whose links were taken (from disk or from the cache).
+---@field changed? string              What was gone, or in a `steady` walk changed, before the walk was through (`partial`).
+---@field still? fun(): boolean        After a `steady` walk: whether no document was edited in this editor since it began.
 
 ---For a caller that asks about folders of its own (`:Image orphans`).
 ---@class Images.OrphanIndex.Opts
 ---@field dirs? string[]    Judge the images in these folders (normalized) instead of those in every paste folder. One the walk did not enter makes the result `partial`.
 ---@field fresh? boolean    Read every document anew, whatever the scans before know of it.
----@field texts? { text: string, dir: string, ext?: string }[]  Documents besides those on disk: their text, folder and extension.
+---@field texts? { text: string, dir: string, ext?: string, buf?: integer }[]  Documents besides those on disk: their text, folder and extension, and the buffer the text is from.
+---@field steady? boolean   The answer decides about a delete: it holds only when no file and no buffer changed while the walk went on. A link that moves from a document not read yet to one that was read is in neither.
 
 ---One spelling for a path, the one a tree view uses for its keys: `/`-separated, the drive letter in
 ---upper case, no trailing slash.
@@ -724,6 +730,37 @@ local function unsaved_links(root, pause)
   return out, texts
 end
 
+---What tells whether a file or folder is as it was.
+---@param path string
+---@return string
+local function state_of(path)
+  local st = uv.fs_stat(path)
+  if not st then return "gone" end
+  return ("%d:%d:%d:%d:%d"):format(st.size, st.mtime.sec, st.mtime.nsec, st.ctime.sec, st.ctime.nsec)
+end
+
+---The state of every document below `root` that is open here.
+---@param root string normalized
+---@param opts Images.OrphanIndex.Opts
+---@return table<integer, integer> ticks  by buffer
+local function open_documents(root, opts)
+  local ticks = {}
+  local prefix = M.file_key(root):gsub("/*$", "/")
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == "" then
+      local path = M.norm(vim.api.nvim_buf_get_name(buf))
+      local ext = (path:match("%.([%w]+)$") or ""):lower()
+      if M.is_document(ext) and vim.startswith(M.file_key(path), prefix) then
+        ticks[buf] = vim.api.nvim_buf_get_changedtick(buf)
+      end
+    end
+  end
+  for _, extra in ipairs(opts.texts or {}) do
+    if extra.buf and vim.api.nvim_buf_is_loaded(extra.buf) then ticks[extra.buf] = vim.api.nvim_buf_get_changedtick(extra.buf) end
+  end
+  return ticks
+end
+
 ---Whether two paths lead to one file (a link to the folder, another case on macOS).
 ---@param a string
 ---@param b string
@@ -1117,7 +1154,14 @@ local function run(root, pause, opts)
 
   ---@type table<string, string[]>  folder -> the images directly in it
   local images_in = {}
+  local ticks = opts.steady and open_documents(root, opts) or nil
+  ---@type table<string, string>  what was read -> its state before that (`steady`)
+  local states = {}
+  local function remember(path)
+    if opts.steady and not states[path] then states[path] = state_of(path) end
+  end
   local docs, real_docs, entries, partial = {}, {}, 0, false
+  local changed ---@type string|nil
   local unreadable, reason ---@type string|nil, string|nil
   ---@type table<string, string>  file_key of a folder that was read -> the folder
   local walked = {}
@@ -1128,10 +1172,14 @@ local function run(root, pause, opts)
   while queue[head] do
     local dir = queue[head]
     head = head + 1
+    remember(dir)
     local handle, _, why = uv.fs_scandir(dir)
-    -- A folder that may not be read can hold the document that links an image. One that is gone cannot.
+    -- A folder that may not be read can hold the document that links an image.
     if not handle and why ~= "ENOENT" and why ~= "ENOTDIR" then
       partial, unreadable, reason = true, dir, "folder not readable: " .. dir
+    elseif not handle and dir ~= root then
+      -- it may be somewhere else now, below a folder that was read already
+      partial, changed, reason = true, dir, "folder gone during the search: " .. dir
     end
     if handle then walked[M.file_key(dir)] = dir end
     while handle do
@@ -1195,6 +1243,17 @@ local function run(root, pause, opts)
     end
   end
 
+  if opts.steady then
+    for _, doc in ipairs(docs) do
+      remember(doc)
+      pause()
+    end
+    for _, source in ipairs(sources) do
+      remember(source.path)
+      pause()
+    end
+  end
+
   local extensions = vim.tbl_keys(image_extensions())
   table.sort(extensions)
   if table.concat(extensions, ",") ~= cached_for then
@@ -1214,6 +1273,7 @@ local function run(root, pause, opts)
       if not links then
         -- its links are unknown
         partial, reason = true, (large and "document too large to be read: " or "document not readable: ") .. doc
+        if not large and not uv.fs_stat(doc) then changed = doc end
         break
       end
       seen[doc] = true
@@ -1281,11 +1341,33 @@ local function run(root, pause, opts)
     drop_doubtful(orphans, all_links, pause)
     drop_stems(orphans, all_links)
     if next(orphans) then
-      vim.list_extend(sources, included(docs, all_links, root))
+      for _, source in ipairs(included(docs, all_links, root)) do
+        remember(source.path)
+        sources[#sources + 1] = source
+      end
       local unread, why = drop_named(orphans, sources, root, cache, pause)
       if unread then
         orphans, partial, reason = {}, true, ("%s: %s"):format(why or "file not readable", unread)
+        if not uv.fs_stat(unread) then changed = unread end
       end
+    end
+  end
+  local function still()
+    return vim.deep_equal(ticks, open_documents(root, opts))
+  end
+  if opts.steady and next(orphans) then
+    -- What is unchanged now was all there at the moment this loop begins: the texts that were read fit together.
+    for path, state in pairs(states) do
+      if state_of(path) ~= state then
+        changed = path
+        break
+      end
+      pause()
+    end
+    -- and nothing was edited here since, up to the moment the caller gets the answer
+    if not changed and not still() then changed = "an open document" end
+    if changed then
+      orphans, partial, reason = {}, true, "changed while the project was searched: " .. changed
     end
   end
   return {
@@ -1294,6 +1376,8 @@ local function run(root, pause, opts)
     partial = partial,
     unreadable = unreadable,
     reason = reason,
+    changed = changed,
+    still = opts.steady and still or nil,
     images = judged,
     docs = read,
   }
@@ -1308,24 +1392,41 @@ function M.scan_sync(root, opts)
 end
 
 ---Scan `root` in the background: slices of `SLICE_MS` on the main loop, `on_done(result)` at the end.
----The returned function cancels the scan (`on_done` is then never called).
+---The returned function cancels the scan (`on_done` is then never called). A scan that fails is `partial`.
+---One that met a change (`Result.changed`) starts over, `M.TRIES` times in all.
 ---@param root string
 ---@param on_done fun(result: Images.OrphanIndex.Result)
+---@param opts? Images.OrphanIndex.Opts
 ---@return fun() cancel
-function M.scan(root, on_done)
+function M.scan(root, on_done, opts)
   local cancelled = false
   local started = uv.hrtime()
   local co = coroutine.create(function()
-    return run(root, function()
+    local function pause()
       if (uv.hrtime() - started) / 1e6 >= M.SLICE_MS then coroutine.yield() end
-    end)
+    end
+    local result
+    for _ = 1, M.TRIES do
+      result = run(root, pause, opts)
+      if not result.changed then break end
+      coroutine.yield()
+    end
+    return result
   end)
   local function step()
     if cancelled then return end
     started = uv.hrtime()
     local ok, result = coroutine.resume(co)
     if not ok then
-      -- a scan that failed names no orphan; the reader keeps what it had
+      -- a scan that failed names no orphan, and whoever waits for it hears that
+      on_done({
+        root = M.norm(root),
+        orphans = {},
+        partial = true,
+        reason = "the search failed: " .. tostring(result),
+        images = 0,
+        docs = 0,
+      })
       return
     end
     if coroutine.status(co) == "dead" then

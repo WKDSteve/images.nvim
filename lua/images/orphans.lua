@@ -57,48 +57,106 @@ function M.project_root(doc_dir)
   end
 end
 
---- Find orphaned images: present in the target directory, but linked by no document of the project
---- (`M.project_root`) and not by the buffer, written or not. How a document is read, and why every doubt
---- keeps an image out of the list: `images.orphan_index`. `:Image orphans` offers to delete what is here, so
---- a project that could not be read to the end has no orphans, only a reason.
----@param buf integer|nil default: current buffer
----@return Images.Orphan[]
----@return string|nil reason why the search could not tell; the list is empty then
----@return string|nil root the folder whose documents were asked
-function M.find(buf)
-  buf = buf or vim.api.nvim_get_current_buf()
+---@class Images.OrphanRequest
+---@field buf integer
+---@field name string  the file of the buffer when the search began
+---@field dir string   the target directory
+---@field root string  the folder whose documents are asked
+---@field opts Images.OrphanIndex.Opts
+
+--- What to search for `buf`; nil when there is nothing to search, with the reason when there should be.
+---@param buf integer
+---@return Images.OrphanRequest|nil
+---@return string|nil reason
+---@return string|nil root
+local function request(buf)
+  if not vim.api.nvim_buf_is_loaded(buf) then return nil, "the document is closed" end
   local dir = target_dir(buf)
-  if not dir or vim.fn.isdirectory(dir) == 0 then return {} end
+  if not dir or vim.fn.isdirectory(dir) == 0 then return nil end
 
   local index = require("images.orphan_index")
-  local doc_dir = index.norm(vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":p:h"))
+  local name = vim.api.nvim_buf_get_name(buf)
+  local doc_dir = index.norm(vim.fn.fnamemodify(name, ":p:h"))
   local root = M.project_root(doc_dir)
-  if require("images.integrations.tree").too_wide(root) then return {}, "no project, too much to search: " .. root, root end
+  if require("images.integrations.tree").too_wide(root) then return nil, "no project, too much to search: " .. root, root end
 
   local extra = {
     text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n"),
     dir = doc_dir,
-    ext = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":e"):lower(),
+    ext = vim.fn.fnamemodify(name, ":e"):lower(),
+    buf = buf,
   }
-  local result = index.scan_sync(root, { dirs = { dir }, fresh = true, texts = { extra } })
-  if result.partial then return {}, result.reason or "the project could not be read to the end", root end
+  return { buf = buf, name = name, dir = dir, root = root, opts = { dirs = { dir }, fresh = true, texts = { extra } } }
+end
+
+--- The orphans in the answer to `req`.
+---@param req Images.OrphanRequest
+---@param result Images.OrphanIndex.Result
+---@return Images.Orphan[]
+---@return string|nil reason
+---@return string root
+local function answer_to(req, result)
+  if result.partial then return {}, result.reason or "the project could not be read to the end", req.root end
+  if not vim.api.nvim_buf_is_loaded(req.buf) or vim.api.nvim_buf_get_name(req.buf) ~= req.name then
+    return {}, "the document was closed or renamed meanwhile", req.root
+  end
 
   -- what the buffer displays counts too, wherever the resolver found it
+  local index = require("images.orphan_index")
   local shown = {}
-  for _, target in ipairs(require("images.scan").buffer(buf)) do
+  for _, target in ipairs(require("images.scan").buffer(req.buf)) do
     shown[index.file_key(index.collapse(index.norm(target.path)))] = true
   end
 
   local orphans = {}
   for path in pairs(result.orphans) do
     if not shown[index.file_key(path)] then
-      orphans[#orphans + 1] = { path = path, rel = path:sub(#dir + 2), stamp = M.stamp(path) }
+      orphans[#orphans + 1] = { path = path, rel = path:sub(#req.dir + 2), stamp = M.stamp(path) }
     end
   end
   table.sort(orphans, function(a, b)
     return a.rel < b.rel
   end)
-  return orphans, nil, root
+  return orphans, nil, req.root
+end
+
+--- Find orphaned images: present in the target directory, but linked by no document of the project
+--- (`M.project_root`) and not by the buffer, written or not. How a document is read, and why every doubt
+--- keeps an image out of the list: `images.orphan_index`. `:Image orphans` offers to delete what is here, so
+--- a project that could not be read to the end has no orphans, only a reason.
+---
+--- In one go, the editor waits; the commands use `M.search`.
+---@param buf integer|nil default: current buffer
+---@return Images.Orphan[]
+---@return string|nil reason why the search could not tell; the list is empty then
+---@return string|nil root the folder whose documents were asked
+function M.find(buf)
+  buf = buf or vim.api.nvim_get_current_buf()
+  local req, reason, root = request(buf)
+  if not req then return {}, reason, root end
+  return answer_to(req, require("images.orphan_index").scan_sync(req.root, req.opts))
+end
+
+--- `M.find` in slices, while the editor goes on.
+---@param buf integer
+---@param cb fun(orphans: Images.Orphan[], reason: string|nil, root: string|nil) called later, once
+---@param opts? { steady?: boolean }  `steady`: the answer decides about a delete, see `Images.OrphanIndex.Opts`
+---@return fun() cancel  `cb` is not called after it
+function M.search(buf, cb, opts)
+  local req, reason, root = request(buf)
+  if not req then
+    local cancelled = false
+    vim.schedule(function()
+      if not cancelled then cb({}, reason, root) end
+    end)
+    return function()
+      cancelled = true
+    end
+  end
+  req.opts.steady = opts ~= nil and opts.steady == true
+  return require("images.orphan_index").scan(req.root, function(result)
+    cb(answer_to(req, result))
+  end, req.opts)
 end
 
 --- What tells whether the file at `path` is still the one that was judged: its size and time.

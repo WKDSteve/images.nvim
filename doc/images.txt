@@ -340,6 +340,12 @@ Calling |images.setup()| is optional when using `opts`.
                         and the message says why.
                         It always asks first. A file the trash does not take
                         stays where it is.
+                        The search runs in the background, one at a time.
+                        The list opens only when you still wait where you
+                        called it; otherwise a message says how many were
+                        found, and the command shows them.
+
+:Image orphans cancel   Stop that search. Nothing is offered or moved then.
 
 :Image! orphans         The same, but the image is deleted for good. Refused
                         without a user interface to ask in.

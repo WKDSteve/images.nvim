@@ -430,12 +430,13 @@ function M.prune()
   if gone then rebuild() end
 end
 
----Judge `paths` once more, now, the way `:Image orphans` does: the table is as old as the last scan, and a
----document written since may link an image. All documents of the project are read again, also those above the
----root the tree shows.
+---Judge `paths` once more, the way `:Image orphans` does: the table is as old as the last scan, and a document
+---written since may link an image. All documents of the project are read again, also those above the root the tree
+---shows, in slices while the editor goes on.
 ---@param paths string[] normalized
----@return table<string, true> orphans  an image is missing also when the walk was cut short: no proof, no delete
-local function judge(paths)
+---@param done fun(orphans: table<string, true>, still: fun(): boolean)  An image is missing also when a walk was cut short: no proof, no delete. `still`: whether nothing was edited here since
+---@return fun() cancel
+local function judge(paths, done)
   local index = require("images.orphan_index")
   ---@type table<string, table<string, true>>  root -> the folders of the images below it
   local by_root = {}
@@ -450,23 +451,42 @@ local function judge(paths)
       by_root[root][dir] = true
     end
   end
-  local out = {}
-  for root, dirs in pairs(by_root) do
-    local result = index.scan_sync(root, { dirs = vim.tbl_keys(dirs), fresh = true })
-    if not result.partial then
-      for path in pairs(result.orphans) do
-        out[path] = true
+  local roots = vim.tbl_keys(by_root)
+  ---@type Images.OrphanIndex.Result[]
+  local results = {}
+  local cancelled, cancel = false, nil
+  local function still()
+    return vim.iter(results):all(function(result)
+      return result.still == nil or result.still()
+    end)
+  end
+  local function next_root()
+    if cancelled then return end
+    local root = roots[#results + 1]
+    if root then
+      cancel = index.scan(root, function(result)
+        results[#results + 1] = result
+        next_root()
+      end, { dirs = vim.tbl_keys(by_root[root]), fresh = true, steady = true })
+      return
+    end
+    local out = {}
+    if still() then
+      for _, result in ipairs(results) do
+        if not result.partial then
+          for path in pairs(result.orphans) do
+            out[path] = true
+          end
+        end
       end
     end
+    done(out, still)
   end
-  return out
-end
-
----Whether `path` is still unreferenced, see `judge`.
----@param path string normalized
----@return boolean orphan
-function M.still_orphan(path)
-  return judge({ path })[path] == true
+  vim.schedule(next_root)
+  return function()
+    cancelled = true
+    if cancel then cancel() end
+  end
 end
 
 ---The trash of the tree, when filetree.nvim is loaded and has one that works here: it asks in the
@@ -485,7 +505,8 @@ local function tree_trash()
 end
 
 ---Delete unreferenced images: the ones among `paths` that carry the badge and are still unreferenced
----when asked once more.
+---when asked once more. That runs in the background (`images.orphan_job`: one at a time, `:Image orphans cancel`
+---stops it), and nothing is asked when the user has gone on elsewhere meanwhile.
 ---
 ---Where the tree has a trash they are handed to it (`delete_current({ paths })`, what its own delete
 ---key does: its question, its undo). It answers later; the badges go when it says that files changed
@@ -493,96 +514,129 @@ end
 ---after one question for all of them, and the badges go when the last one is through. What the trash does not
 ---take stays where it is.
 ---@param paths string[]
----@return string[] targets  the images that were up for deletion (handed to the tree, or asked about)
 function M.delete(paths)
   local norm = require("images.orphan_index").norm
-  local marked, targets, stale = {}, {}, 0
+  local orphans, question = require("images.orphans"), require("images.question")
+  local job = require("images.orphan_job")
+  local marked = {}
   for _, path in ipairs(paths) do
     path = norm(path)
     if M.is_orphan(path) then marked[#marked + 1] = path end
   end
-  local unused = judge(marked)
-  for _, path in ipairs(marked) do
-    if unused[path] then
-      targets[#targets + 1] = path
-    else
-      stale = stale + 1
-    end
-  end
-  local function say_stale()
+  if #marked == 0 then return end
+
+  ---@param n integer
+  local function say_stale(n)
+    if n == 0 then return end
     say(
       ("%d image%s linked by now, or the project could not be read to the end: not deleted"):format(
-        stale,
-        stale == 1 and " is" or "s are"
+        n,
+        n == 1 and " is" or "s are"
       ),
       vim.log.levels.WARN
     )
     -- the table said otherwise: bring it up to date
     M.rescan()
   end
-  if stale > 0 then say_stale() end
-  if #targets == 0 then return targets end
 
-  local trash = tree_trash()
-  if trash then
-    -- the judgement took a moment: what was typed in it must not answer the question of the tree
-    require("images.question").drop_typed()
-    local ok, err = pcall(trash.delete_current, { paths = targets })
-    if not ok then say("the trash of the tree failed: " .. tostring(err), vim.log.levels.WARN) end
-    return targets
-  end
-
-  local orphans = require("images.orphans")
-  local names, stamps = {}, {}
-  for _, path in ipairs(targets) do
-    if #names < MAX_NAMES then names[#names + 1] = "  " .. vim.fs.basename(path) end
-    stamps[path] = orphans.stamp(path)
-  end
-  if #targets > #names then names[#names + 1] = ("  … and %d more"):format(#targets - #names) end
-  local question = ("Move %s to the trash (no document links %s)?\n%s"):format(
-    #targets == 1 and "this image" or (#targets .. " images"),
-    #targets == 1 and "it" or "them",
-    table.concat(names, "\n")
-  )
-  local moved, failed = 0, {}
-  stale = 0
-  local judged_at
-  local function finish()
-    if stale > 0 then say_stale() end
-    if failed[1] then
-      say(("not moved to the trash: %s, %s"):format(table.concat(failed, ", "), orphans.for_good()), vim.log.levels.WARN)
-    end
-    if moved == 0 then return end
-    M.prune()
-    -- a tree shows a file that is gone until it is told
-    pcall(vim.api.nvim_exec_autocmds, "User", { pattern = "FileopsChanged", modeline = false })
-  end
-  ---@param at integer
-  local function step(at)
-    local path = targets[at]
-    if not path then return finish() end
-    -- the question may have been open for long, and so may the trash take for the images before
-    if not judged_at or (vim.uv.hrtime() - judged_at) / 1e6 > M.JUDGED_MS then
-      unused = judge(vim.list_slice(targets, at))
-      judged_at = vim.uv.hrtime()
-    end
-    if not unused[path] then
-      stale = stale + 1
-      return step(at + 1)
-    end
-    orphans.trash(path, stamps[path], function(ok, err)
-      if ok then
-        moved = moved + 1
-      else
-        failed[#failed + 1] = ("%s (%s)"):format(vim.fs.basename(path), err)
+  ---Move `targets` to the trash of the system, one after the other.
+  ---@param targets string[]
+  ---@param stamps table<string, string>
+  local function move(targets, stamps)
+    local moved, stale, left, failed = 0, 0, 0, {}
+    local unused, still, judged_at
+    local function finish()
+      say_stale(stale)
+      if left > 0 then say(("%d image%s not moved"):format(left, left == 1 and "" or "s"), vim.log.levels.WARN) end
+      if failed[1] then
+        say(("not moved to the trash: %s, %s"):format(table.concat(failed, ", "), orphans.for_good()), vim.log.levels.WARN)
       end
-      step(at + 1)
+      if moved == 0 then return end
+      M.prune()
+      -- a tree shows a file that is gone until it is told
+      pcall(vim.api.nvim_exec_autocmds, "User", { pattern = "FileopsChanged", modeline = false })
+    end
+    ---@param at integer
+    local function step(at)
+      local path = targets[at]
+      if not path then return finish() end
+      local function go()
+        if not unused[path] then
+          stale = stale + 1
+          return step(at + 1)
+        end
+        orphans.trash(path, stamps[path], function(ok, err)
+          if ok then
+            moved = moved + 1
+          else
+            failed[#failed + 1] = ("%s (%s)"):format(vim.fs.basename(path), err)
+          end
+          step(at + 1)
+        end)
+      end
+      if judged_at and (vim.uv.hrtime() - judged_at) / 1e6 <= M.JUDGED_MS and still() then return go() end
+      -- the question may have been open for long, and so may the trash take for the images before
+      local rest = vim.list_slice(targets, at)
+      local started = job.start("making sure no document links the images", function(done)
+        return judge(rest, done)
+      end, function(found, check)
+        if not found then
+          left = #rest
+          return finish()
+        end
+        unused, still, judged_at = found, check, vim.uv.hrtime()
+        go()
+      end)
+      if not started then
+        left = #rest
+        finish()
+      end
+    end
+    step(1)
+  end
+
+  ---@param targets string[]
+  local function ask(targets)
+    local trash = tree_trash()
+    if trash then
+      question.drop_typed()
+      local ok, err = pcall(trash.delete_current, { paths = targets })
+      if not ok then say("the trash of the tree failed: " .. tostring(err), vim.log.levels.WARN) end
+      return
+    end
+    local names, stamps = {}, {}
+    for _, path in ipairs(targets) do
+      if #names < MAX_NAMES then names[#names + 1] = "  " .. vim.fs.basename(path) end
+      stamps[path] = orphans.stamp(path)
+    end
+    if #targets > #names then names[#names + 1] = ("  … and %d more"):format(#targets - #names) end
+    local text = ("Move %s to the trash (no document links %s)?\n%s"):format(
+      #targets == 1 and "this image" or (#targets .. " images"),
+      #targets == 1 and "it" or "them",
+      table.concat(names, "\n")
+    )
+    question.ask(text, "move to the trash", function(yes)
+      if yes then move(targets, stamps) end
     end)
   end
-  require("images.question").ask(question, "move to the trash", function(yes)
-    if yes then step(1) end
+
+  local place ---@type Images.Place
+  -- not before the menu this was picked in is gone
+  vim.schedule(function()
+    place = question.place()
   end)
-  return targets
+  job.start("looking for documents that link the image" .. (#marked == 1 and "" or "s"), function(done)
+    return judge(marked, done)
+  end, function(unused)
+    if not unused then return end -- stopped
+    local targets = vim.tbl_filter(function(path)
+      return unused[path] == true
+    end, marked)
+    say_stale(#marked - #targets)
+    if #targets == 0 then return end
+    if question.still_there(place) then return ask(targets) end
+    say("nothing was deleted: you went on elsewhere, so nothing was asked. Delete again in the tree.")
+  end)
 end
 
 ---Look for unreferenced images again and say how many there are when the scans are through.

@@ -1,5 +1,5 @@
 -- Feature images.tree-orphan-delete (TESTS/sheets/features.lua): keys typed while the editor is busy looking for the
--- documents that link an image answer no question about it. The search is made slow on purpose (`uv.sleep`, in which
+-- documents that link an image answer no question about it. The end of the search is made slow on purpose (`uv.sleep`, in which
 -- the editor takes in no key, as in a real one); the keys are real ones from outside. `l<CR>` moves to Yes and
 -- confirms, `y` is the letter of that button.
 return {
@@ -26,16 +26,18 @@ return {
         _G.GRACE = 3000
         require("lib.nvim.ui.kit.confirm").ASK_HOTKEY_GRACE_MS = _G.GRACE
         local index = require("images.orphan_index")
-        local scan = index.scan_sync
-        -- the search says that it runs (`_G.typing`), and once the sheet knows, it takes in nothing for a while: the
-        -- keys the sheet sends next arrive while the editor is busy
-        index.scan_sync = function(...)
-          if _G.slow then
-            _G.slow, _G.searching = false, true
-            vim.wait(5000, function() return not _G.searching end, 1)
-            vim.uv.sleep(700)
-          end
-          return scan(...)
+        local scan = index.scan
+        -- the last bit of the search says that it runs (`_G.typing`), and once the sheet knows, it takes in nothing for
+        -- a while: the keys the sheet sends next arrive while the editor is busy
+        index.scan = function(root, on_done, opts)
+          return scan(root, function(result)
+            if _G.slow then
+              _G.slow, _G.searching = false, true
+              vim.wait(5000, function() return not _G.searching end, 1)
+              vim.uv.sleep(700)
+            end
+            on_done(result)
+          end, opts)
         end
         function _G.typing()
           local running = _G.searching

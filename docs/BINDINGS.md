@@ -27,6 +27,7 @@ completion and this table all come from the same spec.
 | `:Image optimise [path] [--quality=<n>]` | — | Smaller copy next to the source (`photo.png` → `photo.optimised.png`): metadata stripped, best compression. A result that is not smaller is deleted and reported (needs ImageMagick) |
 | `:Image convert <format> [path]` | — | Copy in another format, same stem (`photo.jpg` → `photo.png`); `pdf` takes the same route as `:Image export` (needs ImageMagick) |
 | `:Image orphans` | — | Find images in `paste.dir` that no document of the project links, offer to move one to the trash (`:Image! orphans`: to delete it for good) |
+| `:Image orphans cancel` | — | Stop the search for unused images that is running; nothing is offered or moved then |
 | `:Image calibrate` | — | Measure this terminal's image placement, store the correction |
 | `:Image debug <mode> [path]` | — | Measure a misplaced draw: `report` logs the coordinates sent, `columns` tells a constant offset from a scaling one, `float` checks whether a window is where Neovim says it is, `disarm` undoes `report`'s instrumentation |
 | `:Image pickers [cfile\|cwd\|path] [dir]` | — | Browse images under a scope, live preview with snacks.picker if installed |

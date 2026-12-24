@@ -71,7 +71,10 @@ return function(H)
   ---@diagnostic enable: duplicate-set-field
   local before = vim.api.nvim_get_current_buf()
   vim.api.nvim_set_current_buf(buf)
-  local ran, run_err = pcall(require("images").orphans)
+  local ran, run_err = pcall(function()
+    require("images").orphans()
+    H.searched()
+  end)
   vim.api.nvim_set_current_buf(before)
   vim.uv.fs_scandir, notifier.create = real_scandir, real_create
   H.ok(ran, tostring(run_err))

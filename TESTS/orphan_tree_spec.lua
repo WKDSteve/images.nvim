@@ -178,7 +178,9 @@ return function(H)
   H.eq(denied.partial, true, "...and the scan says it is not complete")
   H.eq(denied.unreadable, root .. "/wiki", "...and names the folder")
   H.eq(gone.unreadable, nil)
-  H.eq(gone.partial, false, "a folder that vanished during the walk is no reason")
+  H.eq(gone.partial, true, "a folder that vanished during the walk may lie below one that was read by now")
+  H.eq(rels(gone.orphans), "")
+  H.eq(gone.changed, root .. "/wiki", "...which a scan in the background sees the next time")
 
   -- a link that is typed but not written yet counts: the image was pasted a moment ago
   local open = vim.fn.bufadd(root .. "/doc.md")
@@ -543,6 +545,7 @@ return function(H)
     said[#said + 1] = { message = message, level = level }
   end
   delete.run({ { path = root .. "/assets/new.png" } })
+  H.searched()
   H.eq(#asked, 1, "it asks")
   H.contains(asked[1], "to the trash")
   H.eq(unprompted, true, "the letters of its buttons wait a moment")
@@ -562,6 +565,7 @@ return function(H)
     end,
   })
   delete.run({ { path = root .. "/assets/new.png" }, { path = root .. "/assets/a.png" }, { path = root .. "/doc.md" } })
+  H.searched()
   H.ok(
     vim.wait(5000, function()
       return changed_fired > 0
@@ -587,6 +591,7 @@ return function(H)
   write("late.md", "![s](assets/second.png)\n")
   H.ok(decorator.get(root .. "/assets/second.png"), "fixture: the table still calls it unreferenced")
   delete.run({ { path = root .. "/assets/second.png" } })
+  H.searched()
   H.eq(#asked, 0, "nothing is asked")
   H.ok(vim.uv.fs_stat(root .. "/assets/second.png"), "an image a document links by now is not deleted")
   H.eq(#said, 1)
@@ -609,6 +614,7 @@ return function(H)
     cb(true)
   end
   delete.run({ { path = root .. "/assets/third.png" } })
+  H.searched()
   ---@diagnostic disable-next-line: duplicate-set-field
   dialog.yesno = function(question, _, cb)
     asked[#asked + 1] = question
@@ -693,6 +699,7 @@ return function(H)
   )
   asked = {}
   delete.run({ { path = top } })
+  H.searched()
   H.eq(#asked, 0, "a document above the shown folder links it: nothing is asked")
   H.ok(vim.uv.fs_stat(top), "and nothing deleted")
   shown = { root }
@@ -727,6 +734,7 @@ return function(H)
   }
   vim.api.nvim_feedkeys(vim.keycode("l<CR>"), "nt", false) -- typed while the image was judged
   delete.run({ { path = third }, { path = root .. "/assets/a.png" } })
+  H.searched()
   H.eq(typed_left, 0, "and cannot answer the question of the tree")
   H.eq(table.concat(handed, "\n"), third, "the trash of the tree is handed the unreferenced image, and only that")
   H.eq(#asked, 0, "the tree asks in its own words")
@@ -735,6 +743,7 @@ return function(H)
   emitted = {}
   local scan_then = tree.last_scan(root)
   delete.run({ { path = third } })
+  H.searched()
   H.eq(vim.uv.fs_stat(third), nil, "fixture: the tree trashed it")
   H.eq(decorator.get(third), nil, "the badge goes when the tree says that files changed")
   H.eq(table.concat(emitted[1], "\n"), third, "only its key is named")

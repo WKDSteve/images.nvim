@@ -148,6 +148,17 @@ return function(H)
   H.eq(call[1], "orphans", "orphans dispatches correctly")
   H.eq(call[2].permanent, false, "to the trash")
   H.eq(run("ImageTest! orphans")[2].permanent, true, "for good with a bang")
+  local job, stopped = require("images.orphan_job"), 0
+  local cancel = job.cancel
+  ---@diagnostic disable-next-line: duplicate-set-field
+  job.cancel = function()
+    stopped = stopped + 1
+    return true
+  end
+  local ran, run_err = pcall(vim.cmd, "ImageTest orphans cancel")
+  job.cancel = cancel
+  H.ok(ran, tostring(run_err))
+  H.eq(stopped, 1, "orphans cancel stops the search")
   H.eq(run("ImageTest pin")[1], "pin", "pin dispatches correctly")
   H.eq(run("ImageTest check")[1], "recheck", "check dispatches to recheck")
   H.eq(run("ImageTest clear")[1], "clear", "clear dispatches correctly")

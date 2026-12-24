@@ -70,4 +70,12 @@ function H.write(path, content)
   f:close()
 end
 
+--- Wait until the search for unused images that runs in the background (`images.orphan_job`) has ended.
+function H.searched()
+  local ended = vim.wait(20000, function()
+    return require("images.orphan_job").running() == nil
+  end, 1)
+  H.ok(ended, "the search for unused images ends")
+end
+
 return H

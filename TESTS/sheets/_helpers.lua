@@ -72,6 +72,45 @@ function _G.eq(got, want)
   return true
 end
 
+local asked_at, asked_text = nil, nil
+---Whether a question with `text` is on the screen, and has been for longer than the moment in which it takes no
+---answer (`ASK_HOTKEY_GRACE_MS` of lib.nvim). For a `wait` before the keys that answer it.
+---@param text string
+---@return boolean
+function _G.takes_answer(text)
+  if not _G.float_text():find(text, 1, true) then
+    asked_at = nil
+    return false
+  end
+  if not asked_at or asked_text ~= text then
+    asked_at, asked_text = vim.uv.now(), text
+  end
+  return vim.uv.now() - asked_at > require("lib.nvim.ui.kit.confirm").ASK_HOTKEY_GRACE_MS + 100
+end
+
+---Hold back what the next searches for unused images found until `_G.let_go()`. `_G.held()`: how many wait.
+function _G.hold()
+  local index = require("images.orphan_index")
+  local scan, waiting = index.scan, {}
+  index.scan = function(root, on_done, opts)
+    return scan(root, function(result)
+      waiting[#waiting + 1] = function()
+        on_done(result)
+      end
+    end, opts)
+  end
+  function _G.held()
+    return #waiting
+  end
+  function _G.let_go()
+    index.scan = scan
+    for _, go in ipairs(waiting) do
+      go()
+    end
+    waiting = {}
+  end
+end
+
 ---A directory that really exists, spelled the way the editor reports it (a runner's temp may be a link).
 ---@param path string
 ---@return string
