@@ -292,6 +292,19 @@ local function check_deps()
   end
 end
 
+---gopath.nvim finds the picture behind a path `<cfile>` cannot resolve (`display.gopath_fallback`) and
+---shortens env links on paste. Exported for the spec.
+---@return nil
+function M.check_gopath()
+  if pcall(require, "gopath.resolve") then
+    vim.health.ok("`gopath.nvim` found — a path it resolves under the cursor previews too")
+  else
+    vim.health.info(
+      "`gopath.nvim` not present — no preview for a path only gopath resolves (`display.gopath_fallback`), env links are shortened from the named roots only"
+    )
+  end
+end
+
 ---@return nil
 local function check_picker()
   if require("images.browse").snacks_available() then
@@ -411,6 +424,7 @@ function M.check()
   check_calibration()
   check_deps()
   check_picker()
+  M.check_gopath()
   check_lib_deps()
 end
 
