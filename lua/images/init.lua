@@ -30,6 +30,31 @@ local pinned = false
 --- ends after something newer was asked for draws nothing.
 ---@type integer
 local request = 0
+--- What the last request still waits for: SVGs that are being converted.
+---@type Images.Drawable.Wait[]
+local converting = {}
+
+--- Another picture is asked for, or none: whatever is still on its way is nobody's.
+---@return nil
+local function new_request()
+  request = request + 1
+  local before = converting
+  converting = {}
+  for _, wait in ipairs(before) do
+    wait.cancel()
+  end
+end
+
+--- Where the user is now, to be asked later whether they are still there. Asked from a dialog (`M.list`), the window
+--- closes by itself and says nothing about that.
+---@return fun(): boolean
+local function still_here()
+  local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  local from_document = vim.bo[buf].buftype == "" and vim.api.nvim_win_get_config(win).relative == ""
+  return function()
+    return not from_document or (vim.api.nvim_get_current_win() == win and vim.api.nvim_get_current_buf() == buf)
+  end
+end
 
 ---@return Lib.Notify.Notifier
 local function notify()
@@ -109,6 +134,18 @@ local function arm_clear()
   })
 end
 
+--- Call `go` when `file` can be drawn over the text: at once, or when an SVG is converted -- if the user is still there
+--- then and has asked for nothing else.
+---@param file string
+---@param go fun(err: string|nil): boolean
+---@return boolean ok what `go` returned, true when it has to wait
+local function when_drawable(file, go)
+  local drawable = require("images.drawable")
+  if drawable.ready(file) then return go() end
+  converting[#converting + 1] = drawable.wait(file, { still = still_here(), go = go })
+  return true
+end
+
 ---@internal
 --- Make room for a view with a window of its own (zen, the gallery window):
 --- what a passing `M.show` left goes now. Its clearing autocmds would otherwise
@@ -156,7 +193,7 @@ end
 ---@param opts { typed?: boolean }|nil
 ---@return boolean ok
 function M.show(path, opts)
-  request = request + 1
+  new_request()
   local mine = request
 
   ---@param file string
@@ -199,12 +236,16 @@ function M.show(path, opts)
       local scale = require("images.scale")
       local max_cols = scale.valid_box(display.max_cols, 60)
       local max_rows = scale.valid_box(display.max_rows, 25)
-      local cols, rows = scale.fit_cells(max_cols, max_rows, require("images.pixels").read(file))
-      local ok, err = require("images.terminal").draw(file, row_below_cursor(rows), 1, cols, rows)
-      if not ok then
-        require("images.source").report(notify(), err or "could not display the image")
-        return false
-      end
+      local shown = when_drawable(file, function(why)
+        local cols, rows = scale.fit_cells(max_cols, max_rows, require("images.pixels").read(file))
+        local ok, err = why == nil, why
+        if ok then
+          ok, err = require("images.terminal").draw(file, row_below_cursor(rows), 1, cols, rows)
+        end
+        if not ok then require("images.source").report(notify(), err or "could not display the image") end
+        return ok
+      end)
+      if not shown then return false end
     end
 
     arm_clear()
@@ -221,13 +262,11 @@ function M.show(path, opts)
   end
 
   if require("images.remote").is_remote(path) then
-    -- The picture belongs below the link it was asked for. Asked from a dialog
-    -- (`M.list`), the window closes by itself and says nothing about that.
-    local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
-    local from_document = vim.bo[buf].buftype == "" and vim.api.nvim_win_get_config(win).relative == ""
+    -- The picture belongs below the link it was asked for.
+    local here = still_here()
     require("images.remote").fetch(path, function(fetched, remote_err)
       if request ~= mine then return end
-      if from_document and (vim.api.nvim_get_current_win() ~= win or vim.api.nvim_get_current_buf() ~= buf) then return end
+      if not here() then return end
       if not fetched then
         notify().error(remote_err or "could not download the remote image")
         return
@@ -285,7 +324,7 @@ function M.gallery(paths, columns)
     return false
   end
 
-  request = request + 1
+  new_request()
   local board = require("images.board")
   if require("images.ascii").wanted() or vim.iter(paths):any(require("images.remote").is_remote) then
     return board.open(paths, columns)
@@ -311,15 +350,44 @@ function M.gallery(paths, columns)
     return false
   end
 
-  local drawn, errors = require("images.terminal").draw_many(placements)
-  if drawn == 0 then
-    require("images.source").report(notify(), errors[1] or "could not draw the gallery")
-    return false
+  -- What can be drawn is there at once, an SVG follows when it is converted.
+  local drawable, terminal = require("images.drawable"), require("images.terminal")
+  local at_once, later = {}, {}
+  for _, place in ipairs(placements) do
+    table.insert(drawable.ready(place.file) and at_once or later, place)
   end
-
-  if skipped > 0 or #errors > 0 then notify().warn(("%d of %d images not shown"):format(skipped + #errors, #paths)) end
-
+  local drawn, errors = 0, {}
+  if at_once[1] then
+    drawn, errors = terminal.draw_many(at_once)
+  end
+  local left = #later
+  ---@return boolean ok
+  local function report()
+    if drawn == 0 then
+      require("images.source").report(notify(), errors[1] or "could not draw the gallery")
+      return false
+    end
+    if skipped > 0 or #errors > 0 then notify().warn(("%d of %d images not shown"):format(skipped + #errors, #paths)) end
+    return true
+  end
+  if left == 0 and not report() then return false end
   arm_clear()
+  for _, place in ipairs(later) do
+    when_drawable(place.file, function(why)
+      local ok, err = why == nil, why
+      if ok then
+        ok, err = terminal.draw(place.file, place.row, place.col, place.cols, place.rows)
+      end
+      if ok then
+        drawn = drawn + 1
+      else
+        errors[#errors + 1] = err or ("skipped: " .. place.file)
+      end
+      left = left - 1
+      if left == 0 then report() end
+      return ok
+    end)
+  end
   return true
 end
 
@@ -1049,7 +1117,7 @@ end
 ---@return nil
 function M.clear()
   pinned = false
-  request = request + 1
+  new_request()
   cursor_state = nil
   require("images.zen").close()
   require("images.board").close()

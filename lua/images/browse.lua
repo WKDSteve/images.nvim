@@ -229,10 +229,11 @@ end
 ---            Below 1 centres a correspondingly smaller box inside the window
 ---            instead of filling it — see `images.scale`, which derives the
 ---            factor from the real image dimensions for `:Image compare`.
+---@param on_done fun(ok: boolean, err: string|nil)|nil see `images.anchor.draw`
 ---@return boolean ok
-local function draw_in_window(file, winid, factor)
+local function draw_in_window(file, winid, factor, on_done)
   local position = (factor and factor < 1) and "center" or "full"
-  local ok = require("images.anchor").draw(winid, position, file, { scale = factor })
+  local ok = require("images.anchor").draw(winid, position, file, { scale = factor, on_done = on_done })
   return ok
 end
 M.draw_in_window = draw_in_window
@@ -292,7 +293,9 @@ local function previewer()
       end)
       return
     end
-    if not draw_in_window(ctx.item.file, ctx.win) then ctx.preview:notify("the image cannot be drawn here", "warn") end
+    draw_in_window(ctx.item.file, ctx.win, nil, function(ok)
+      if not ok then ctx.preview:notify("the image cannot be drawn here", "warn") end
+    end)
   end
 end
 

@@ -138,8 +138,13 @@ function M.open(scope, arg)
         local file, scale = file_of(pane.item), scales[pane.item]
         if file then
           local position = (scale and scale < 1) and "center" or "full"
-          local ok = require("images.anchor").draw(winid, position, file, { scale = scale, keep = true })
-          if not ok then pcall(pane.surface.set_title, pane.surface, "(cannot be drawn)") end
+          require("images.anchor").draw(winid, position, file, {
+            scale = scale,
+            keep = true,
+            on_done = function(ok)
+              if not ok then pcall(pane.surface.set_title, pane.surface, "(cannot be drawn)") end
+            end,
+          })
         end
       end
     end)

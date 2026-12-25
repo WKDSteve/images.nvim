@@ -452,10 +452,11 @@ function M.draw_many(placements)
   return drawn, errors
 end
 
---- Remove every displayed image. `:mode` forces a full repaint that overwrites
+--- Remove every displayed image, and give up those that are still being converted. `:mode` forces a full repaint that overwrites
 --- the occupied cells without clearing the screen.
 ---@return nil
 function M.clear()
+  require("images.drawable").drop()
   if not showing then return end
   showing = false
   pcall(function()

@@ -211,6 +211,8 @@ mapped keys, which would show an action and a group under the same key.
 | images.board | `VimResized`, `WinResized`, `WinClosed`, `TabEnter`, `WinScrolled` | The gallery window: arranges the tiles anew, draws again after something covered them, stops downloads when it closes |
 | images.compare | `VimResized` | Draws both pictures again |
 | images.remote | `VimLeavePre` | Stops running downloads and removes their unfinished files |
+| images.convert | `VimLeavePre` | Stops running conversions of an SVG and removes their unfinished files |
+| images.drawable | `WinClosed`, `BufWinEnter`, `BufWinLeave` | While an SVG is converted to be shown: gives it up when its window closes or shows another buffer |
 | images.blocks | `ColorScheme` | Defines the colours of block graphics again |
 | images.hover_float | `WinClosed` | Clears the image and resets state when the hover float closes (`once`) |
 | images.redact | `WinClosed` | Drops the boxes and deletes the previews when the redact window closes (`once`); the zen window clears the image |

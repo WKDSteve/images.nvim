@@ -183,7 +183,7 @@ draws at all on this platform.
 | --- | --- | --- |
 | **No images inline in the text flow** | Inline placement needs Unicode placeholders, which only Kitty and Ghostty implement — and neither ships for Windows | `display.hover_mode = "overlay"` draws *over* the text and clears on the next cursor move; `"float"` puts the same image in a small window instead |
 | **Placement is whole-cell** | `CSI row;col H` has no pixel offset, and neither cell size nor window padding is readable from Neovim | `display.draw_inset`, `display.terminal_padding`, `:Image calibrate` |
-| **SVG needs ImageMagick** | WezTerm decodes PNG/JPEG/GIF/WebP/BMP itself but not SVG; an `.svg` is rasterized to a cached PNG first, and without ImageMagick opening one reports a clear error rather than failing silently | `extensions`, `images.convert` |
+| **SVG needs ImageMagick** | WezTerm decodes PNG/JPEG/GIF/WebP/BMP itself but not SVG; an `.svg` is rasterized to a cached PNG first, in the background, and without ImageMagick opening one reports a clear error rather than failing silently | `extensions`, `images.convert` |
 | **Terminal support is guessed** | the protocol has no capability query; the XTVERSION reply names the terminal, not what it can draw | `display.assume_supported`, `display.terminal_probe`, `:Image check`, and the block-graphics fallback in `display.ascii_fallback` |
 
 ### Where ImageMagick is a requirement rather than an improvement
