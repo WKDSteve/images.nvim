@@ -290,15 +290,15 @@ end
 ---@field inset integer|nil safety margin in cells all round; `nil` = `display.draw_inset` from the configuration, `0` = flush. See `draw_inset`.
 ---@field padding { row: integer?, col: integer? }|nil cell offset instead of `display.terminal_padding`; for callers trying values out without changing the configuration
 ---@field keep boolean|nil do not remove other pictures first (several windows showing one each)
----@field on_done fun(ok: boolean, err: string|nil)|nil runs exactly once in every case — synchronously for `defer = false` (or when `target` cannot be resolved at all), otherwise as soon as the deferred draw attempt has settled
----@field on_wait fun(waiting: boolean)|nil `true` when the file has to be converted first (an SVG), `false` right before it is drawn or given up; both only then. For a note in the empty window
+---@field on_done fun(ok: boolean, err: string|nil, given_up: boolean|nil)|nil runs exactly once in every case (`given_up`: nothing went wrong, and nothing was drawn either) — synchronously for `defer = false` (or when `target` cannot be resolved at all), otherwise as soon as the deferred draw attempt has settled
+---@field on_wait fun(waiting: boolean)|nil `true` when the file has to be converted or shrunk first (an SVG, a very large picture), `false` right before it is drawn or given up; both only then. For a note in the empty window
 ---@field skip_if fun(): boolean|nil asked when a deferred draw, or one that had to wait, is about to run; `true` drops it (`on_done(true)`: nothing went wrong, it is no longer wanted). For a caller whose window may have been covered between the request and the tick it runs in
 
 --- The draw a window still waits for: the picture last asked for is the one it gets.
 ---@type table<integer, { cancel: fun() }>
 local pending = {}
 
---- Draw now, or once an SVG is converted -- if the window still shows the same buffer then, on this tab page, and nobody
+--- Draw now, or once an SVG is converted or a very large picture shrunk -- if the window still shows the same buffer then, on this tab page, and nobody
 --- has asked it for another picture or cleared the screen. `opts.on_done` runs once in every case.
 ---@param winid integer
 ---@param position string
@@ -307,8 +307,8 @@ local pending = {}
 ---@return boolean ok
 ---@return string|nil err
 local function draw_ready(winid, position, file, opts)
-  local function settle(ok, err)
-    if opts.on_done then opts.on_done(ok, err) end
+  local function settle(ok, err, given_up)
+    if opts.on_done then opts.on_done(ok, err, given_up) end
     return ok, err
   end
   local function draw()
@@ -337,13 +337,13 @@ local function draw_ready(winid, position, file, opts)
     go = function(err)
       leave()
       local here = vim.api.nvim_win_get_tabpage(winid) == vim.api.nvim_get_current_tabpage()
-      if not here or (opts.skip_if and opts.skip_if()) then return settle(true) end
+      if not here or (opts.skip_if and opts.skip_if()) then return settle(true, nil, true) end
       if err then return settle(false, err) end
       draw()
     end,
     gone = function()
       leave()
-      settle(true)
+      settle(true, nil, true)
     end,
   })
   function me.cancel()
@@ -359,7 +359,7 @@ end
 ---@param position string see `images.scale.POSITIONS`
 ---@param file string absolute path
 ---@param opts Images.Anchor.Opts|nil
----@return boolean ok for `defer = true`, and for an SVG that is converted first: whether the call was accepted, not whether anything was drawn yet
+---@return boolean ok for `defer = true`, and for a file that is converted or shrunk first: whether the call was accepted, not whether anything was drawn yet
 ---@return string|nil err
 function M.draw(target, position, file, opts)
   opts = opts or {}

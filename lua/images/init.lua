@@ -30,7 +30,7 @@ local pinned = false
 --- ends after something newer was asked for draws nothing.
 ---@type integer
 local request = 0
---- What the last request still waits for: SVGs that are being converted.
+--- What the last request still waits for: files that are being converted or shrunk.
 ---@type Images.Drawable.Wait[]
 local converting = {}
 
@@ -134,7 +134,7 @@ local function arm_clear()
   })
 end
 
---- Call `go` when `file` can be drawn over the text: at once, or when an SVG is converted -- if the user is still there
+--- Call `go` when `file` can be drawn over the text: at once, or when it is converted or shrunk -- if the user is still there
 --- then and has asked for nothing else.
 ---@param file string
 ---@param go fun(err: string|nil): boolean
@@ -350,7 +350,7 @@ function M.gallery(paths, columns)
     return false
   end
 
-  -- What can be drawn is there at once, an SVG follows when it is converted.
+  -- What can be drawn is there at once, an SVG or a very large one follows when it is converted or shrunk.
   local drawable, terminal = require("images.drawable"), require("images.terminal")
   local at_once, later = {}, {}
   for _, place in ipairs(placements) do

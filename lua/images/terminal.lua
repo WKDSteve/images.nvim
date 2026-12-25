@@ -223,6 +223,34 @@ function M.reset_capability()
   capability = {}
 end
 
+---@class Images.Terminal.Oversized
+---@field px integer|nil the longer side of the copy that is drawn instead; nil = it is not to be shrunk
+---@field refusal fun(why: string|nil): string the message when there is no copy
+
+--- A size guard before a file is read: the whole file is read and encoded on the main thread. Over
+--- `display.max_file_mb` the draw uses a shrunk copy (ImageMagick) or is refused with a message that says what to change.
+---@param file string a raster picture
+---@return Images.Terminal.Oversized|nil nil when it is drawn as it is
+function M.oversized(file)
+  local display = require("images.config").get().display
+  local limit_mb = display.max_file_mb
+  if type(limit_mb) ~= "number" or limit_mb <= 0 then return nil end
+  local stat = vim.uv.fs_stat(file)
+  if not stat or stat.size <= limit_mb * 1024 * 1024 then return nil end
+  local shrink = display.shrink_oversized ~= false
+  return {
+    px = shrink and (display.shrink_px or 2400) or nil,
+    refusal = function(why)
+      return ("%s is %.1f MB, over `display.max_file_mb` (%g): %s; raise the limit or install ImageMagick"):format(
+        vim.fn.fnamemodify(file, ":t"),
+        stat.size / (1024 * 1024),
+        limit_mb,
+        why or (shrink and "not shrunk" or "`display.shrink_oversized` is off")
+      )
+    end,
+  }
+end
+
 --- Read a file's contents. SVG is converted to PNG first (see
 --- `images.convert`) — OSC 1337 expects raster bytes and WezTerm cannot decode
 --- SVG itself. For every other format this is a plain pass-through.
@@ -239,28 +267,13 @@ local function read_file(file)
     effective = png
   end
 
-  -- A size guard before the read: the whole file is read and encoded on the main thread. Over the limit the draw
-  -- uses a shrunk copy (ImageMagick) or is refused with a message that says what to change.
-  local display = require("images.config").get().display
-  local limit_mb = display.max_file_mb
-  local stat = vim.uv.fs_stat(effective)
-  if type(limit_mb) == "number" and limit_mb > 0 and stat and stat.size > limit_mb * 1024 * 1024 then
-    local mb = stat.size / (1024 * 1024)
-    local shrunk, shrink_err
-    if display.shrink_oversized ~= false then
-      shrunk, shrink_err = require("images.convert").shrink(effective, display.shrink_px or 2400)
-    else
-      shrink_err = "`display.shrink_oversized` is off"
+  local large = M.oversized(effective)
+  if large then
+    local shrunk, why
+    if large.px then
+      shrunk, why = require("images.convert").shrink(effective, large.px)
     end
-    if not shrunk then
-      return nil,
-        ("%s is %.1f MB, over `display.max_file_mb` (%g): %s; raise the limit or install ImageMagick"):format(
-          vim.fn.fnamemodify(effective, ":t"),
-          mb,
-          limit_mb,
-          shrink_err or "not shrunk"
-        )
-    end
+    if not shrunk then return nil, large.refusal(why) end
     effective = shrunk
   end
 
@@ -452,7 +465,7 @@ function M.draw_many(placements)
   return drawn, errors
 end
 
---- Remove every displayed image, and give up those that are still being converted. `:mode` forces a full repaint that overwrites
+--- Remove every displayed image, and give up those that are still being made (`images.drawable`). `:mode` forces a full repaint that overwrites
 --- the occupied cells without clearing the screen.
 ---@return nil
 function M.clear()

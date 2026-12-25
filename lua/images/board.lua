@@ -22,7 +22,7 @@ local canvas = require("images.canvas")
 ---@field net Images.Remote.Net|nil the address, while it is not loaded
 ---@field broken string|nil why the file cannot be shown
 ---@field info Images.Info|false|nil what ImageMagick says of a file whose header has no size (an SVG); false: nothing
----@field wait Images.Drawable.Wait|nil it is being converted
+---@field wait Images.Drawable.Wait|nil it is being converted or shrunk
 ---@field place Images.Placement|nil where it sits in the window, 0-based; nil without room
 ---@field canvas Images.Canvas
 ---@field text integer namespace of what is written in it

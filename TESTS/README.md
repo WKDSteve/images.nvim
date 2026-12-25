@@ -118,6 +118,7 @@ Everything else with real branching logic has an assertion-based spec.
 | `compare.lua` | `compare_spec.lua` | The ui.nvim-availability guard only — `ui.kit.compare`'s UI stays untested. See "Bug fixed during this audit" below |
 | `config/` | `config_spec.lua` | Defaults, merge, validation |
 | `drawable.lua`, `convert.lua` | `svg_background_spec.lua` | An SVG is converted in the background wherever a picture is shown: once per file, checked before each start, late answers, nothing left of a conversion nobody waits for |
+| `drawable.lua`, `convert.lua` | `shrink_background_spec.lua` | The same for a picture over `display.max_file_mb`: one queue with the SVGs, an SVG that is converted and then shrunk, and below the limit everything as before |
 | `convert.lua` | `convert_spec.lua` | Format/resize/optimise argument building and callback wiring |
 | `debug.lua` | — | Diagnostic/measurement tool; every function draws into a real window on purpose |
 | `gallery.lua` | `gallery_spec.lua` | Grid layout arithmetic |

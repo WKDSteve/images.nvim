@@ -90,69 +90,152 @@ local function cache_entry(path, stat)
   return cache_dir() .. "/" .. vim.fn.sha256(path .. ":" .. require("images.cache").version(stat)) .. ".png"
 end
 
+--- One picture for the cache, made from one file.
+---@class Images.Convert.Task
+---@field key string the same for whoever asks for the same picture
+---@field path string the file it is made from
+---@field entry fun(stat: uv.fs_stat.result): string where the picture made from that version of the file lies
+---@field argv fun(input: string, tmp: string): string[]
+---@field doing string for messages: "conversion failed"
+---@field no_magick string the message without ImageMagick
+
+--- An SVG as PNG. `-background none`: a transparent background rather than a guessed white/black that would look wrong
+--- on a coloured terminal background.
+---@param path string
+---@return Images.Convert.Task
+local function svg_task(path)
+  return {
+    key = "svg:" .. path,
+    path = path,
+    entry = function(stat)
+      return cache_entry(path, stat)
+    end,
+    argv = function(input, tmp)
+      return { "magick", input, "-background", "none", tmp }
+    end,
+    doing = "conversion",
+    no_magick = "SVG requires ImageMagick (`magick` not found)",
+  }
+end
+
+--- Which version of a file a shrunk copy was made from. A picture of the caches `svg` and `pdf` never changes under its
+--- name, but its modification time does: it is that of the last use (`images.cache.touch`).
+---@param path string
+---@param stat uv.fs_stat.result
+---@return string
+local function version_of(path, stat)
+  local cache = require("images.cache")
+  for _, name in ipairs({ "svg", "pdf" }) do
+    if vim.startswith(path, ("%s/%s/"):format(cache.root(), name)) then return tostring(stat.size) end
+  end
+  return cache.version(stat)
+end
+
+--- A picture that fits in `px` on its longer side, as PNG. The first frame only (`[0]`); one already smaller than `px`
+--- keeps its size (`>`), it is only re-encoded.
+---@param path string
+---@param px integer
+---@return Images.Convert.Task
+local function shrink_task(path, px)
+  return {
+    key = ("shrink:%d:%s"):format(px, path),
+    path = path,
+    entry = function(stat)
+      local dir = require("images.cache").root() .. "/shrunk"
+      require("lib.nvim.fs.mkdirp")(dir)
+      require("images.cache").schedule_sweep()
+      return ("%s/%s.png"):format(dir, vim.fn.sha256(("%s:%s:%d"):format(path, version_of(path, stat), px)))
+    end,
+    argv = function(input, tmp)
+      return { "magick", input .. "[0]", "-resize", ("%dx%d>"):format(px, px), tmp }
+    end,
+    doing = "shrinking",
+    no_magick = "shrinking needs ImageMagick (`magick` not found)",
+  }
+end
+
+--- The picture made from this version of the file before, if it is still there.
+---@param task Images.Convert.Task
+---@return string|nil png_path
+local function made(task)
+  local stat = vim.uv.fs_stat(task.path)
+  local out = stat and task.entry(stat)
+  return out and vim.uv.fs_stat(out) and out or nil
+end
+
 --- The PNG made from this version of an SVG before, if it is still there.
 ---@param path string absolute path to a .svg file
 ---@return string|nil png_path
 function M.converted(path)
-  local stat = vim.uv.fs_stat(path)
-  local out = stat and cache_entry(path, stat)
-  return out and vim.uv.fs_stat(out) and out or nil
+  return made(svg_task(path))
 end
 
---- What there is to do for the PNG of an SVG: nothing when it is in the cache. Whether ImageMagick may be given the file
---- is decided here (`images.source`), so the process has to start in the same tick.
----@param path string
+--- The copy `shrink` made from this version of a picture before, if it is still there.
+---@param path string absolute path of the original
+---@param px integer longer side, in pixels
+---@return string|nil png_path
+function M.shrunk(path, px)
+  return made(shrink_task(path, px))
+end
+
+--- What there is to do for a task: nothing when the picture is in the cache. Whether ImageMagick may be given the file is
+--- decided here (`images.source`), so the process has to start in the same tick.
+---@param task Images.Convert.Task
 ---@return string|nil out the cache entry, nil when there will be none
 ---@return string|nil input what to hand to ImageMagick; nil together with `out` when the entry is there
 ---@return string|nil err
-local function begin(path)
-  if not require("images.proc").has_magick() then return nil, nil, "SVG requires ImageMagick (`magick` not found)" end
+local function begin(task)
+  if not require("images.proc").has_magick() then return nil, nil, task.no_magick end
 
-  local stat = vim.uv.fs_stat(path)
-  if not stat then return nil, nil, "file not found: " .. path end
+  local stat = vim.uv.fs_stat(task.path)
+  if not stat then return nil, nil, "file not found: " .. task.path end
 
-  local out = cache_entry(path, stat)
+  local out = task.entry(stat)
   if vim.uv.fs_stat(out) then
     require("images.cache").touch(out)
     return out
   end
 
-  local input, why = require("images.source").input(path)
+  local input, why = require("images.source").input(task.path)
   if not input then return nil, nil, why end
   return out, input
 end
 
---- `-background none`: a transparent background rather than a guessed white/black that would look wrong on a coloured
---- terminal background.
----@param input string
----@param tmp string
----@return string[]
-local function svg_argv(input, tmp)
-  return { "magick", input, "-background", "none", tmp }
-end
-
 --- Make the finished picture at `tmp` the cache entry `out`, or say why there is none.
+---@param task Images.Convert.Task
 ---@param tmp string
 ---@param out string
 ---@param result vim.SystemCompleted
 ---@param timed_out boolean
 ---@return string|nil png_path
 ---@return string|nil err
-local function store(tmp, out, result, timed_out)
+local function store(task, tmp, out, result, timed_out)
+  local err
   if timed_out then
-    pcall(vim.uv.fs_unlink, tmp)
-    return nil, "conversion timed out (process.timeout_ms)"
+    err = task.doing .. " timed out (process.timeout_ms)"
+  elseif result.code ~= 0 then
+    err = ("%s failed: %s"):format(task.doing, vim.trim(result.stderr or ""))
+  elseif not vim.uv.fs_stat(tmp) then
+    err = task.doing .. " produced no file"
+  elseif not vim.uv.fs_rename(tmp, out) then
+    err = task.doing .. " failed: could not store the picture"
   end
-  if result.code ~= 0 then
-    pcall(vim.uv.fs_unlink, tmp)
-    return nil, "conversion failed: " .. vim.trim(result.stderr or "")
-  end
-  if not vim.uv.fs_stat(tmp) then return nil, "conversion produced no file" end
-  if not vim.uv.fs_rename(tmp, out) then
-    pcall(vim.uv.fs_unlink, tmp)
-    return nil, "could not store the converted picture"
-  end
-  return out
+  if not err then return out end
+  pcall(vim.uv.fs_unlink, tmp)
+  return nil, err
+end
+
+--- Do a task now. Holds the editor until it is done.
+---@param task Images.Convert.Task
+---@return string|nil png_path
+---@return string|nil err
+local function do_now(task)
+  local out, input, err = begin(task)
+  if not (out and input) then return out, err end
+  -- Into a temp name first: an entry that exists is served for good, so it must
+  -- not appear before it is complete.
+  local tmp = unfinished(out)
+  return store(task, tmp, out, require("images.proc").sync(task.argv(input, tmp), { text = true }))
 end
 
 --- Convert SVG to PNG, cached by source path plus modification time. Holds the editor until it is done: for a caller
@@ -163,33 +246,39 @@ end
 ---@return string|nil png_path
 ---@return string|nil err
 function M.to_png(path)
-  local out, input, err = begin(path)
-  if not (out and input) then return out, err end
-  -- Into a temp name first: an entry that exists is served for good, so it must
-  -- not appear before it is complete.
-  local tmp = unfinished(out)
-  return store(tmp, out, require("images.proc").sync(svg_argv(input, tmp), { text = true }))
+  return do_now(svg_task(path))
 end
 
---- How many SVGs are converted at the same time; a gallery of them is not to start a process for each.
+--- A copy of `path` that fits in `px` on its longer side, as PNG, cached by path, mtime and `px`. For the draw
+--- path: a photo above `display.max_file_mb` is sent to the terminal as a reduced copy instead of whole. Holds the
+--- editor like `to_png`.
+---@param path string absolute path of the original
+---@param px integer longer side, in pixels
+---@return string|nil png_path
+---@return string|nil err
+function M.shrink(path, px)
+  return do_now(shrink_task(path, px))
+end
+
+--- How many pictures are made at the same time, converted or shrunk: a gallery is not to start a process for each.
 M.MAX_RUNNING = 2
 --- How long a conversion nobody waits for any more goes on (ms): a view that draws again gives up its wait and asks anew.
 M.LINGER_MS = 200
---- How often an SVG that changes while it is converted is begun again.
+--- How often a file that changes while it is converted is begun again.
 M.TRIES = 3
 
 ---@class Images.Convert.Handle
 ---@field cancel fun() no longer wait: `on_done` is not called any more
 
 ---@class Images.Convert.Job
----@field path string
+---@field task Images.Convert.Task
 ---@field waiters { on_done: fun(png: string|nil, err: string|nil) }[]
 ---@field tries integer
 ---@field stopped boolean
 ---@field tmp string|nil the unfinished picture
 ---@field proc vim.SystemObj|nil
 
---- The conversions that run or wait for their turn, by SVG. A second call for the same one waits for the first.
+--- What runs or waits for its turn, by `Images.Convert.Task.key`. A second call for the same one waits for the first.
 ---@type table<string, Images.Convert.Job>
 local jobs = {}
 ---@type Images.Convert.Job[]
@@ -201,7 +290,7 @@ local running = 0
 ---@param err string|nil
 ---@return nil
 local function answer(job, png, err)
-  if jobs[job.path] == job then jobs[job.path] = nil end
+  if jobs[job.task.key] == job then jobs[job.task.key] = nil end
   local waiters, raised = job.waiters, nil
   job.waiters = {}
   for _, waiter in ipairs(waiters) do
@@ -220,7 +309,7 @@ end
 ---@return nil
 local function stop(job, at_exit)
   job.stopped = true
-  if jobs[job.path] == job then jobs[job.path] = nil end
+  if jobs[job.task.key] == job then jobs[job.task.key] = nil end
   local proc = job.proc
   if proc then pcall(proc.kill, proc, 9) end
   -- until then it may write, and Windows does not delete a file it holds
@@ -233,12 +322,13 @@ local next_job
 ---@param job Images.Convert.Job
 ---@return nil
 local function run(job)
-  local out, input, err = begin(job.path)
+  local task = job.task
+  local out, input, err = begin(task)
   if not (out and input) then return answer(job, out, err) end
   running = running + 1
   local tmp = unfinished(out)
   job.tmp = tmp
-  job.proc = require("images.proc").async(svg_argv(input, tmp), { text = true }, function(result)
+  job.proc = require("images.proc").async(task.argv(input, tmp), { text = true }, function(result)
     vim.schedule(function()
       running = running - 1
       job.proc = nil
@@ -247,8 +337,8 @@ local function run(job)
         return next_job()
       end
       -- Only the version that was looked at above counts: what was written since is looked at anew.
-      local stat = vim.uv.fs_stat(job.path)
-      if not stat or cache_entry(job.path, stat) ~= out then
+      local stat = vim.uv.fs_stat(task.path)
+      if not stat or task.entry(stat) ~= out then
         pcall(vim.uv.fs_unlink, tmp)
         job.tries = job.tries + 1
         if job.tries < M.TRIES then
@@ -260,7 +350,7 @@ local function run(job)
         return next_job()
       end
       vim.schedule(next_job)
-      answer(job, store(tmp, out, result, result.code == 124))
+      answer(job, store(task, tmp, out, result, result.code == 124))
     end)
   end)
 end
@@ -288,18 +378,19 @@ local function arm_exit()
   })
 end
 
---- `to_png` without holding the editor. `on_done` runs on the main loop, once, never before this returns.
----@param path string absolute path to a .svg file
+--- Do a task without holding the editor. `on_done` runs on the main loop, once, never before this returns.
+---@param task Images.Convert.Task
 ---@param on_done fun(png: string|nil, err: string|nil)
 ---@return Images.Convert.Handle
-function M.to_png_async(path, on_done)
+local function do_later(task, on_done)
   local waiter = { on_done = on_done }
-  local job = jobs[path]
+  local key = task.key
+  local job = jobs[key]
   if job then
     job.waiters[#job.waiters + 1] = waiter
   else
-    job = { path = path, waiters = { waiter }, tries = 0, stopped = false }
-    jobs[path] = job
+    job = { task = task, waiters = { waiter }, tries = 0, stopped = false }
+    jobs[key] = job
     queue[#queue + 1] = job
     arm_exit()
     vim.schedule(next_job)
@@ -309,66 +400,29 @@ function M.to_png_async(path, on_done)
       for i, each in ipairs(job.waiters) do
         if each == waiter then table.remove(job.waiters, i) end
       end
-      if #job.waiters > 0 or jobs[path] ~= job then return end
+      if #job.waiters > 0 or jobs[key] ~= job then return end
       vim.defer_fn(function()
-        if #job.waiters == 0 and jobs[path] == job then stop(job) end
+        if #job.waiters == 0 and jobs[key] == job then stop(job) end
       end, M.LINGER_MS)
     end,
   }
 end
 
---- Which version of a file a shrunk copy was made from. A picture of the caches `svg` and `pdf` never changes under its
---- name, but its modification time does: it is that of the last use (`images.cache.touch`).
----@param path string
----@param stat uv.fs_stat.result
----@return string
-local function version_of(path, stat)
-  local cache = require("images.cache")
-  for _, name in ipairs({ "svg", "pdf" }) do
-    if vim.startswith(path, ("%s/%s/"):format(cache.root(), name)) then return tostring(stat.size) end
-  end
-  return cache.version(stat)
+--- `to_png` without holding the editor.
+---@param path string absolute path to a .svg file
+---@param on_done fun(png: string|nil, err: string|nil) runs on the main loop, once, never before this returns
+---@return Images.Convert.Handle
+function M.to_png_async(path, on_done)
+  return do_later(svg_task(path), on_done)
 end
 
---- A copy of `path` that fits in `px` on its longer side, as PNG, cached by path, mtime and `px`. For the draw
---- path: a photo above `display.max_file_mb` is sent to the terminal as a reduced copy instead of whole. The
---- first frame only (`[0]`); an image already smaller than `px` keeps its size (`>`), it is only re-encoded.
+--- `shrink` without holding the editor.
 ---@param path string absolute path of the original
 ---@param px integer longer side, in pixels
----@return string|nil png_path
----@return string|nil err
-function M.shrink(path, px)
-  if not require("images.proc").has_magick() then return nil, "shrinking needs ImageMagick (`magick` not found)" end
-  local stat = vim.uv.fs_stat(path)
-  if not stat then return nil, "file not found: " .. path end
-
-  local dir = vim.fn.stdpath("cache") .. "/images.nvim/shrunk"
-  require("lib.nvim.fs.mkdirp")(dir)
-  require("images.cache").schedule_sweep()
-  local key = vim.fn.sha256(("%s:%s:%d"):format(path, version_of(path, stat), px))
-  local out = dir .. "/" .. key .. ".png"
-  if vim.uv.fs_stat(out) then
-    require("images.cache").touch(out)
-    return out
-  end
-
-  local input, why = require("images.source").input(path)
-  if not input then return nil, why end
-
-  local tmp = unfinished(out)
-  local geometry = ("%dx%d>"):format(px, px)
-  local result, timed_out = require("images.proc").sync({ "magick", input .. "[0]", "-resize", geometry, tmp }, { text = true })
-  if timed_out or result.code ~= 0 or not vim.uv.fs_stat(tmp) then
-    pcall(vim.uv.fs_unlink, tmp)
-    return nil,
-      timed_out and "shrinking timed out (process.timeout_ms)" or ("shrinking failed: " .. vim.trim(result.stderr or ""))
-  end
-  local renamed = vim.uv.fs_rename(tmp, out)
-  if not renamed then
-    pcall(vim.uv.fs_unlink, tmp)
-    return nil, "could not store the shrunk copy"
-  end
-  return out
+---@param on_done fun(png: string|nil, err: string|nil) runs on the main loop, once, never before this returns
+---@return Images.Convert.Handle
+function M.shrink_async(path, px, on_done)
+  return do_later(shrink_task(path, px), on_done)
 end
 
 --- pdfport.nvim, when it can make a PDF of images.
