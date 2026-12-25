@@ -419,10 +419,22 @@ return function(H)
     H.write(dir .. "/held.svg", doc(("<image xlink:href='%s/red.png' width='9' height='9'/>"):format(dir)))
     H.write(dir .. "/inside.svg", doc("<image xlink:href='data:image/png;base64," .. PIXEL .. "' width='9' height='9'/>"))
     H.write(dir .. "/graphviz.svg", GRAPHVIZ .. CLEAN)
+    --- Raised and not asserted: the report folds a raised text over several lines, and cuts an assertion at one.
+    local function must(ok, label, text)
+      if not ok then error(("%s: %s"):format(label, tostring(text)), 0) end
+    end
     for _, name in ipairs({ "clean", "inside", "graphviz" }) do
       local png, err = convert.to_png(("%s/%s.svg"):format(dir, name))
-      H.ok(png ~= nil, name .. ".svg is converted by itself: " .. tostring(err))
-      H.eq(assert(require("images.pixels").read(png)).width, 40, name .. ".svg: its size")
+      if name == "inside" and not png and err == "conversion failed: " .. proc.NO_EMBEDDED then
+        -- only the versions that have this error may be let off
+        local version = vim.trim(proc.sync({ "magick", "-version" }, { text = true }).stdout or ""):match("^[^\n]*")
+        local patch = tonumber(version:match("ImageMagick 7%.1%.2%-(%d+)"))
+        must(patch and patch >= 14 and patch <= 25, "inside.svg: this ImageMagick should read it", version)
+        print(("n/a  ImageMagick 7.1.2-%s reads no picture inside an SVG (without rsvg-convert)"):format(patch))
+      else
+        must(png ~= nil, name .. ".svg is converted by itself", err)
+        H.eq(assert(require("images.pixels").read(png)).width, 40, name .. ".svg: its size")
+      end
     end
     local png, err = convert.to_png(dir .. "/held.svg")
     H.eq(png, nil, "held.svg is not")
@@ -430,6 +442,6 @@ return function(H)
     svg.admit(dir .. "/held.svg", true, function()
       png, err = convert.to_png(dir .. "/held.svg")
     end)
-    H.ok(png ~= nil, "held.svg is converted once the user gave its name: " .. tostring(err))
+    must(png ~= nil, "held.svg is converted once the user gave its name", err)
   end)
 end
