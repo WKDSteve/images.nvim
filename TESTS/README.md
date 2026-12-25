@@ -156,6 +156,7 @@ Everything else with real branching logic has an assertion-based spec.
 | every view | `remote_rules_spec.lua` | Zen, gallery, compare and picker keep the rules of `:Image show`: the switch, private hosts, limits, the question about an SVG |
 | every view | `remote_no_request_spec.lua`, `remote_no_local_file_spec.lua` | Listing, previews and paging start no download and look up no host, counted at the process; commands that need a file refuse an address |
 | `board.lua` | `board_spec.lua` | The gallery window: choosing, loading, stopping, late answers, another size, zen and back, block graphics |
+| every view | `block_choice_spec.lua` | A real picture, block graphics or neither: what gallery and zen choose, the gallery's grid and title as blocks; redact and compare never use blocks |
 | `board.lua`, `zen.lua` | `view_lifetime_spec.lua` | The gallery window and zen beside what else happens: another buffer in their window while a picture loads, a passing `:Image show` just before |
 | `canvas.lua` | `canvas_spec.lua` | Block graphics in a box: latest wins, the old picture stays, two processes at a time |
 | `browse.lua`, `compare.lua` | `browse_remote_spec.lua`, `compare_remote_spec.lua` | Pictures from the net in the list, the preview and the panes; both compared pictures stay on screen; one that failed is loaded again |

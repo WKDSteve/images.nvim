@@ -54,7 +54,7 @@ it late. `set -g focus-events on` makes it notice more of these at once.
 ## A coloured block grid appears instead of the real image
 
 That is the ASCII fallback, not a bug: the terminal was not detected as
-OSC-1337-capable. `:Image check` shows what the detection concluded. If the terminal *does*
+OSC-1337-capable. The gallery window names the reason in its title, `:Image check` shows what the detection concluded. If the terminal *does*
 work (the probe above draws) and is only misdetected, set
 `display.assume_supported = true` (it forces OSC 1337 and skips the block
 fallback) rather than fighting the heuristic — the
