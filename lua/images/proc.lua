@@ -144,4 +144,22 @@ function M.async(argv, opts, on_exit)
   return nil
 end
 
+--- What is said when ImageMagick takes a picture an SVG carries inside for the name of a file.
+M.NO_EMBEDDED = "this ImageMagick cannot read the pictures an SVG carries inside; version 7.1.2-26 or newer can, "
+  .. "and so can this one with rsvg-convert (package librsvg2-bin)"
+
+--- Why ImageMagick failed, for a message: what it wrote, without the contents of an embedded picture.
+---
+--- From 7.1.2-14 to 7.1.2-25 its own SVG reader opens `data:image/png;base64,...` like a file, does not find one, and
+--- gives up the whole drawing: "unable to open image 'image/png;base64,iVBO...': No such file or directory". Told by
+--- that text and not by the version: with librsvg the same versions read such an SVG. The quotes differ between
+--- versions (`...', '...').
+---@param stderr string|nil
+---@return string
+function M.reason(stderr)
+  local text = vim.trim(stderr or "")
+  if text:find("unable to open image%s+[^%w%s]*image/[%w.+-]+;base64,") then return M.NO_EMBEDDED end
+  return (text:gsub(";base64,[^'`\"]*", ";base64,..."))
+end
+
 return M
