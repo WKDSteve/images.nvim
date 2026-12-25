@@ -104,6 +104,17 @@ return function(H)
     vim.uv.os_homedir = os_homedir
     H.ok(by_link and by_real, "a home folder that is a link is too wide by both names")
     H.falsy(below, "a folder in it is not")
+
+    -- ── a link relative to $REPOS_DIR ──────────────────────────────────────
+    local repos = vim.env.REPOS_DIR
+    vim.env.REPOS_DIR = link
+    local link_path = require("images.paste").resolve_link_path
+    local by_name, by_place = link_path(link .. "/p/a.png", "a.png", "repos"), link_path(there .. "/p/a.png", "a.png", "repos")
+    local outside = link_path(base .. "/p/a.png", "a.png", "repos")
+    vim.env.REPOS_DIR = repos
+    H.eq(by_name, "p/a.png")
+    H.eq(by_place, "p/a.png", "a document has the real folder")
+    H.eq(outside, "a.png", "beside it: relative to the document")
   end)
   pcall(zen.close)
   vim.cmd("silent! only!")
