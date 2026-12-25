@@ -428,6 +428,11 @@ External programs (`magick`, `tesseract`) are started through `images.proc`.
 | `magick_memory` | `"512MiB"` | `-limit memory` and `-limit map` for every `magick` run, so a hostile or huge image cannot take the machine's memory. `false` = no limit |
 | `magick_time_s` | `60` | `-limit time` in seconds for every `magick` run. `false` = no limit |
 
+ImageMagick goes by the content of a file, not by its name. Whatever only shows a picture (a draw, a hover, a gallery,
+the size for a layout) therefore reads the format from the first bytes and hands it on (`png:<file>`). A file that is no
+picture known by its first bytes, and no `.svg`, is not given to ImageMagick there; formats that can name other files
+(MVG, MSL, PostScript, PDF) are among them.
+
 The limits sit right after the `magick` binary name in every argument list. They are an addition to the system's
 `policy.xml`, not a replacement. SVG input is still read with ImageMagick's normal delegates (see the decision note in
 the vault task `images.nvim/sync-subprocess-timeouts`).

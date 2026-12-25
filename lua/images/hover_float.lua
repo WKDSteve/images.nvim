@@ -64,7 +64,7 @@ local function redraw(file)
       return not vim.api.nvim_win_is_valid(win)
     end,
     on_done = function(ok, err)
-      if not ok then notify().error(err or "could not display the image") end
+      if not ok then require("images.source").report(notify(), err or "could not display the image") end
     end,
   })
 end

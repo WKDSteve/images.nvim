@@ -342,7 +342,8 @@ end
 ---@param cols integer
 ---@param rows integer
 ---@param geo Images.Blocks.Geometry|nil defaults to the configured one
----@return string[] argv
+---@return string[]|nil argv nil: one of them is not a file to give to ImageMagick (`images.source`)
+---@return string|nil why
 ---
 --- Both `cols` and `rows` are in **cells**; the pixel grid asked of
 --- ImageMagick is `geo.cols` and `geo.rows` times that, because a cell holds
@@ -352,7 +353,9 @@ function M.sample_argv(paths, cols, rows, geo)
   for _, path in ipairs(paths) do
     -- "[0]" is the first frame of a multi-frame format (gif), as images.info
     -- already does.
-    argv[#argv + 1] = path .. "[0]"
+    local input, why = require("images.source").input(path)
+    if not input then return nil, why end
+    argv[#argv + 1] = input .. "[0]"
   end
   geo = geo or M.geometry()
   argv[#argv + 1] = "-resize"
@@ -400,7 +403,9 @@ function M.sample(paths, cols, rows)
   -- expected back have to be the same geometry's, and reading the
   -- configuration twice is a way for them not to be.
   local geo = M.geometry()
-  local result, timed_out = require("images.proc").sync(M.sample_argv(paths, cols, rows, geo), { text = false })
+  local argv, why = M.sample_argv(paths, cols, rows, geo)
+  if not argv then return nil, why end
+  local result, timed_out = require("images.proc").sync(argv, { text = false })
   if timed_out then return nil, "magick did not answer in time (process.timeout_ms)" end
   return M.read_sampled(result, #paths, cols, rows, geo)
 end
@@ -422,7 +427,14 @@ function M.sample_async(paths, cols, rows, callback)
   -- configuration change while ImageMagick runs would otherwise validate the
   -- answer against a geometry that was never asked for.
   local geo = M.geometry()
-  require("images.proc").async(M.sample_argv(paths, cols, rows, geo), { text = false }, function(result)
+  local argv, why = M.sample_argv(paths, cols, rows, geo)
+  if not argv then
+    vim.schedule(function()
+      callback(nil, why)
+    end)
+    return
+  end
+  require("images.proc").async(argv, { text = false }, function(result)
     local raw, err = M.read_sampled(result, #paths, cols, rows, geo)
     vim.schedule(function()
       callback(raw, err)

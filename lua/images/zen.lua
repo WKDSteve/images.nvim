@@ -348,7 +348,7 @@ local function drawn(view, ok, err)
   -- a file deleted while shown would otherwise report itself forever.
   if view.draw_failed then return end
   view.draw_failed = true
-  notify().error(err or "could not display the image")
+  require("images.source").report(notify(), err or "could not display the image")
 end
 
 --- `path` as block graphics, in the box `picture_box` measures the mouse and a

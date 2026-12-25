@@ -53,7 +53,7 @@ return function(H)
     ---@diagnostic disable-next-line: duplicate-set-field
     vim.system = function(argv)
       for _, arg in ipairs(argv) do
-        local source = arg:gsub("%[0%]$", "")
+        local source = arg:gsub("%[0%]$", ""):gsub("^%a%a+:", "")
         if vim.startswith(source, dir) then vim.uv.fs_copyfile(source, argv[#argv]) end
       end
       return {
@@ -71,10 +71,10 @@ return function(H)
     H.eq(read(convert.to_png(svg)), "<svg>2</svg>", "svg: the second save is converted again")
 
     local photo = dir .. "/photo.png"
-    save(photo, "photo 1", 0.25)
-    H.eq(read(convert.shrink(photo, 100)), "photo 1", "shrunk: made")
-    save(photo, "photo 2", 0.75)
-    H.eq(read(convert.shrink(photo, 100)), "photo 2", "shrunk: the second save is made again")
+    save(photo, "GIF89a 1", 0.25)
+    H.eq(read(convert.shrink(photo, 100)), "GIF89a 1", "shrunk: made")
+    save(photo, "GIF89a 2", 0.75)
+    H.eq(read(convert.shrink(photo, 100)), "GIF89a 2", "shrunk: the second save is made again")
 
     local report = dir .. "/report.pdf"
     save(report, "%PDF 1", 0.25)
