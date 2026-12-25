@@ -600,6 +600,55 @@ function _G.starts(path, prefix)
   return true
 end
 
+---The clipboard of the paste sheets: nothing at first, then the picture in `_G.clip` (a path). The clipboard of the
+---machine is neither read nor filled: wl-paste is answered by a real process that writes the file to stdout, as it
+---does itself; `pngpaste` and the PowerShell worker get the file written. Without `_G.clip` each says it has no image.
+---`_G.asked` counts the reads. The sheet names the programs in its `fakes`, too, so no real one can be reached.
+function _G.clipboard_stand_in()
+  _G.asked = 0
+  local system = vim.system
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.system = function(argv, opts, on_exit)
+    if argv[1] ~= "wl-paste" and argv[1] ~= "pngpaste" then return system(argv, opts, on_exit) end
+    _G.asked = _G.asked + 1
+    if _G.clip and argv[1] == "wl-paste" then return system({ "cat", _G.clip }, opts, on_exit) end
+    if _G.clip then vim.uv.fs_copyfile(_G.clip, argv[2]) end
+    vim.schedule(function()
+      on_exit({ code = _G.clip and 0 or 1, signal = 0, stdout = "", stderr = _G.clip and "" or "no image" })
+    end)
+  end
+  require("images.win_clipboard_worker").save_to_file = function(out, done)
+    _G.asked = _G.asked + 1
+    if _G.clip then vim.uv.fs_copyfile(_G.clip, out) end
+    vim.schedule(function()
+      done(_G.clip ~= nil, not _G.clip and "no image" or nil)
+    end)
+  end
+end
+
+---Whether two files hold the same bytes.
+---@param a string
+---@param b string
+---@return boolean
+function _G.same_bytes(a, b)
+  return vim.fn.readblob(a) == vim.fn.readblob(b)
+end
+
+---What the screen shows, one line per row.
+---@return string
+function _G.screen()
+  vim.cmd("redraw")
+  local out = {}
+  for row = 1, vim.o.lines do
+    local cells = {}
+    for col = 1, vim.o.columns do
+      cells[col] = vim.fn.screenstring(row, col)
+    end
+    out[row] = table.concat(cells)
+  end
+  return table.concat(out, "\n")
+end
+
 ---The lines of the current buffer.
 ---@return string[]
 function _G.lines()
