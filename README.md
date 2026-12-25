@@ -112,7 +112,7 @@ images.nvim is released under the [MIT License](https://opensource.org/licenses/
 **Used by**
 
 - [buffer-ctx.nvim](https://github.com/WKDSteve/buffer-ctx.nvim): `:Insert imagepaste` of buffer-ctx.nvim dispatches to images.nvim; without it the command fails. ([picture](assets/graphs/pair/buffer-ctx.nvim--images.nvim.png))
-- [diff.nvim](https://github.com/WKDSteve/diff.nvim): The image compare of diff.nvim uses images.nvim (`features.image_compare`). ([picture](assets/graphs/pair/diff.nvim--images.nvim.png))
+- [diff.nvim](https://github.com/WKDSteve/diff.nvim): The image compare of diff.nvim uses images.nvim (`diff.image_compare`). ([picture](assets/graphs/pair/diff.nvim--images.nvim.png))
 - [filetree.nvim](https://github.com/WKDSteve/filetree.nvim): The preview of filetree.nvim shows a picture through images.nvim when its backend is `images.nvim` or `auto`. ([picture](assets/graphs/pair/filetree.nvim--images.nvim.png))
 - [gopath.nvim](https://github.com/WKDSteve/gopath.nvim): gopath.nvim opens an image through images.nvim when it is installed (`gopath.external.images`). ([picture](assets/graphs/pair/gopath.nvim--images.nvim.png))
 - [hover.nvim](https://github.com/WKDSteve/hover.nvim): The media preview of hover.nvim reads sizes and settings from images.nvim (`images.info`, `images.config`) to draw a picture in the float. ([picture](assets/graphs/pair/hover.nvim--images.nvim.png))
