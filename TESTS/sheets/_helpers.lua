@@ -182,6 +182,17 @@ function _G.trash_is_a_folder()
   end
 end
 
+---Call it before a Markdown file is opened whose screen is compared: Neovim 0.12 highlights Markdown with treesitter by
+---itself and 0.11 does not (the `#` of a heading has another colour there), so 0.11 is told to, and one snapshot fits both.
+function _G.markdown_by_treesitter()
+  vim.api.nvim_create_autocmd("FileType", {
+    pattern = "markdown",
+    callback = function(ev)
+      vim.treesitter.start(ev.buf)
+    end,
+  })
+end
+
 ---The two projects, images.nvim and the own tree of filetree.nvim, open on `_G.site` with the cursor in README.md.
 ---`trash` says what stands behind the trash of the tree: "folder" (default) the folder `_G.bin`; "program" the
 ---real backend, which starts the program of the platform (a sheet lists them as `fakes`); "none" a tree without a
