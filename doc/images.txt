@@ -137,7 +137,8 @@ Calling |images.setup()| is optional when using `opts`.
                         tiles get too small to read. With a range, only the
                         images in that range. With remote pictures, or as
                         block graphics, a window: `hjkl` choose, <CR> loads
-                        or enlarges, `x` stops loading, `q` closes.
+                        or enlarges, `a` loads all, `x` stops loading, `q`
+                        closes.
 
 :Image next             Jump to the next image link of the buffer and show it.
 :Image prev             Same, backwards. Both wrap around. The first call in a
@@ -772,10 +773,13 @@ after every redirect) are refused unless
 plugin itself, within http(s), five hops at most. Uses `curl` if found, else
 `wget`; neither present is reported as an error, not a silent no-op.
 
-A request needs an explicit call for exactly that picture: `:Image show`,
+A request needs an explicit call for that picture: `:Image show`,
 hover or `:Image zen` on it, choosing it in `:Image list` or `pickers`,
 choosing the second picture in `compare`, or <CR> on its address in the
-gallery and the zen window. Listing, moving through a list, previews and
+gallery and the zen window; `a` in the gallery is the call for all of its
+pictures, four at a time. An SVG that refers to other files is asked about
+after the download; where several are loaded together it only says so, and
+<CR> on it asks. Listing, moving through a list, previews and
 paging (`n`/`p` in the zen window) ask nobody and show the address, without
 user, password, query and fragment. Commands that need a file (`info`,
 `export`, `redact`, `replace`, `scale`, `convert`, `optimise`, `ocr`, `draw`)
@@ -1144,7 +1148,8 @@ A URL says "remote images are disabled" ~
     |images-remote-config|). Set it to true to allow the download.
 
 A remote picture is only an address in the gallery or zen window ~
-    Expected: listing and paging send no request, <CR> on it loads it (see
+    Expected: listing and paging send no request, <CR> on it loads it, `a`
+    in the gallery loads all (see
     |images-remote-config|).
 
 `:Image screenshot` times out on Windows without an obvious reason ~

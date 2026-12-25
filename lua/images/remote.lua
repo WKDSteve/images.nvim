@@ -9,7 +9,8 @@
 ---
 --- **One request needs one explicit call for exactly that picture**: `:Image
 --- show`/hover/`zen` on it, choosing it in a picker, comparing it, or the load
---- key on its placeholder in the gallery and the zen window. Listing, moving
+--- key on its placeholder in the gallery and the zen window (the gallery has
+--- one more key, for all of its pictures). Listing, moving
 --- through a list, previews and counting never ask the network: there a remote
 --- picture is its address (`M.placeholder`), also when it lies in the cache.
 ---
@@ -86,6 +87,7 @@ end
 ---@field url string
 ---@field state "idle"|"loading"|"failed"
 ---@field err string|nil
+---@field typed boolean|nil the user gave this very address: an SVG with references is not asked about (`images.svg`)
 ---@field handle Images.Remote.Handle|nil the running download
 
 --- What a window writes in place of the picture `net`, one entry per line.
@@ -102,10 +104,14 @@ end
 
 --- Ask for the picture `net` stands for and keep its state. `on_change(path)` runs when the answer is there, without
 --- a path when it failed; it may run before this returns (a picture in the cache).
+---
+--- An SVG that refers to other files is asked about, as `:Image show` does: until the yes it counts as failed, with
+--- the reason, and `on_change` runs once more after it. Whoever has let go of `net` by then has to ignore that call.
 ---@param net Images.Remote.Net
 ---@param on_change fun(path: string|nil)
+---@param quiet boolean|nil do not ask: such an SVG only counts as failed
 ---@return nil
-function M.load(net, on_change)
+function M.load(net, on_change, quiet)
   net.state, net.err = "loading", nil
   local answered = false
   local handle = M.fetch(net.url, function(path, err)
@@ -113,10 +119,128 @@ function M.load(net, on_change)
     net.handle = nil
     if not path then
       net.state, net.err = "failed", err
+      return on_change(nil)
     end
-    on_change(path)
+    local svg = require("images.svg")
+    local why = not net.typed and svg.asks(path) or nil
+    if why then
+      net.state, net.err = "failed", why
+      on_change(nil)
+      if quiet then return end
+    end
+    svg.admit(path, net.typed, function()
+      net.state, net.err = "loading", nil
+      on_change(path)
+    end)
   end)
   if not answered then net.handle = handle end
+end
+
+--- Downloads of one list that run at the same time.
+local LIST_AT_ONCE = 4
+
+--- Ask for several pictures the user has called for together: `LIST_AT_ONCE` at a time, each with the limits and the
+--- check of its host that `M.fetch` has for one. More than one shows its progress (`lib.nvim.progress`); a single one
+--- is told by the window it belongs to.
+---
+--- `on_change(net, path)` runs once for each, without a path when it failed or the user stopped the list from the
+--- progress display. It does not run for one that was cancelled by its own `net.handle` or by the handle returned here.
+--- An SVG with references is left out with the reason and not asked about: a list is no call for that one.
+---@param nets Images.Remote.Net[]
+---@param on_change fun(net: Images.Remote.Net, path: string|nil)
+---@return Images.Remote.Handle all stops what runs and drops what still waits
+function M.load_all(nets, on_change)
+  local waiting = vim.list_slice(nets) ---@type Images.Remote.Net[]
+  local open = {} ---@type table<Images.Remote.Net, true> not answered yet
+  local active, settled, loaded, stopped, pumping = 0, 0, 0, false, false
+  local progress = #nets > 1 and require("lib.nvim.progress").create({ title = "[images]" }) or nil
+
+  local function report()
+    if not progress then return end
+    if settled < #nets then return progress:update({ text = "loading pictures", current = settled, total = #nets }) end
+    if stopped then return progress:cancel("loading stopped") end
+    progress:finish(("%d of %d pictures loaded"):format(loaded, #nets))
+  end
+
+  local pump
+
+  --- Give `net` up: no answer, no request.
+  ---@param net Images.Remote.Net
+  ---@param handle Images.Remote.Handle|nil its running download
+  local function give_up(net, handle)
+    if not open[net] then return end
+    open[net] = nil
+    net.state, net.handle = "idle", nil
+    settled = settled + 1
+    if handle then
+      active = active - 1
+      handle.cancel()
+    end
+    report()
+    pump()
+  end
+
+  ---@param net Images.Remote.Net
+  local function start(net)
+    active = active + 1
+    M.load(net, function(path)
+      if not open[net] then return end
+      open[net] = nil
+      active, settled, loaded = active - 1, settled + 1, loaded + (path and 1 or 0)
+      report()
+      -- before the answer is given: one that raises does not stop the rest
+      pump()
+      on_change(net, path)
+    end, true)
+    local handle = net.handle
+    if open[net] and handle then net.handle = {
+      cancel = function()
+        give_up(net, handle)
+      end,
+    } end
+  end
+
+  pump = function()
+    if pumping then return end
+    pumping = true
+    while active < LIST_AT_ONCE and #waiting > 0 do
+      local net = table.remove(waiting, 1)
+      if open[net] then start(net) end
+    end
+    pumping = false
+  end
+
+  --- What waits goes first, or stopping one would start the next.
+  ---@param tell boolean
+  local function stop_all(tell)
+    waiting, stopped = {}, true
+    for _, net in ipairs(nets) do
+      if open[net] then
+        if net.handle then net.handle.cancel() end
+        if tell then on_change(net, nil) end
+      end
+    end
+  end
+
+  for _, net in ipairs(nets) do
+    open[net] = true
+    net.state, net.err = "loading", nil
+    net.handle = {
+      cancel = function()
+        give_up(net)
+      end,
+    }
+  end
+  if progress then progress:on_cancel(function()
+    stop_all(true)
+  end) end
+  if #nets > 0 then report() end
+  pump()
+  return {
+    cancel = function()
+      stop_all(false)
+    end,
+  }
 end
 
 ---@return string

@@ -18,6 +18,7 @@ return function(H)
     can_draw = terminal.available,
     kit = package.loaded["ui.kit"],
     notify = vim.notify,
+    progress = require("lib.nvim.progress").create,
   }
   local asked, log, scales, said, handle = {}, {}, {}, {}, nil
   remote.fetch = function(url, on_done)
@@ -49,6 +50,13 @@ return function(H)
       return handle
     end,
   }
+  local counted = {}
+  require("lib.nvim.progress").create = function()
+    local function note(_, what)
+      counted[#counted + 1] = type(what) == "table" and ("%d/%d"):format(what.current, what.total) or what
+    end
+    return { update = note, finish = note, cancel = note, on_cancel = function() end }
+  end
   vim.notify = function(msg)
     said[#said + 1] = tostring(msg)
   end
@@ -127,6 +135,7 @@ return function(H)
     H.contains(text("a"), "loading", "... the other pane still waits")
     asked[1].answer(dir .. "/copy.png")
     H.eq(on_screen(), "a.png copy.png", "then both are there")
+    H.eq(table.concat(counted, " "), "0/2 1/2 2 of 2 pictures loaded", "the progress counted them")
     H.eq(text("a"), "", "... without a text under them")
     H.ok(scales["copy.png"] < 1 and scales["a.png"] == 1, "the smaller picture is drawn smaller, as with files")
     handle.close()
@@ -231,6 +240,7 @@ return function(H)
   remote.fetch, anchor.draw = real.fetch, real.draw
   terminal.clear, terminal.capability, terminal.available = real.clear, real.capability, real.can_draw
   package.loaded["ui.kit"], vim.notify = real.kit, real.notify
+  require("lib.nvim.progress").create = real.progress
   require("images.guard").reset()
   config.setup(nil)
   if not passed then error(failure, 0) end

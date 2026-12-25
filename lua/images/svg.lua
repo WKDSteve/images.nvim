@@ -353,6 +353,18 @@ local function ask(question, yes, title, failed, why, paths, go)
   return true
 end
 
+--- Why `M.admit` would ask about the picture at `path`.
+---@param path string absolute path of any picture
+---@return string|nil why nil: nothing speaks against showing it
+function M.asks(path)
+  if not M.is_svg(path) or not require("images.proc").has_magick() or not key_of(path) then return nil end
+  local input, why = require("images.source").input(path)
+  if input then return nil end
+  -- converted before: a terminal is sent that PNG
+  if require("images.convert").converted(path) and not require("images.ascii").wanted() then return nil end
+  return why
+end
+
 --- For a command of the user that shows the picture at `path`: call `go` when nothing speaks against it, or after a
 --- yes. "No" is the default.
 ---@param path string absolute path of any picture
@@ -360,16 +372,13 @@ end
 ---@param go fun(): any
 ---@return any result what `go` returned; true while the question is open, false when nobody can be asked
 function M.admit(path, typed, go)
-  if not M.is_svg(path) or not require("images.proc").has_magick() then return go() end
-  local key = key_of(path)
-  local input, why = require("images.source").input(path)
-  if input or not key then return go() end
   if typed then
-    agreed[key] = true
+    local key = M.is_svg(path) and require("images.proc").has_magick() and key_of(path)
+    if key and not require("images.source").input(path) then agreed[key] = true end
     return go()
   end
-  -- converted before: a terminal is sent that PNG
-  if require("images.convert").converted(path) and not require("images.ascii").wanted() then return go() end
+  local why = M.asks(path)
+  if not why then return go() end
 
   local reason = why == M.OUTSIDE and "This SVG refers to something outside itself, which may be looked at:"
     or "This SVG cannot be checked for references to other files, which may be looked at:"
@@ -378,7 +387,7 @@ function M.admit(path, typed, go)
     "show it",
     "SVG with references",
     "not shown",
-    tostring(why),
+    why,
     { path },
     go
   )

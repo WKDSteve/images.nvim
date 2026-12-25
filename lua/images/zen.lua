@@ -1431,6 +1431,7 @@ end
 ---@field origin? ImagesNvim.ZenOrigin where `file` sits in the original
 ---@field blocks? boolean block graphics instead of a terminal picture
 ---@field url? string a picture from the net instead of `file`, which is "" then
+---@field typed? boolean the user gave this very address
 ---@field list? string[] the pictures to page through
 ---@field index? integer
 ---@field source? integer the buffer to read them from when they are asked for
@@ -1499,7 +1500,7 @@ local function open_view(file, opts)
     on_select = opts.on_select,
     label = opts.label,
     canvas = blocks and require("images.canvas").new(buf, "zen") or nil,
-    net = opts.url and { url = opts.url, state = "idle" } or nil,
+    net = opts.url and { url = opts.url, state = "idle", typed = opts.typed } or nil,
     list = opts.list,
     index = opts.index,
     source = opts.source,
@@ -1790,6 +1791,7 @@ function M.open(path, opts)
   -- Replace an already open zen window (stack and all) rather than stacking.
   return open_view(url and "" or file, {
     url = url,
+    typed = opts.typed,
     list = opts.list,
     index = opts.index,
     source = vim.api.nvim_get_current_buf(),
