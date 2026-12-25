@@ -648,11 +648,11 @@ return function(H)
   local works, judged_ms = send, tree.JUDGED_MS
   tree.JUDGED_MS = -1 -- every image is judged anew, as after a slow trash
   send = function(image, cb)
-    if image:find("m2", 1, true) then
+    if vim.fs.basename(image) == "m2.png" then -- not in the path: the temp folder has a random name
       write("meanwhile.md", "![](assets/m3.png)\n")
       return cb(false, "no such device")
     end
-    if image:find("m1", 1, true) then write("assets/m4.png", "written anew") end
+    if vim.fs.basename(image) == "m1.png" then write("assets/m4.png", "written anew") end
     works(image, cb)
   end
   delete.run(vim.tbl_map(function(name)
