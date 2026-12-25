@@ -41,11 +41,22 @@ local loaded = false
 ---@type string|nil
 local load_err = nil
 
+--- The file exists but the last `load` could not read it: `save` must not replace what it never saw.
+local unreadable = false
+
+---@internal
+--- An editor on Windows may put a BOM in front of the JSON.
+---@param raw string
+---@return string
+local function without_bom(raw)
+  return (raw:gsub("^\239\187\191", ""))
+end
+
 ---@internal
 ---@param raw string
 ---@return boolean
 local function is_values(raw)
-  local ok, decoded = pcall(vim.json.decode, raw)
+  local ok, decoded = pcall(vim.json.decode, without_bom(raw))
   return ok and type(decoded) == "table"
 end
 
@@ -91,14 +102,26 @@ function M.load(force)
   loaded = true
   cached = {}
   load_err = nil
+  unreadable = false
 
-  local f = io.open(M.path(), "r")
-  if not f then return cached, nil end
-  local raw = f:read("*a")
-  f:close()
-  if not raw or raw == "" then return cached, nil end
+  local raw, read_err
+  local f, open_err = io.open(M.path(), "r")
+  if f then
+    raw, read_err = f:read("*a")
+    f:close()
+  else
+    local stat, _, code = (vim.uv or vim.loop).fs_stat(M.path())
+    if not stat and code == "ENOENT" then return cached, nil end
+    read_err = open_err
+  end
+  if not raw then
+    unreadable = true
+    load_err = ("calibration file cannot be read: %s (%s)"):format(M.path(), tostring(read_err))
+    return cached, load_err
+  end
+  if raw == "" then return cached, nil end
 
-  local ok, decoded = pcall(vim.json.decode, raw)
+  local ok, decoded = pcall(vim.json.decode, without_bom(raw))
   if ok and type(decoded) == "table" then
     cached = decoded
   else
@@ -121,7 +144,9 @@ end
 function M.save(values)
   if type(values) ~= "table" then return false, "no values given" end
 
-  local merged = vim.tbl_deep_extend("force", M.load(true), values)
+  local stored, stored_err = M.load(true)
+  if unreadable then return false, stored_err end
+  local merged = vim.tbl_deep_extend("force", stored, values)
 
   local made = vim.fn.mkdir(dir(), "p")
   if made == 0 and vim.fn.isdirectory(dir()) == 0 then return false, "cannot create directory: " .. dir() end

@@ -56,6 +56,28 @@ return function(H)
     H.eq(read(path), "{ broken three", "and the file stays as it is")
   end)
 
+  -- a file that cannot be read right now is not an empty one
+  write(path, '{"cell_aspect":0.7}')
+  local real_open = io.open
+  io.open = function(name, mode)
+    if name == path and mode == "r" then return nil, "Permission denied" end
+    return real_open(name, mode)
+  end
+  local saved, save_err = calibration.save({ terminal_padding = { row = 1, col = 1 } })
+  io.open = real_open
+  H.falsy(saved, "an unreadable file is not replaced")
+  H.contains(save_err or "", "cannot be read", "and the reason says so")
+  H.eq(read(path), '{"cell_aspect":0.7}', "the file stays as it is")
+
+  -- a BOM does not make valid data damaged
+  vim.fn.delete(path .. ".corrupt")
+  vim.fn.delete(path .. ".corrupt.2")
+  write(path, '\239\187\191{"cell_aspect":0.8}')
+  H.eq(calibration.load(true).cell_aspect, 0.8, "a file with a BOM is read")
+  H.ok(calibration.save({ terminal_padding = { row = 1, col = 1 } }), "and saved over")
+  H.eq(calibration.load(true).cell_aspect, 0.8, "with its values kept")
+  H.eq(read(path .. ".corrupt"), nil, "and no copy of valid data")
+
   calibration.path = real_path
   calibration.load(true)
   vim.fn.delete(dir, "rf")
