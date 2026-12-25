@@ -67,6 +67,25 @@ return function(H)
     vim.cmd.edit(vim.fn.fnameescape(there .. "/twice.md"))
     H.eq(#require("images.scan").pictures(0), 2, "one picture under two names is one")
     vim.cmd("enew!")
+
+    -- ── the search for unused images ───────────────────────────────────────
+    config.setup(nil) -- paste.dir = "assets"
+    H.git_ignores()
+    H.write(there .. "/assets/new.png", "x")
+    H.write(there .. "/assets/unused.png", "x")
+    H.write(there .. "/page.md", "nothing yet\n")
+    vim.cmd.edit(vim.fn.fnameescape(link .. "/page.md"))
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { "![](assets/new.png)" })
+    for _, root in ipairs({ there, link }) do
+      local result = index.scan_sync(root, { steady = true })
+      H.eq(result.reason, nil)
+      H.falsy(result.orphans[root .. "/assets/new.png"], "linked in a document that is not written yet: " .. root)
+      H.ok(result.orphans[root .. "/assets/unused.png"], "linked nowhere: " .. root)
+      H.ok(result.still(), "nothing was edited since")
+      vim.api.nvim_buf_set_lines(0, 1, 1, false, { "more" })
+      H.falsy(result.still(), "edited since: " .. root)
+    end
+    vim.cmd("enew!")
   end)
   pcall(zen.close)
   vim.cmd("silent! only!")
