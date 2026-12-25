@@ -173,6 +173,7 @@ own buffer.
 | --- | --- |
 | `h` `j` `k` `l`, arrows, `<Tab>` / `<S-Tab>` | Choose a picture (a count multiplies); sends no request |
 | `<CR>` | Load the chosen picture from the net, or open the chosen picture in a zen window; `n`/`p` there go through the gallery |
+| `a` | Load all pictures from the net in the gallery, four at a time |
 | `x` | Stop loading it |
 | `q`, `<Esc>` | Close; downloads still running are stopped |
 

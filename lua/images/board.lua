@@ -7,7 +7,8 @@
 --- below it, and keys to choose one.
 ---
 --- A tile for a picture from the net is its address until `<CR>` on it asks for the picture: opening the gallery,
---- moving through it and resizing it send no request. Closing the window stops the downloads that still run.
+--- moving through it and resizing it send no request; `a` asks for all of them. Closing the window stops the downloads
+--- that still run.
 ---
 --- What is behind the pictures is written once: WezTerm drops a whole picture as soon as a cell inside it is written,
 --- so moving the selection only changes the row of names, and the frame never changes.
@@ -38,6 +39,7 @@ local canvas = require("images.canvas")
 ---@field queued boolean a redraw of everything is queued
 ---@field asking boolean ImageMagick is asked for the size of a file
 ---@field closed boolean
+---@field lists Images.Remote.Handle[] what `a` has started
 
 ---@type Images.Board|nil
 local open = nil
@@ -286,6 +288,44 @@ local function stop(tile)
   if net then tile.net = { url = net.url, state = "idle" } end
 end
 
+--- The answer to `net`, asked for by `tile`.
+---@param board Images.Board
+---@param tile Images.Board.Tile
+---@param net Images.Remote.Net
+---@param path string|nil
+---@return nil
+local function answered(board, tile, net, path)
+  -- Closed, or stopped and asked for again: this answer is nobody's.
+  if not alive(board) or tile.net ~= net then return end
+  if path then
+    tile.net, tile.path = nil, path
+  end
+  -- Under the zen window it waits: shown when the board is.
+  if visible(board) then show_tile(board, tile) end
+end
+
+--- `a`: load every picture from the net that has a tile and is not loaded.
+---@return nil
+function M.load_all()
+  local board = open
+  -- Switched off: the tiles say so already.
+  if not (board and alive(board)) or not cfg().display.remote.enabled then return end
+  local nets, of = {}, {} ---@type Images.Remote.Net[], table<Images.Remote.Net, Images.Board.Tile>
+  for _, tile in ipairs(board.tiles) do
+    if tile.place and tile.net and tile.net.state ~= "loading" then
+      nets[#nets + 1] = tile.net
+      of[tile.net] = tile
+    end
+  end
+  if #nets == 0 then return end
+  board.lists[#board.lists + 1] = require("images.remote").load_all(nets, function(net, path)
+    answered(board, of[net], net, path)
+  end)
+  for _, net in ipairs(nets) do
+    if of[net].net == net then show_tile(board, of[net]) end
+  end
+end
+
 --- `<CR>`: load the chosen picture from the net, or open the chosen picture large.
 ---@return nil
 function M.enter()
@@ -298,13 +338,7 @@ function M.enter()
   if net then
     if net.state == "loading" then return end
     require("images.remote").load(net, function(path)
-      -- Closed, or stopped and asked for again: this answer is nobody's.
-      if not alive(board) or tile.net ~= net then return end
-      if path then
-        tile.net, tile.path = nil, path
-      end
-      -- Under the zen window it waits: shown when the board is.
-      if visible(board) then show_tile(board, tile) end
+      answered(board, tile, net, path)
     end)
     if tile.net == net and net.state == "loading" then show_tile(board, tile) end
     return
@@ -357,6 +391,7 @@ local function bind(board)
     move(-columns_of(board) * vim.v.count1)
   end, "the picture above")
   map({ "<CR>" }, M.enter, "load the picture from the net, or open the picture large")
+  map({ "a" }, M.load_all, "load all pictures from the net")
   map({ "x" }, function()
     local tile = board.tiles[board.at]
     if tile and tile.net and tile.net.state == "loading" then
@@ -428,6 +463,8 @@ function M.open(pictures, columns)
   local blocks = require("images.ascii").wanted()
   if not blocks then require("images.guard").check() end
   require("images").end_passing()
+  local remote = require("images.remote")
+  local all = vim.iter(pictures):any(remote.is_remote) and "a load all   " or ""
 
   local win, buf = require("lib.nvim.window.make_scratch")({
     width = width,
@@ -435,7 +472,7 @@ function M.open(pictures, columns)
     modifiable = false,
     title = (" %d pictures "):format(#pictures),
     title_pos = "center",
-    footer = " <CR> load or open   x stop loading   q close ",
+    footer = (" <CR> load or open   %sx stop loading   q close "):format(all),
     footer_pos = "right",
   })
   if not win or not buf then
@@ -455,8 +492,8 @@ function M.open(pictures, columns)
     queued = false,
     asking = false,
     closed = false,
+    lists = {},
   }
-  local remote = require("images.remote")
   for i, picture in ipairs(pictures) do
     local net = remote.is_remote(picture)
     board.tiles[i] = {
@@ -494,6 +531,10 @@ function M.close()
   open = nil
   board.closed = true
   pcall(vim.api.nvim_del_augroup_by_name, GROUP)
+  -- First, or stopping one of them would start the next.
+  for _, list in ipairs(board.lists) do
+    list.cancel()
+  end
   for _, tile in ipairs(board.tiles) do
     stop(tile)
     tile.canvas:clear()

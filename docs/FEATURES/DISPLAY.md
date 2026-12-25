@@ -91,7 +91,7 @@ The gallery, zen, `:Image list`, pickers and compare know such pictures too.
 Listing them, moving through them and turning pages sends no request: each is
 its address until it is asked for by itself — [which call does that where](../configuration.md#displayremote).
 
-- **Module:** `images/remote.lua` (`M.is_remote`, `M.fetch`, `M.load`,
+- **Module:** `images/remote.lua` (`M.is_remote`, `M.fetch`, `M.load`, `M.load_all`,
   `M.label`, `M.placeholder`)
 - **Config:** `opts.display.remote.enabled` (default `false`),
   `opts.display.remote.timeout_ms`, `opts.display.remote.max_bytes`,
