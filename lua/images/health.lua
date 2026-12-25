@@ -292,11 +292,23 @@ local function check_deps()
   end
 end
 
+---@internal
+--- Whether an optional plugin is installed, asked without loading it: a `require` under lazy.nvim runs its
+--- `config`, and a report must not start plugins.
+---@param mod string
+---@param repo string  the name lazy.nvim lists the plugin under
+---@return boolean
+local function installed(mod, repo)
+  local ok, req = pcall(require, "lib.nvim.require")
+  if ok and type(req.installed) == "function" then return req.installed(mod, { repo = repo }) end
+  return (pcall(require, mod))
+end
+
 ---gopath.nvim finds the picture behind a path `<cfile>` cannot resolve (`display.gopath_fallback`) and
 ---shortens env links on paste. Exported for the spec.
 ---@return nil
 function M.check_gopath()
-  if pcall(require, "gopath.resolve") then
+  if installed("gopath.resolve", "gopath.nvim") then
     vim.health.ok("`gopath.nvim` found — a path it resolves under the cursor previews too")
   else
     vim.health.info(
