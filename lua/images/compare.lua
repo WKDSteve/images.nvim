@@ -97,6 +97,7 @@ function M.open(scope, arg)
   local nets = {}
   ---@type table<string, string> their files, once loaded
   local loaded = {}
+  local list ---@type Images.Remote.Handle|nil the download of both
   -- Filled once both sizes are known: how a picture relates to its partner.
   ---@type table<string, number>
   local scales = {}
@@ -161,18 +162,14 @@ function M.open(scope, arg)
     end)
   end
 
-  --- Ask for a picture from the net.
-  ---@param item string address
-  local function load(item)
-    local net = { url = item, state = "idle" }
-    nets[item] = net
-    remote.load(net, function(path)
-      -- closed, or asked for again: this answer is nobody's
-      if closed or nets[item] ~= net then return end
-      loaded[item] = path
-      measure()
-      draw_all()
-    end)
+  ---@param net Images.Remote.Net
+  ---@param path string|nil
+  local function answered(net, path)
+    -- closed, or asked for again: this answer is nobody's
+    if closed or nets[net.url] ~= net then return end
+    loaded[net.url] = path
+    measure()
+    draw_all()
   end
 
   --- Ask once more for a picture that could not be loaded: the one in the pane of the cursor, else the other one. A
@@ -182,7 +179,11 @@ function M.open(scope, arg)
     for _, each in ipairs({ item, compared[1], compared[2] }) do
       local net = nets[each]
       if net and net.state == "failed" then
-        load(each)
+        local again = { url = each, state = "idle" }
+        nets[each] = again
+        remote.load(again, function(path)
+          answered(again, path)
+        end)
         return draw_all()
       end
     end
@@ -205,9 +206,14 @@ function M.open(scope, arg)
   ---@param b string
   local function on_compare(a, b)
     compared = { a, b }
+    local wanted = {} ---@type Images.Remote.Net[]
     for _, item in ipairs(compared) do
-      if remote.is_remote(item) and not nets[item] then load(item) end
+      if remote.is_remote(item) and not nets[item] then
+        nets[item] = { url = item, state = "idle" }
+        wanted[#wanted + 1] = nets[item]
+      end
     end
+    list = remote.load_all(wanted, answered)
     measure()
   end
 
@@ -232,6 +238,7 @@ function M.open(scope, arg)
     on_close = function()
       closed = true
       pcall(vim.api.nvim_del_augroup_by_id, group)
+      if list then list.cancel() end
       for _, net in pairs(nets) do
         if net.handle then net.handle.cancel() end
       end

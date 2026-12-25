@@ -213,19 +213,24 @@ check as the first. A download that grows past `max_bytes` is stopped while it
 runs (wget's own quota does not limit a single file) and discarded; the file
 is written beside the cache entry and moved into place only when complete.
 
-A picture from the net is loaded only by an explicit call for exactly that
-picture. Everywhere else it is a placeholder with its address (without user,
+A picture from the net is loaded only by an explicit call for that picture, or
+for all pictures of a gallery. Everywhere else it is a placeholder with its address (without user,
 password, query and fragment), also when it is in the cache:
 
 | View | Shows the address, asks nobody | Loads it |
 | --- | --- | --- |
 | `:Image`, `:Image show`, hover | — | the call itself |
 | `:Image list` | in the list | choosing it |
-| `:Image gallery` | in its tile, moving over it | `<CR>` on the tile |
+| `:Image gallery` | in its tile, moving over it | `<CR>` on the tile, `a` for all tiles |
 | `:Image zen` | reached with `n` / `p` | opened on the link or address itself, or `<CR>` on the placeholder |
 | `:Image pickers` | in the list and the preview, marked with `<Tab>` | `<CR>` on it alone |
 | `:Image compare` | in the list, the preview and the marked slot | choosing the second picture, `<CR>` again after a failure |
 | `:Image next` / `prev` | skipped | — |
+
+Every one of these ways keeps the limits above. Several pictures asked for
+together (`a`, `:Image compare`) are loaded four at a time and show their
+progress. An SVG that refers to other files is asked about after the download;
+where several are loaded together it only says so, and `<CR>` on it asks.
 
 Closing the window, turning the page or `x` in the gallery stops a running
 download. Commands that work on a file (`info`, `export`, `redact`, `replace`,

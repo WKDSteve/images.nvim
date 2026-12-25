@@ -241,7 +241,7 @@ as the default. The computer the document is on and the one of the working direc
 ## A picture from the net is only an address in the gallery or zen window
 
 Expected: listing pictures and turning pages sends no request. `<CR>` on it
-loads that one — see [configuration.md](configuration.md#displayremote). If the
+loads that one, `a` in the gallery all of them — see [configuration.md](configuration.md#displayremote). If the
 placeholder names `display.remote.enabled`, remote images are off.
 
 ## A PDF entry in another plugin's picker previews as bytes

@@ -60,7 +60,7 @@ Every image of the buffer (or the selection) side by side in a grid. The column
 count follows from the number of images (as square as possible, at most 4)
 unless you give one. With pictures
 from the net among them, or in a terminal without pictures, it is a window: `<CR>`
-loads or enlarges the chosen one — see [BINDINGS → Gallery window](BINDINGS.md#gallery-window).
+loads or enlarges the chosen one, `a` loads all — see [BINDINGS → Gallery window](BINDINGS.md#gallery-window).
 
 - **Config:** `display.gallery_gap`.
 

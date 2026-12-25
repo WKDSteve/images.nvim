@@ -21,7 +21,8 @@ an automatically computed column count unless one is given explicitly.
 Files in a terminal that draws pictures go straight on the screen, until the
 cursor moves. With a picture from the net among them, or as block graphics, the
 gallery is a window with [keys](../BINDINGS.md#gallery-window): `<CR>` loads
-the picture from the net under the choice, or opens a picture large.
+the picture from the net under the choice, or opens a picture large; `a` loads
+all of them.
 
 - **Module:** `images/init.lua` (`M.gallery`, `M.gallery_range`),
   `images/gallery.lua` (`M.layout`, `auto_columns`), `images/board.lua` (the

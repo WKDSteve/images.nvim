@@ -19,6 +19,7 @@ return function(H)
     available = blocks.available,
     sample = blocks.sample_file,
     notify = vim.notify,
+    progress = require("lib.nvim.progress").create,
     lines = vim.o.lines,
     columns = vim.o.columns,
   }
@@ -46,6 +47,13 @@ return function(H)
   end
   vim.notify = function(msg)
     said[#said + 1] = tostring(msg)
+  end
+  local shown_progress = {}
+  require("lib.nvim.progress").create = function()
+    local function note(_, what)
+      shown_progress[#shown_progress + 1] = type(what) == "table" and ("%d/%d"):format(what.current, what.total) or what
+    end
+    return { update = note, finish = note, cancel = note, on_cancel = function() end }
   end
   config.setup({ display = { assume_supported = true, terminal_probe = false, remote = { enabled = true } } })
 
@@ -202,6 +210,39 @@ return function(H)
     asked[6].answer(nil, "too late")
     H.eq(shown(), "", "late answers draw nothing")
     H.eq(#said, 0, "... and say nothing")
+    -- ── all of them at once ────────────────────────────────────────────────
+    asked = {}
+    images.gallery({ a, X, b, Y })
+    H.contains(vim.api.nvim_win_get_config(0).footer[1][1], "a load all", "the frame names the key")
+    shown()
+    press("a")
+    H.eq(#asked, 2, "a asks for both pictures from the net")
+    H.eq(select(2, text():gsub("loading …", "")), 2, "... their tiles say so")
+    press("a")
+    H.eq(#asked, 2, "a again asks no second time")
+    asked[2].answer(c)
+    H.eq(shown(), "c.png", "an answer fills its own tile")
+    asked[1].answer(nil, "download failed: 404")
+    H.contains(text(), "404", "a failure stands in its tile")
+    H.eq(table.concat(shown_progress, " "), "0/2 1/2 1 of 2 pictures loaded", "the progress counted them")
+    press("a")
+    H.eq(#asked, 3, "a once more asks for the one that failed only")
+    press("l")
+    press("x")
+    H.ok(asked[3].cancelled, "x stops it, as one asked for alone")
+    press("a")
+    press("q")
+    H.ok(asked[4].cancelled, "closing stops it")
+    asked[4].answer(copy)
+    H.eq(shown(), "", "... and a late answer draws nothing")
+    images.gallery({ a, X, b, Y, "https://h.example/1", "https://h.example/2", "https://h.example/3", "https://h.example/4" })
+    asked = {}
+    press("a")
+    press("q")
+    H.eq(#asked, 4, "closing asks for none of those that still waited")
+    H.ok(asked[1].cancelled and asked[4].cancelled, "... and stops the others")
+    shown()
+
     images.gallery({ X, a })
     images.clear()
     H.falsy(board.is_open(), ":Image clear closes it")
@@ -252,6 +293,9 @@ return function(H)
     config.setup({ display = { assume_supported = true, terminal_probe = false } })
     images.gallery({ X, a })
     H.contains(text():gsub("%s+", " "), "display.remote.enabled", "off: the tile names the option")
+    asked = {}
+    press("a")
+    H.eq(#asked, 0, "... and a asks nobody")
     H.eq(shown(), "a.png", "... the file is shown")
     board.close()
 
@@ -327,6 +371,7 @@ return function(H)
   board.close()
   zen.close()
   remote.fetch, vim.notify = real.fetch, real.notify
+  require("lib.nvim.progress").create = real.progress
   terminal.draw, terminal.draw_many, terminal.capability = real.draw, real.draw_many, real.capability
   blocks.available, blocks.sample_file, terminal.available = real.available, real.sample, real.can_draw
   vim.o.lines, vim.o.columns = real.lines, real.columns
