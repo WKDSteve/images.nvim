@@ -47,7 +47,7 @@ requirement in others; the full split is in
 
 | Tool | Unlocks | Required for |
 | --- | --- | --- |
-| **ImageMagick** (`magick`; on Linux and macOS also version 6: `convert` and `identify`) | `:Image info` dimensions, `:Image compare`'s relative scaling | SVG display, the block-graphics fallback, `:Image redact`, `:Image export` (unless pdfport.nvim is installed), and `:Image scale` / `optimise` / `convert` |
+| **ImageMagick** (`magick`; on Linux and macOS also version 6: `convert` and `identify`). An SVG that carries pictures inside needs `rsvg-convert` as well with the versions 7.1.2-14 to 7.1.2-25, see [troubleshooting](troubleshooting.md#an-svg-with-pictures-inside-is-not-converted) | `:Image info` dimensions, `:Image compare`'s relative scaling | SVG display, the block-graphics fallback, `:Image redact`, `:Image export` (unless pdfport.nvim is installed), and `:Image scale` / `optimise` / `convert` |
 | **`tesseract`** | — | `:Image ocr` |
 | **`pdftoppm`** (poppler) | a `.pdf` entry in a host's picker previewing as its first page | — |
 | [**pdfport.nvim**](https://github.com/WKDSteve/pdfport.nvim) | makes `:Image export` lossless via `img2pdf` (the export is asynchronous either way); and, with `pdftoppm`, the PDF preview above | — |

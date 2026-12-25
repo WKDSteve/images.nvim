@@ -214,7 +214,7 @@ local function store(task, tmp, out, result, timed_out)
   if timed_out then
     err = task.doing .. " timed out (process.timeout_ms)"
   elseif result.code ~= 0 then
-    err = ("%s failed: %s"):format(task.doing, vim.trim(result.stderr or ""))
+    err = ("%s failed: %s"):format(task.doing, require("images.proc").reason(result.stderr))
   elseif not vim.uv.fs_stat(tmp) then
     err = task.doing .. " produced no file"
   elseif not vim.uv.fs_rename(tmp, out) then
@@ -470,7 +470,7 @@ function M.to_pdf_multi(paths, out, on_done)
         if result.status == "ok" then
           on_done(true, result.path or out)
         else
-          on_done(false, result.error or "export failed (pdfport)")
+          on_done(false, result.error and require("images.proc").reason(result.error) or "export failed (pdfport)")
         end
       end,
     })
@@ -520,7 +520,7 @@ function M.to_pdf(path, on_done)
         if result.status == "ok" then
           on_done(true, result.path)
         else
-          on_done(false, result.error or "export failed (pdfport)")
+          on_done(false, result.error and require("images.proc").reason(result.error) or "export failed (pdfport)")
         end
       end,
     })
@@ -681,7 +681,7 @@ function run_magick(args, out, label, on_done, accept)
       if result.code ~= 0 or not vim.uv.fs_stat(tmp) then
         discard_temp(tmp)
         if not on_done then return end
-        if result.code ~= 0 then return on_done(nil, label .. " failed: " .. vim.trim(result.stderr or "")) end
+        if result.code ~= 0 then return on_done(nil, label .. " failed: " .. require("images.proc").reason(result.stderr)) end
         return on_done(nil, label .. " produced no file")
       end
       local tmp_stat = vim.uv.fs_stat(tmp)

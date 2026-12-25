@@ -500,7 +500,7 @@ end
 ---@return string|nil raw
 ---@return string|nil err
 function M.read_sampled(result, count, cols, rows, geo)
-  if result.code ~= 0 then return nil, "block sampling failed: " .. vim.trim(tostring(result.stderr or "")) end
+  if result.code ~= 0 then return nil, "block sampling failed: " .. require("images.proc").reason(result.stderr) end
   local raw = result.stdout
   local need = count * M.frame_bytes(cols, rows, geo)
   if not raw or #raw < need then return nil, ("block sampling returned %d of %d bytes"):format(raw and #raw or 0, need) end

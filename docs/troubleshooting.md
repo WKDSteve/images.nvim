@@ -176,6 +176,13 @@ decode SVG itself, so there is no fallback for this one format — see
 [architecture.md](architecture.md#where-imagemagick-is-a-requirement-rather-than-an-improvement)
 for where else that applies.
 
+## An `.svg` with pictures inside is not converted
+
+"this ImageMagick cannot read the pictures an SVG carries inside": the versions 7.1.2-14 to 7.1.2-25 (Ubuntu 26.04 has
+7.1.2-18) take such a picture (`data:image/png;base64,...`) for the name of a file and give up the whole drawing.
+Install ImageMagick 7.1.2-26 or newer, or `rsvg-convert` (package `librsvg2-bin` on Debian and Ubuntu), which
+ImageMagick then uses for every SVG.
+
 ## An `.svg` is not shown by itself
 
 An SVG can name other files and addresses, and the program that converts it may look at them. images.nvim converts an
