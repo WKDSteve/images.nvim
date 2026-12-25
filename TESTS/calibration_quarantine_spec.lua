@@ -120,6 +120,18 @@ return function(H)
     write(path, held)
     calibration.load(true)
     H.ok(calibration.save({ cell_aspect = 1.2 }), "a healthy file is still saved")
+    -- a refusal for another reason names that reason, not the older lib.nvim
+    calibration.load(true)
+    local real_stat = vim.uv.fs_stat
+    vim.uv.fs_stat = function(p, ...)
+      local stat, err, code = real_stat(p, ...)
+      if stat and p == path then stat.size = stat.size + 1 end
+      return stat, err, code
+    end
+    local ran, ok, why = pcall(calibration.save, { cell_aspect = 1.3 })
+    vim.uv.fs_stat = real_stat
+    H.ok(ran and not ok, "a short read is refused")
+    H.contains(why or "", "short read", "and says so")
   end)
 
   calibration.path = real_path
