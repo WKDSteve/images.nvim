@@ -128,6 +128,12 @@ return {
           choco = false,
           why = "TESTS/pty_osc1337_spec.lua drives a real Neovim in tmux on the Linux and macOS legs",
         },
+        {
+          -- the image of the Windows runner has it
+          name = "imagemagick",
+          choco = false,
+          why = "the test sheet images.zen-save compares pixels with it, and the specs that convert are n/a without it",
+        },
       },
     },
     steps = {
