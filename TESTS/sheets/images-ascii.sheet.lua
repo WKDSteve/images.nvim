@@ -29,7 +29,7 @@ return {
       expect = [[(function()
         if not _G.real.magick then
           local argv = _G.stand_in_calls("magick")[1].argv
-          return _G.starts(table.concat(argv, " "):match("%S*hello%.png%S*") or "", _G.desk_root .. "/assets/hello.png")
+          return _G.starts(((table.concat(argv, " "):match("%S*hello%.png%S*") or ""):gsub("^png:", "")), _G.desk_root .. "/assets/hello.png")
             and not require("images.ascii").is_open()
         end
         return _G.eq(_G.loud(), "") and require("images.ascii").is_drawn()
