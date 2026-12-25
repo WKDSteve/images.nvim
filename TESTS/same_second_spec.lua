@@ -54,7 +54,8 @@ return function(H)
     vim.system = function(argv)
       for _, arg in ipairs(argv) do
         local source = arg:gsub("%[0%]$", ""):gsub("^%a%a+:", "")
-        if vim.startswith(source, dir) then vim.uv.fs_copyfile(source, argv[#argv]) end
+        local mine = vim.startswith(source, dir) or vim.startswith(source, require("images.cache").root())
+        if mine and source ~= argv[#argv] then vim.uv.fs_copyfile(source, argv[#argv]) end
       end
       return {
         wait = function()
@@ -75,6 +76,14 @@ return function(H)
     H.eq(read(convert.shrink(photo, 100)), "GIF89a 1", "shrunk: made")
     save(photo, "GIF89a 2", 0.75)
     H.eq(read(convert.shrink(photo, 100)), "GIF89a 2", "shrunk: the second save is made again")
+
+    -- the time of a cache entry is that of its last use, not of another picture
+    local large = assert(convert.to_png(svg))
+    save(large, "GIF89a 3", 0.25)
+    local copy = convert.shrink(large, 100)
+    require("images.cache").touch(large)
+    H.eq(read(copy), "GIF89a 3", "shrunk: the picture of an SVG")
+    H.eq(convert.shrink(large, 100), copy, "... shown again, the same copy")
 
     local report = dir .. "/report.pdf"
     save(report, "%PDF 1", 0.25)
