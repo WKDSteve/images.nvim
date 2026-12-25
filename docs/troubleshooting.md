@@ -198,8 +198,12 @@ allow the download.
 ## A picture on `//server/share` is missing in the gallery, the list or zen
 
 A list of the pictures in a document does not look up links to `//server/…`: on Windows that goes to the network, and the
-same spelling is a web address in a page (`//cdn.example.org/a.png`). `:Image list` counts it among the unresolvable
-links. `:Image` with the cursor on the link shows it.
+same spelling is a web address in a page (`//cdn.example.org/a.png`). On Windows a line says how many were left out;
+elsewhere `:Image list` counts them among the unresolvable links. `:Image` with the cursor on the link shows it.
+
+On Windows every command for the picture under the cursor asks before it goes to another computer, with its name and "No"
+as the default. The computer the document is on and the one of the working directory count as your own, a network drive or
+`//wsl.localhost` too: their pictures are listed and shown without a question. A path you type is not asked about.
 
 ## A picture from the net is only an address in the gallery or zen window
 

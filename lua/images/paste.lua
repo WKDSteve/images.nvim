@@ -1007,7 +1007,11 @@ end
 ---@param path string|nil nil = the image under the cursor
 ---@return nil
 function M.replace(path)
-  local file, refused = require("images.resolve").path_or_cursor(path)
+  local file, refused, away = require("images.resolve").path_or_cursor(path)
+  if away then
+    require("images.resolve").ask(away, M.replace)
+    return
+  end
   if not file then
     notify().warn(refused or "no image under the cursor or at the given path")
     return
