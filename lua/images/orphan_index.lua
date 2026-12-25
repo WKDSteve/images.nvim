@@ -161,14 +161,9 @@ function M.file_key(path)
   return IS_WINDOWS and path:lower() or path
 end
 
----Whether a path or a link leads to another computer: `//server/share`, `\\server\share`, or `//cdn.example.org/a.png`,
----which is a web address in a page. To Windows both are the same, and a look at one goes to the network. So does one at
----`\??\UNC\server\share`, the name Windows itself gives such a path.
----@param path string
----@return boolean
-function M.is_network(path)
-  return path:match("^[/\\][/\\]") ~= nil or path:match("^\\%?%?\\") ~= nil
-end
+---Whether a path or a link leads to another computer. The rule is in `images.share`; here it counts on every system and
+---for every such path, the user's own computers too: what is judged here may be deleted.
+M.is_network = require("images.share").is_network
 
 ---What to say about a project there: its paths are not told apart from those of this computer.
 M.NO_NETWORK = "network paths are not supported: "

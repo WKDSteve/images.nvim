@@ -201,7 +201,8 @@ end
 --- Display the image under the cursor (a markdown link or a file name).
 ---@return boolean ok
 function M.hover()
-  local target, err = require("images.resolve").under_cursor()
+  local target, err, away = require("images.resolve").under_cursor()
+  if away then return require("images.resolve").ask(away, M.show) end
   if not target then
     notify().warn(err or "no image under the cursor")
     return false
@@ -214,9 +215,11 @@ end
 ---@param last integer|nil
 ---@return string[] files and addresses
 local function linked_pictures(first, last)
+  local found, _, away = require("images.scan").buffer(0, first, last, { remote = true })
+  require("images.scan").tell_away(away)
   return vim.tbl_map(function(target)
     return target.path
-  end, (require("images.scan").buffer(0, first, last, { remote = true })))
+  end, found)
 end
 
 --- Display several images side by side: straight on the terminal, until the
@@ -295,7 +298,8 @@ end
 ---@return nil
 function M.list(first, last)
   local remote = require("images.remote")
-  local found, missing = require("images.scan").buffer(0, first, last, { remote = true })
+  local found, missing, away = require("images.scan").buffer(0, first, last, { remote = true })
+  missing = require("images.scan").tell_away(away, missing)
 
   if #missing > 0 then
     notify().warn(("%d image link(s) unresolvable, e.g. %s"):format(#missing, require("images.remote").scrub(missing[1])))
@@ -340,8 +344,9 @@ end
 function M.step(delta)
   local buf = vim.api.nvim_get_current_buf()
   -- `here`: turning to the next picture looks up no link to another computer
-  local found = require("images.scan").buffer(buf, nil, nil, { here = true })
+  local found, _, away = require("images.scan").buffer(buf, nil, nil, { here = true })
   if #found == 0 then
+    require("images.scan").tell_away(away)
     notify().info("no images in this buffer")
     return false
   end
@@ -379,7 +384,8 @@ end
 ---@param path string|nil nil = the image under the cursor
 ---@return boolean ok
 function M.info(path)
-  local file, why = require("images.resolve").path_or_cursor(path)
+  local file, why, away = require("images.resolve").path_or_cursor(path)
+  if away then return require("images.resolve").ask(away, M.info) end
   if not file then
     notify().warn(why or "no image found")
     return false
@@ -446,7 +452,12 @@ function M.export(path, out, opts)
   -- `?` in an address is no glob
   local remote = path ~= nil and require("images.remote").is_remote(path)
   if not remote and require("images.export_set").is_set(path) then return M.export_set(path, out, opts) end
-  local file, why = require("images.resolve").path_or_cursor(path)
+  local file, why, away = require("images.resolve").path_or_cursor(path)
+  if away then
+    return require("images.resolve").ask(away, function(picked)
+      M.export(picked, out, opts)
+    end)
+  end
   if not file then
     notify().warn(why or "no image under the cursor or at the given path")
     return false
@@ -487,7 +498,8 @@ end
 ---@param out string|nil target PDF; nil = next to the first image
 ---@return boolean ok  true = the export was started
 function M.export_range(first, last, out)
-  local found, missing = require("images.scan").buffer(0, first, last)
+  local found, missing, away = require("images.scan").buffer(0, first, last)
+  missing = require("images.scan").tell_away(away, missing)
   if #missing > 0 then
     notify().warn(("%d image link(s) unresolvable, e.g. %s"):format(#missing, require("images.remote").scrub(missing[1])))
   end
@@ -537,7 +549,12 @@ end
 ---@return boolean ok  true = the resize was started (the result arrives
 ---asynchronously); false = never started at all (no image found)
 function M.scale(spec, path)
-  local file, why = require("images.resolve").path_or_cursor(path)
+  local file, why, away = require("images.resolve").path_or_cursor(path)
+  if away then
+    return require("images.resolve").ask(away, function(picked)
+      M.scale(spec, picked)
+    end)
+  end
   if not file then
     notify().warn(why or "no image under the cursor or at the given path")
     return false
@@ -564,7 +581,12 @@ end
 ---@param opts { quality?: integer }|nil  quality 1-100 for lossy formats; omitted = keep the source's
 ---@return boolean ok  true = the optimisation was started; false = no image found
 function M.optimise(path, opts)
-  local file, why = require("images.resolve").path_or_cursor(path)
+  local file, why, away = require("images.resolve").path_or_cursor(path)
+  if away then
+    return require("images.resolve").ask(away, function(picked)
+      M.optimise(picked, opts)
+    end)
+  end
   if not file then
     notify().warn(why or "no image under the cursor or at the given path")
     return false
@@ -613,7 +635,12 @@ end
 ---@param path string|nil nil = the image under the cursor
 ---@return boolean ok  true = the conversion was started; false = no image found
 function M.convert(format, path)
-  local file, why = require("images.resolve").path_or_cursor(path)
+  local file, why, away = require("images.resolve").path_or_cursor(path)
+  if away then
+    return require("images.resolve").ask(away, function(picked)
+      M.convert(format, picked)
+    end)
+  end
   if not file then
     notify().warn(why or "no image under the cursor or at the given path")
     return false
@@ -649,7 +676,12 @@ end
 ---@return boolean ok  true = OCR was started (the result arrives asynchronously);
 ---false = never started at all (no image found)
 function M.ocr(path, opts)
-  local file, why = require("images.resolve").path_or_cursor(path)
+  local file, why, away = require("images.resolve").path_or_cursor(path)
+  if away then
+    return require("images.resolve").ask(away, function(picked)
+      M.ocr(picked, opts)
+    end)
+  end
   if not file then
     notify().warn(why or "no image under the cursor or at the given path")
     return false
@@ -860,7 +892,12 @@ end
 ---@return boolean ok for `opts.defer = true`: whether the call was accepted, not whether anything was drawn yet
 ---@return string|nil err
 function M.draw(target, position, path, opts)
-  local file, why = require("images.resolve").path_or_cursor(path)
+  local file, why, away = require("images.resolve").path_or_cursor(path)
+  if away then
+    return require("images.resolve").ask(away, function(picked)
+      M.draw(target, position, picked, opts)
+    end)
+  end
   if not file then
     notify().warn(why or "no image under the cursor or at the given path")
     return false, why or "no image found"

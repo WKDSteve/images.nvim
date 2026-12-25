@@ -1646,7 +1646,13 @@ end
 local function pages(view)
   if view.list then return view.list end
   local source = view.source
-  view.list = source and vim.api.nvim_buf_is_valid(source) and require("images.scan").pictures(source) or {}
+  view.list = {}
+  if source and vim.api.nvim_buf_is_valid(source) then
+    local scan = require("images.scan")
+    local list, away = scan.pictures(source)
+    view.list = list
+    scan.tell_away(away)
+  end
   local here = view.origin.url or vim.fs.normalize(view.origin.file)
   for i, picture in ipairs(view.list) do
     if picture == here or vim.fs.normalize(picture) == here then view.index = i end
@@ -1704,11 +1710,16 @@ function M.open(path, opts)
   opts = opts or {}
   local resolve, remote = require("images.resolve"), require("images.remote")
   -- A host works on a file of the user's, never on a copy in the cache.
-  local file, why
+  local file, why, away, _
   if opts.on_select then
-    file, why = resolve.path_or_cursor(path)
+    file, why, away = resolve.path_or_cursor(path)
   else
-    file = resolve.picture(path)
+    file, _, why, away = resolve.picture(path)
+  end
+  if away then
+    return resolve.ask(away, function(picked)
+      M.open(picked, opts)
+    end)
   end
   if not file then
     notify().warn(why or "no image found")

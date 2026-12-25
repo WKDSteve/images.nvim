@@ -208,7 +208,8 @@ end
 ---@param path string|nil nil = the image under the cursor
 ---@return boolean ok
 function M.open(path)
-  local target, why = require("images.resolve").path_or_cursor(path)
+  local target, why, away = require("images.resolve").path_or_cursor(path)
+  if away then return require("images.resolve").ask(away, M.open) end
   if not target then
     notify().warn(why or "no image under the cursor or at the given path")
     return false

@@ -163,17 +163,36 @@ local function is_absolute(path)
   return path:match("^[/\\]") ~= nil or path:match("^%a:[/\\]") ~= nil
 end
 
+--- One lookup of a link: which document it is in, and what may be looked at.
+---@class Images.Lookup
+---@field buf integer|nil buffer whose directory to resolve against
+---@field typed boolean|nil a path from the user: looked at wherever it leads
+---@field yes string|nil what the user agreed to (`images.share`)
+---@field away string|nil the first path on another computer, not looked at
+
+--- `uv.fs_stat` for a path a link leads to: one on another computer is noted in `look.away` instead.
+---@param path string
+---@param look Images.Lookup
+---@return uv.fs_stat.result|nil
+local function stat(path, look)
+  if not look.typed and require("images.share").foreign(path, look.buf, look.yes) then
+    look.away = look.away or path
+    return nil
+  end
+  return vim.uv.fs_stat(path)
+end
+
 --- The file `path` names, as it is written (`$NAME` and `~` are not expanded).
 ---@param path string
----@param buf integer|nil buffer whose directory to resolve against
+---@param look Images.Lookup
 ---@return string|nil absolute path, if the file exists
-local function file_at(path, buf)
-  if is_absolute(path) then return vim.uv.fs_stat(path) and normalize(vim.fn.fnamemodify(path, ":p")) or nil end
+local function file_at(path, look)
+  if is_absolute(path) then return stat(path, look) and normalize(vim.fn.fnamemodify(path, ":p")) or nil end
 
   -- The document's directory before the working directory: a link means the
   -- file beside its document, also when the cwd holds one of the same name.
   local bases = {}
-  local name = vim.api.nvim_buf_get_name(buf or 0)
+  local name = vim.api.nvim_buf_get_name(look.buf or 0)
   if name ~= "" then bases[#bases + 1] = vim.fn.fnamemodify(name, ":p:h") end
   bases[#bases + 1] = vim.uv.cwd()
 
@@ -187,18 +206,12 @@ local function file_at(path, buf)
 end
 
 ---@param target string link text, taken as a path
----@param buf integer|nil buffer whose directory to resolve against
+---@param look Images.Lookup
 ---@return string|nil absolute path, if the file exists
-local function existing_path(target, buf)
+local function existing_path(target, look)
   -- A file really named `$NAME.png` comes before the one the variable leads to.
-  local literal = target:find("[$%%~]") and file_at(target, buf)
+  local literal = target:find("[$%%~]") and file_at(target, look)
   if literal then return literal end
-
-  local ok, path_util = pcall(require, "markdown.util.path")
-  if ok and type(path_util.resolve) == "function" then
-    local resolved = path_util.resolve(target)
-    if resolved and vim.uv.fs_stat(resolved) then return normalize(resolved) end
-  end
 
   -- Deliberately not `vim.fn.expand`. `target` is link text read out of a
   -- Markdown buffer, and a backtick span in vim.fn.expand's argument is a
@@ -208,7 +221,16 @@ local function existing_path(target, buf)
   -- whose second alternative matches an extension anywhere before a `?`/`#`.
   -- Only `~` and environment variables are wanted here, which is all
   -- expand_path does.
-  return file_at(require("lib.nvim.cross.fs.expand_path")(target), buf)
+  local expanded = require("lib.nvim.cross.fs.expand_path")(target)
+
+  -- An older markdown.nvim looks at whatever it is given: nothing on another computer goes there.
+  local away = not look.typed and require("images.share").foreign(expanded, look.buf, look.yes)
+  local ok, path_util = pcall(require, "markdown.util.path")
+  if ok and not away and type(path_util.resolve) == "function" then
+    local resolved = path_util.resolve(target, look.yes)
+    if resolved and stat(resolved, look) then return normalize(resolved) end
+  end
+  return file_at(expanded, look)
 end
 
 --- What a link that starts with `/` means to a site generator (`/assets/a.png`
@@ -239,24 +261,58 @@ end
 ---@param target string
 ---@param buf integer|nil buffer whose directory to resolve against
 ---@param typed boolean|nil a path from the user, not a link: absolute means absolute
+---@param yes string|nil what the user agreed to, see `images.share`
 ---@return string|nil absolute path, if the file exists
-function M.to_path(target, buf, typed)
+---@return string|nil away no path, because this one is on another computer and was not looked at
+function M.to_path(target, buf, typed, yes)
   if target:match("^%a+://") then
     return nil -- not a path; who can show a remote picture asks `images.remote` first
   end
-  local path = existing_path(target, buf)
+  ---@type Images.Lookup
+  local look = { buf = buf, typed = typed, yes = yes }
+  local path = existing_path(target, look)
   if not path and not typed then path = below_project(target, buf) end
-  if path or not target:find("%%%x%x") then return path end
+  if path then return path end
+  if not target:find("%%%x%x") then return nil, look.away end
   -- `my%20image.png`: the spelling Markdown wants for a name with a space, and
   -- the one other editors write. The literal name came first: `50%25.png` can
   -- be a file as well.
   local decoded = target:gsub("%%(%x%x)", function(hex)
     return string.char(tonumber(hex, 16))
   end)
-  if decoded:find("[%z\1-\31]") then return nil end
-  path = existing_path(decoded, buf)
+  if decoded:find("[%z\1-\31]") then return nil, look.away end
+  path = existing_path(decoded, look)
   if not path and not typed then path = below_project(decoded, buf) end
-  return path
+  if path then return path end
+  return nil, look.away
+end
+
+--- A picture that is on another computer and was not looked at.
+---@class Images.Away
+---@field raw string the link
+---@field path string where it leads
+---@field buf integer the document
+---@field win integer
+
+--- For a command on the picture under the cursor that found it on another computer: ask, and call `go` with its path
+--- after a yes. `go` hands it on as a path of the user's, so nobody asks again.
+---@param away Images.Away
+---@param go fun(path: string)
+---@return boolean asked false when nobody can be asked
+function M.ask(away, go)
+  return require("images.share").ask(away.path, function(yes)
+    local path
+    if vim.api.nvim_buf_is_valid(away.buf) then path = M.to_path(away.raw, away.buf, nil, yes) end
+    if not path then
+      require("lib.nvim.notify").create("[images]").warn("image not found: " .. require("images.remote").scrub(away.raw))
+      return
+    end
+    -- the picture belongs below its link
+    if vim.api.nvim_win_is_valid(away.win) and vim.api.nvim_win_get_buf(away.win) == away.buf then
+      vim.api.nvim_set_current_win(away.win)
+    end
+    go(path)
+  end)
 end
 
 --- Resolve a raw target (link text or `<cfile>`) into a `Target`.
@@ -269,11 +325,16 @@ end
 ---@param lnum integer
 ---@return ImagesNvim.Target|nil
 ---@return string|nil err
+---@return Images.Away|nil away
 local function resolve_target(raw, lnum)
   local remote = require("images.remote")
   if not M.is_image(raw) then return nil, "not an image target: " .. remote.scrub(raw) end
   if remote.is_remote(raw) then return { raw = raw, path = raw, lnum = lnum } end
-  local path = M.to_path(raw)
+  local path, away = M.to_path(raw)
+  if away then
+    local where = { raw = raw, path = away, buf = vim.api.nvim_get_current_buf(), win = vim.api.nvim_get_current_win() }
+    return nil, "on another computer, not looked at: " .. remote.scrub(raw), where
+  end
   if not path then return nil, "image not found: " .. remote.scrub(raw) end
   return { raw = raw, path = path, lnum = lnum }
 end
@@ -312,10 +373,27 @@ local function resolve_via_gopath(lnum)
   return { raw = res.path, path = normalize(res.path), lnum = lnum }
 end
 
+--- Whether a word of the line is a path on another computer. gopath.nvim looks at what it finds, so it is not asked then.
+---@param line string
+---@return boolean
+local function names_another_computer(line)
+  local share = require("images.share")
+  if not share.is_windows() then return false end
+  local expand_path, decode = require("lib.nvim.cross.fs.expand_path"), require("lib.nvim.uri").decode
+  -- the quotes and brackets a path may stand in
+  for word in line:gmatch("[^%s\"'`<>()%[%]|,;=]+") do
+    for _, spelled in ipairs({ word, expand_path(word), decode(word) }) do
+      if share.foreign(spelled) then return true end
+    end
+  end
+  return false
+end
+
 --- Image target under the cursor: the line's Markdown links first, then a
 --- `<figure>` block, then a plain path via gopath.nvim, otherwise `<cfile>`.
 ---@return ImagesNvim.Target|nil
 ---@return string|nil err
+---@return Images.Away|nil away for `M.ask`
 function M.under_cursor()
   local pos = vim.api.nvim_win_get_cursor(0)
   local lnum, col = pos[1], pos[2] + 1
@@ -338,7 +416,7 @@ function M.under_cursor()
     if fig then return resolve_target(fig.target, lnum) end
   end
 
-  local gopath_target = resolve_via_gopath(lnum)
+  local gopath_target = not names_another_computer(line) and resolve_via_gopath(lnum)
   if gopath_target then return gopath_target end
 
   local cfile = vim.fn.expand("<cfile>")
@@ -384,13 +462,15 @@ end
 ---@param path string|nil
 ---@return string|nil file_or_url
 ---@return integer|nil lnum the line of the link under the cursor
+---@return string|nil why set for a picture on another computer only
+---@return Images.Away|nil away for `M.ask`
 function M.picture(path)
   if path then
     if require("images.remote").is_remote(path) then return path end
     return M.typed_path(path)
   end
-  local target = M.under_cursor()
-  if not target then return nil end
+  local target, why, away = M.under_cursor()
+  if not target then return nil, nil, away and why, away end
   return target.path, target.lnum
 end
 
@@ -404,9 +484,11 @@ end
 --- changes or writes beside "the original" must never take that copy for it.
 ---@param path string|nil
 ---@return string|nil absolute path
----@return string|nil err set for a remote picture only
+---@return string|nil err set for a remote picture, and for one on another computer
+---@return Images.Away|nil away for `M.ask`
 function M.path_or_cursor(path)
-  local picture = M.picture(path)
+  local picture, _, why, away = M.picture(path)
+  if away then return nil, why, away end
   local remote = require("images.remote")
   if picture and remote.is_remote(picture) then
     return nil, ("this needs a file on disk, save the picture from the net first: %s"):format(remote.label(picture))
