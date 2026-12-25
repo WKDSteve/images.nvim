@@ -45,8 +45,8 @@ return function(H)
   }
   package.loaded["images.guard"] = { check = function() end }
   package.loaded["images.info"] = {
-    collect = function()
-      return nil
+    known = function() -- ImageMagick was asked and knows no size
+      return {}
     end,
   }
   local crops = {}

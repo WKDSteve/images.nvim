@@ -19,10 +19,9 @@ local M = {}
 --- Result cache, keyed by path plus modification time plus size.
 ---
 --- `magick identify` runs through `vim.system(...):wait()` and therefore
---- blocks the UI thread. Going async is not straightforward here: all six
---- callers (`ascii`, `compare` — twice per comparison —, `init`, `redact`,
---- `zen`) need the dimensions immediately for their layout arithmetic, so the
---- return value is part of the contract. What is possible: not asking about
+--- blocks the UI thread. The two callers of `collect` (`init`, `redact`) need
+--- the dimensions at once; whoever shows a picture asks with `collect_async`.
+--- What is possible for both: not asking about
 --- the same file over and over. Format and dimensions only change when the
 --- file changes — and that is exactly what the key captures. `:Image compare`
 --- saves half its calls that way, and any repeated display of the same image
@@ -143,6 +142,14 @@ function M.collect(path)
     if argv then res = require("images.proc").sync(argv, { text = true }) end
   end
   return finish(info, key, res)
+end
+
+--- What is remembered of `path` already; starts no process.
+---@param path string absolute path
+---@return Images.Info|nil
+function M.known(path)
+  local info, key = begin(path)
+  return not key and info or nil
 end
 
 --- Same, without blocking: `magick identify` runs in the background and

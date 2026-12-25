@@ -72,6 +72,8 @@ end
 ---@field file string the image as opened
 ---@field box { width: number, height: number } fractions the window was sized from; what `M.resize` steps away from
 ---@field px Images.Scale.Dims|nil pixel size of `file`, nil when its header does not say (no zoom then)
+---@field info Images.Info|false|nil what ImageMagick says of a file whose header has no size (an SVG); false: nothing
+---@field asking ImagesNvim.ZenOrigin|nil the picture ImageMagick is being asked about
 ---@field rect Images.Viewport.Rect|nil the visible rectangle; nil without `px`
 ---@field queued string|nil the file a deferred draw is queued for, until it has settled
 ---@field cropping boolean a `magick` crop for this view is running
@@ -361,8 +363,7 @@ local function paint(view, path)
   local width, height = vim.api.nvim_win_get_width(view.win), vim.api.nvim_win_get_height(view.win)
   local shape = view.rect
   if not shape then
-    -- No size in the header (an SVG): `M.dimensions_for` has asked ImageMagick for it, this is its remembered answer.
-    local info = require("images.info").collect(path)
+    local info = view.info -- no size in the header (an SVG)
     if info and info.width and info.height then shape = { x = 0, y = 0, w = info.width, h = info.height } end
   end
   local box = shape and require("images.viewport").image_box(width, height, require("images.anchor").inset(), shape)
@@ -426,7 +427,7 @@ local function draw(view, path)
   end)
 end
 
-local show
+local show, fit_window
 
 --- What stands in the window for a picture that is not loaded.
 ---@param view ImagesNvim.ZenView
@@ -438,6 +439,28 @@ local function show_net(view)
   note(view, lines)
 end
 
+--- Ask ImageMagick for the size of a picture whose header has none (an SVG), in the background as the gallery does, then
+--- give the window its shape and show the picture.
+---@param view ImagesNvim.ZenView
+---@return nil
+local function ask_shape(view)
+  if not view.help and not view.hidden then
+    update_legend(view)
+    note(view, { "drawing …" })
+  end
+  local origin = view.origin
+  if view.asking == origin then return end
+  view.asking = origin
+  require("images.info").collect_async(view.file, function(info)
+    -- The window may be gone or show another picture by now.
+    if not alive(view) or view.origin ~= origin then return end
+    view.asking, view.info = nil, info or false
+    vim.api.nvim_buf_clear_namespace(view.buf, NOTE_NS, 0, -1)
+    fit_window(view, view.box)
+    show(view)
+  end)
+end
+
 --- Show `view.rect` of the image: the file itself when the whole picture is
 --- visible, else its crop -- cut first if it is not on disk yet.
 ---@param view ImagesNvim.ZenView
@@ -445,6 +468,7 @@ end
 function show(view)
   if not alive(view) then return end
   if view.net then return show_net(view) end
+  if not view.px and view.info == nil then return ask_shape(view) end
   local vp = require("images.viewport")
   if not (view.px and view.rect) or vp.is_full(view.px, view.rect) then return draw(view, view.file) end
 
@@ -512,9 +536,9 @@ end
 --- maximum box stands — unchanged behaviour.
 ---
 --- The dimensions come from the file's header (`images.pixels`), the same
---- number `images.anchor` fits every draw with. `images.info.collect` -- a
---- blocking `magick identify` -- is only asked when the header cannot say (an
---- SVG): it used to run on every open, the one process start `images.show`
+--- number `images.anchor` fits every draw with. When the header cannot say (an
+--- SVG), `known` does, once `magick identify` has answered in the background
+--- (`ask_shape`); no process is started here. It used to run on every open, the one process start `images.show`
 --- does not make, and on Windows under an endpoint scanner a process start is
 --- the slow part of opening a picture (filetree's `<CR>` against `<Tab>`).
 --- `scripts/bench_open.lua` measures both paths; TESTS/zen_open_cost_spec.lua
@@ -531,11 +555,12 @@ end
 --- empty strip inside a frame is a frame in the wrong shape.
 ---@param file string
 ---@param zen_cfg ImagesNvim.ZenConfig|nil
+---@param known Images.Info|false|nil
 ---@return integer width
 ---@return integer height
-function M.dimensions_for(file, zen_cfg)
+function M.dimensions_for(file, zen_cfg, known)
   local max_w, max_h = M.dimensions(zen_cfg)
-  local px = require("images.pixels").read(file) or require("images.info").collect(file)
+  local px = require("images.pixels").read(file) or known
   if not px or not px.width or not px.height then return max_w, max_h end
   return require("images.scale").fit_cells(max_w, max_h, px)
 end
@@ -547,10 +572,11 @@ local NET_WIDTH, NET_HEIGHT = 64, 9
 ---@param net boolean
 ---@param file string
 ---@param box { width: number, height: number }
+---@param known Images.Info|false|nil
 ---@return integer width
 ---@return integer height
-local function size_for(net, file, box)
-  if not net then return M.dimensions_for(file, box) end
+local function size_for(net, file, box, known)
+  if not net then return M.dimensions_for(file, box, known) end
   local max_w, max_h = M.dimensions(box)
   return math.min(max_w, NET_WIDTH), math.min(max_h, NET_HEIGHT)
 end
@@ -559,8 +585,8 @@ end
 ---@param view ImagesNvim.ZenView
 ---@param box { width: number, height: number }
 ---@return boolean ok
-local function fit_window(view, box)
-  local width, height = size_for(view.net ~= nil, view.file, box)
+function fit_window(view, box)
+  local width, height = size_for(view.net ~= nil, view.file, box, view.info)
   -- The same caps `lib.nvim.window.make_scratch` applies on open, so the
   -- full-screen step still leaves the border and the command line visible.
   width = math.min(width, require("lib.nvim.window.max_float_width")())
@@ -1420,7 +1446,9 @@ local function open_view(file, opts)
       width = valid_fraction(opts.width, valid_fraction(zen_cfg.width, 0.9)),
       height = valid_fraction(opts.height, valid_fraction(zen_cfg.height, 0.85)),
     }
-  local width, height = size_for(opts.url ~= nil, file, box)
+  local px = not opts.url and require("images.pixels").read(file) or nil
+  local info = not (px or opts.url) and require("images.info").known(file) or nil
+  local width, height = size_for(opts.url ~= nil, file, box, info)
 
   if parent then
     parent.hidden = true
@@ -1445,7 +1473,6 @@ local function open_view(file, opts)
     return false
   end
 
-  local px = not opts.url and require("images.pixels").read(file) or nil
   ---@type ImagesNvim.ZenView
   local view = {
     win = win,
@@ -1453,6 +1480,7 @@ local function open_view(file, opts)
     file = file,
     box = box,
     px = px,
+    info = info,
     rect = px and require("images.viewport").full(px) or nil,
     queued = nil,
     cropping = false,
@@ -1609,6 +1637,7 @@ local function put(view, file, url, waiting)
   view.origin = { file = file, x = 0, y = 0, url = url }
   if url and not waiting then view.net = { url = url, state = "idle" } end
   view.px = not view.net and require("images.pixels").read(file) or nil
+  view.info = not (view.px or view.net) and require("images.info").known(file) or nil
   view.rect = view.px and require("images.viewport").full(view.px) or nil
   if view.canvas then view.canvas:clear() end
   if vim.api.nvim_buf_is_valid(view.buf) then vim.api.nvim_buf_clear_namespace(view.buf, NOTE_NS, 0, -1) end
