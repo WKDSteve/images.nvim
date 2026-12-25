@@ -275,6 +275,12 @@ local function check_deps()
         "update WKDSteve/lib.nvim",
       })
     end
+    local ok_async, async = pcall(require, "lib.nvim.async")
+    if not (ok_async and type(async.shared) == "function") then
+      vim.health.error("`lib.nvim` is too old: `lib.nvim.async.shared` is missing, previewing a PDF page will fail", {
+        "update WKDSteve/lib.nvim",
+      })
+    end
   else
     vim.health.error("`lib.nvim` is missing", { "add WKDSteve/lib.nvim as a dependency" })
   end

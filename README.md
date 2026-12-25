@@ -52,7 +52,8 @@ The plugin runs on Neovim 0.11, **pictures are drawn from Neovim 0.12 on**: see
 >
 > All of the above are soft: without them everything else works unchanged.
 > [lib.nvim](https://github.com/WKDSteve/lib.nvim) is the one real
-> dependency — see [Requirements](docs/installation.md#requirements).
+> dependency, in a version that has `lib.nvim.async.shared` — see
+> [Requirements](docs/installation.md#requirements).
 
 ---
 
