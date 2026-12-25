@@ -176,6 +176,16 @@ own buffer.
 | `x` | Stop loading it |
 | `q`, `<Esc>` | Close; downloads still running are stopped |
 
+### Compare window
+
+Once both pictures of `:Image compare` are chosen, their two panes have these
+keys; they are fixed.
+
+| Key | Description |
+| --- | --- |
+| `<CR>` | Load a picture from the net again that could not be loaded: the one in this pane, else the other one |
+| `q`, `<Esc>` | Close; downloads still running are stopped |
+
 ### which-key
 
 With [which-key](https://github.com/folke/which-key.nvim) installed, the

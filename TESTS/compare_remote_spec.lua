@@ -141,7 +141,57 @@ return function(H)
     asked[1].answer(nil, "download failed: 404")
     H.contains(text("b"), "download failed: 404", "the pane has the reason")
     H.eq(on_screen(), "a.png", "the file beside it is shown")
+
+    -- ── loading it again ───────────────────────────────────────────────────
+    local function press(slot, keys)
+      vim.api.nvim_set_current_win(handle.slots()[slot].winid)
+      vim.api.nvim_feedkeys(vim.keycode(keys), "x", false)
+    end
+    H.contains(text("b"), "<CR> tries again", "... and the way out")
+    press("b", "<CR>")
+    H.eq(#asked, 2, "<CR> asks once more")
+    H.eq(asked[2] and asked[2].url, X, "... for the same address")
+    H.contains(text("b"), "loading", "the pane says so")
+    press("b", "<CR><CR>")
+    H.eq(#asked, 2, "<CR> while it loads asks nobody")
+    asked[2].answer(nil, "still down")
+    H.contains(text("b"), "still down", "the new reason")
+    press("a", "<CR>")
+    H.eq(#asked, 3, "from the pane of the file as well: only one can be meant")
+    asked[1].answer(dir .. "/b.png")
+    H.eq(on_screen(), "a.png", "a late answer to the first request is nobody's")
+    asked[3].answer(dir .. "/copy.png")
+    H.eq(on_screen(), "a.png copy.png", "there it is, without opening the comparison again")
+    H.ok(scales["copy.png"] < 1, "... in its true relative size")
+    press("b", "<CR>")
+    H.eq(#asked, 3, "a picture that is there is not asked for again")
     handle.close()
+
+    -- both failed: the one in the pane of the cursor
+    asked = {}
+    compare.open("cwd")
+    go(4)
+    handle.mark()
+    go(5)
+    handle.confirm()
+    asked[1].answer(nil, "one")
+    asked[2].answer(nil, "two")
+    press("b", "<CR>")
+    H.eq(#asked, 3, "one request")
+    H.eq(asked[3].url, Y, "... for the picture of this pane")
+    H.contains(text("a"), "not loaded: one", "the other one stays as it was")
+
+    -- the window shows another buffer when the answer comes
+    vim.cmd("enew!")
+    asked[3].answer(dir .. "/copy.png")
+    H.eq(on_screen(), "", "nothing is drawn over a buffer of the user")
+    vim.api.nvim_set_current_win(handle.slots().a.winid)
+    press("a", "<CR>")
+    handle.close()
+    H.ok(asked[4].cancelled, "closing stops the second try as well")
+    asked[4].answer(dir .. "/copy.png")
+    H.eq(on_screen(), "", "... and its answer draws nothing")
+    H.eq(#said, 0, "... and says nothing")
 
     -- ── closed while they load ─────────────────────────────────────────────
     asked = {}

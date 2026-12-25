@@ -222,7 +222,7 @@ password, query and fragment), also when it is in the cache:
 | `:Image gallery` | in its tile, moving over it | `<CR>` on the tile |
 | `:Image zen` | reached with `n` / `p` | opened on the link or address itself, or `<CR>` on the placeholder |
 | `:Image pickers` | in the list and the preview, marked with `<Tab>` | `<CR>` on it alone |
-| `:Image compare` | in the list, the preview and the marked slot | choosing the second picture |
+| `:Image compare` | in the list, the preview and the marked slot | choosing the second picture, `<CR>` again after a failure |
 | `:Image next` / `prev` | skipped | — |
 
 Closing the window, turning the page or `x` in the gallery stops a running
