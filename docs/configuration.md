@@ -64,6 +64,7 @@ require("images").setup({
       timeout_ms = 10000,
       max_bytes = 20 * 1024 * 1024,
       cache_ttl_s = 24 * 60 * 60,
+      allow_private_hosts = false,
     },
     screenshot = {
       windows_timeout_ms = 60000,
@@ -82,6 +83,7 @@ require("images").setup({
   },
   paste = {
     dir = "assets",
+    confirm_create_dir = true,
     existing_dir_names = { "Resources", "Ressourcen" },
     name_template = "%s-%d.png",
     link_template = "![](%s)",
@@ -319,6 +321,7 @@ because the cost was never in writing text.
 | Key | Default | What it does |
 | --- | --- | --- |
 | `dir` | `"assets"` | Target directory relative to the document. `""` writes next to it |
+| `confirm_create_dir` | `true` | Ask before creating a target directory when more than one level of it is missing (`ui.kit.create_on_missing`, needs ui.nvim). `false` creates it silently |
 | `existing_dir_names` | `{ "Resources", "Ressourcen" }` | If the document's directory already holds a folder with one of these names (case-insensitive), that one is used instead of creating `dir` alongside it. `{}` disables the detection |
 | `name_template` | `"%s-%d.png"` | `%s` = document stem, `%d` = timestamp |
 | `link_template` | `"![](%s)"` | Inserted text without alt text; `%s` = relative path, spaces written `%20` in a Markdown or HTML link |
