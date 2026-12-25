@@ -17,7 +17,7 @@ return {
   },
   steps = {
     {
-      lua = [[dofile(vim.fn.getcwd() .. "/TESTS/sheets/_helpers.lua"); _G.boot({ trash = "none" })]],
+      lua = [[dofile(vim.fn.getcwd() .. "/TESTS/sheets/_helpers.lua"); _G.markdown_by_treesitter(); _G.boot({ trash = "none" })]],
       note = "the project site, images.nvim, the own tree without its trash feature",
     },
     { lua = [[_G.on(_G.site, "docs/assets/unused.png")]] },
