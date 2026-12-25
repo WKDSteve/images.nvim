@@ -13,7 +13,7 @@ more. How to use the command is in [commands.md](commands.md).
 
 | Term | Meaning here | More |
 | --- | --- | --- |
-| **Hover overlay / hover float** | Showing the image while the cursor is on its link: drawn over the text (`overlay`, the default) or in a small window (`float`). | [FEATURES/DISPLAY.md](FEATURES/DISPLAY.md#hover-overlay--hover-float) |
+| **Hover overlay / hover float** | Showing the image of the link under the cursor on request: drawn over the text (`overlay`, the default) or in a small window (`float`). | [FEATURES/DISPLAY.md](FEATURES/DISPLAY.md#hover-overlay--hover-float) |
 | **Pin** | Keeping the shown image on screen instead of clearing it on the next cursor move or mode change. | [FEATURES/DISPLAY.md](FEATURES/DISPLAY.md#pin) |
 | **Zen window** | One image in a real window, with zoom, pan, paging and cutting out a part. | [FEATURES/DISPLAY.md](FEATURES/DISPLAY.md#zen-full-screen-single-image) |
 | **Gallery** | Every image of the buffer or of a selection side by side in a grid. | [FEATURES/BROWSING.md](FEATURES/BROWSING.md#gallery) |
@@ -49,5 +49,5 @@ more. How to use the command is in [commands.md](commands.md).
 | **tesseract** | The OCR engine behind `:Image ocr`; language data is installed separately. | [FEATURES/CAPTURE.md](FEATURES/CAPTURE.md#ocr--read-the-text-out-of-an-image) |
 | **pdfport.nvim** | Optional: `:Image export` then goes through it. | [pdfport.nvim](https://github.com/WKDSteve/pdfport.nvim) |
 | **lib.nvim** | Shared base of the plugins of this family: command layer, notifications, file writes, progress. | [lib.nvim](https://github.com/WKDSteve/lib.nvim) |
-| **ui.nvim** | Optional here: it draws the plugin's pickers, prompts and image info window and shows its context menu entries; `:Image compare` does not run without it. | [ui.nvim](https://github.com/WKDSteve/ui.nvim) |
+| **ui.nvim** | Optional here: it draws the plugin's selection lists and image info window and shows its context menu entries; `:Image compare` does not run without it. | [ui.nvim](https://github.com/WKDSteve/ui.nvim) |
 | **testing.nvim** | Test runner of this family; runs the specs headless. | [testing.nvim](https://github.com/WKDSteve/testing.nvim) |

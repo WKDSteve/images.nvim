@@ -44,11 +44,13 @@ confirm exists.
 case: you're editing near one image and want to step to its neighbors
 without leaving the flow of writing, not for surveying a whole document.
 
-## The hover you get for free, and the trap in `hover_mode`
+## Showing one image, and the trap in `hover_mode`
 
-Just moving the cursor onto a link shows the image — no command needed,
-as long as the buffer's filetype is in `keymaps.filetypes` (markdown,
-vimwiki, norg, text by default). The default `hover_mode = "overlay"`
+Put the cursor on a link and press `<leader>im` (or double-click it) in a
+buffer whose filetype is in `keymaps.filetypes` (markdown, vimwiki, norg,
+text by default); `:Image` does the same anywhere. images.nvim shows nothing
+by itself when the cursor merely moves; an automatic hover is
+[hover.nvim](https://github.com/WKDSteve/hover.nvim)'s job. The default `hover_mode = "overlay"`
 draws directly over the text and clears itself the moment the cursor
 moves, an insert starts, the buffer is left, or the window scrolls
 (`display.clear_events`). That's the right choice for skimming a
@@ -66,14 +68,15 @@ Delete an image link while editing and the file is left behind on disk
 — nothing in this plugin deletes a file just because a link to it
 disappeared, and rightly so (an accidental undo of the deletion, with the
 file already gone, would be much worse). Periodically, `:Image orphans`
-finds every file in `paste.dir` that no document of the project links and
+finds every file in the current document's `paste.dir` folder that no document
+of the project links and
 offers to move them to the trash one at a time. Worth running before a commit that
 touched a lot of images, not on every save.
 
 ## Redacting a screenshot before sharing it
 
 `:Image redact` on a screenshot with something sensitive in it (an API
-key, a face, an address in a map screenshot): opens the same full-screen
+key, a face, an address in a map screenshot): opens the same large
 window as `:Image zen`, then a left-button drag (or `v` + hjkl + `<CR>`) marks a box,
 repeat for more, `u` undoes the last mark, `w` burns every box in and
 writes `<name>.redacted.png` next to the original — **the source file is
@@ -88,11 +91,11 @@ nothing.
 
 `:Image compare cwd` (or `cfile`, or an explicit dir) after regenerating
 an asset — a re-exported diagram, a resized screenshot — picks two images
-from the scan and shows them side by side. With ImageMagick installed
-they're scaled to their true relative size, which is the point: two
-images shown at equal size would hide the fact that one export came out
-2x the pixel dimensions of the other. Without ImageMagick you still get a
-side-by-side view, just without that signal.
+from the scan and shows them side by side (needs ui.nvim). They're scaled
+to their true relative size, which is the point: two images shown at equal
+size would hide the fact that one export came out 2x the pixel dimensions
+of the other. The sizes come from the file headers (PNG, JPEG, GIF, BMP,
+WebP); ImageMagick is asked only where a header states none.
 
 ## When the picker needs to reach further than the current buffer
 
@@ -101,8 +104,7 @@ a live thumbnail per entry, if snacks.picker is installed — the tool for
 "I know roughly what I'm looking for but not which file it's in", as
 opposed to `:Image list`, which only ever looks at links already present
 in the current buffer. `:Image pickers cfile` narrows the scope to the
-directory of the file under the cursor, useful from inside a directory
-listing or a buffer that references a path. `<Tab>` multi-selects in the
+folder of the current buffer's file. `<Tab>` multi-selects in the
 snacks picker specifically; confirming more than one selection shows them
 as a gallery rather than opening only the first.
 
@@ -217,8 +219,8 @@ If you're scripting something that needs to put an image in a specific
 spot of a specific window — a custom picker preview, a dashboard widget —
 reach for `images.draw(target, position, path, opts)` directly rather
 than re-implementing window-vs-buffer resolution or the same-tick
-repaint-ordering fix. `zen`, the hover float, redact, and the picker
-preview all already delegate to it internally; a new caller opening its
+repaint-ordering fix. The picker preview goes through it, and `zen`, the
+hover float and redact use the same draw underneath (`images.anchor`); a new caller opening its
 own window in the same tick should pass `opts.defer = true` the same way
 they do, or the image will be drawn and then immediately painted over by
 Neovim's own repaint.

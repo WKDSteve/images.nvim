@@ -47,7 +47,7 @@ requirement in others; the full split is in
 
 | Tool | Unlocks | Required for |
 | --- | --- | --- |
-| **ImageMagick** (`magick`; on Linux and macOS also version 6: `convert` and `identify`). An SVG that carries pictures inside needs `rsvg-convert` as well with the versions 7.1.2-14 to 7.1.2-25, see [troubleshooting](troubleshooting.md#an-svg-with-pictures-inside-is-not-converted) | `:Image info` dimensions, `:Image compare`'s relative scaling | SVG display, the block-graphics fallback, `:Image redact`, `:Image export` (unless pdfport.nvim is installed), and `:Image scale` / `optimise` / `convert` |
+| **ImageMagick** (`magick`; on Linux and macOS also version 6: `convert` and `identify`). An SVG that carries pictures inside needs `rsvg-convert` as well with the versions 7.1.2-14 to 7.1.2-25, see [troubleshooting](troubleshooting.md#an-svg-with-pictures-inside-is-not-converted) | `:Image info`'s format name, `:Image compare`'s sizes where a file header states none | SVG display, the block-graphics fallback, `:Image redact`, `:Image export` (unless pdfport.nvim is installed), and `:Image scale` / `optimise` / `convert` |
 | **`tesseract`** | — | `:Image ocr` |
 | **`pdftoppm`** (poppler) | a `.pdf` entry in a host's picker previewing as its first page | — |
 | [**pdfport.nvim**](https://github.com/WKDSteve/pdfport.nvim) | makes `:Image export` lossless via `img2pdf` (the export is asynchronous either way); and, with `pdftoppm`, the PDF preview above | — |
@@ -58,8 +58,8 @@ On Windows the UB-Mannheim installer leaves "Add to PATH" unticked, so a fresh
 install routinely looks like no install at all; images.nvim probes
 `C:/Program Files/Tesseract-OCR/` anyway, or set `ocr.bin`.
 
-The block-graphics fallback is images.nvim's own (`images.ascii`, one coloured
-`█` per cell over extmarks) and needs ImageMagick to read the pixels — it does
+The block-graphics fallback is images.nvim's own (`images.ascii`, two-colour
+block characters over extmarks, sextants by default) and needs ImageMagick to read the pixels — it does
 **not** shell out to `chafa` or `viu`, which are named in the source only as
 the viewers that use the same technique.
 

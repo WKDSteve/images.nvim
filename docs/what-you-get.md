@@ -10,7 +10,7 @@
 :Image orphans             images in paste.dir that no document links anymore
 :Image calibrate           measure this terminal's image placement, once, interactively
 :Image pickers cwd         browse every image under cwd, live preview with snacks.picker
-:Image zen                 the image under the cursor, full-screen, in a real window
+:Image zen                 the image under the cursor, large, in a real window
 :Image compare cwd         pick two images, view side by side at their true relative size
 :Image ocr                 read the text out of the image under the cursor, into a buffer
 :Image redact              black out boxes before sharing a screenshot
@@ -19,7 +19,7 @@
 :Image convert png         copy in another format, same stem
 ```
 
-In markdown buffers, `<leader>im` shows the image under the cursor,
+In `markdown`, `vimwiki`, `norg` and `text` buffers, `<leader>im` shows the image under the cursor,
 `<leader>ig` opens the gallery, `<leader>in`/`<leader>ip` walk through them,
 `<leader>iv` pastes from the clipboard, `<leader>is` takes a screenshot, and a
 double-click on a link shows the image.

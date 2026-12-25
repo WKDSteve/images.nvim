@@ -28,7 +28,7 @@ back to an internal resolver otherwise — a soft dependency, never
 required. The relationship runs the other way too: `markdown.nvim`'s `mi`
 prefers images.nvim as its in-Neovim preview provider over
 Kitty-only plugins, and its `:Markdown links show` reuses
-`images.browse.draw_in_window()` (a thin wrapper around `images.draw()`)
+`images.browse.draw_in_window()` (a thin wrapper around `images.anchor.draw`)
 for a live per-item image preview when snacks.picker is also installed.
 
 - **Module:** `images/resolve.lua` (`M.to_path`), `images/browse.lua`
@@ -103,7 +103,7 @@ its own keys; see [DISPLAY.md](./DISPLAY.md#hover-overlay--hover-float).
 
 `lib.nvim` provides the `:Image` command grammar via
 `usercmd.composer` (dispatch and `<Tab>` completion come from the same
-spec that generates `docs/BINDINGS.md`). `ui.nvim` provides the picker
+spec). `ui.nvim` provides the picker
 used by `:Image list` and the `kit.compare` component behind `:Image
 compare`. Without ui.nvim's UI kit, pickers fall back to `vim.ui.select`.
 
@@ -241,7 +241,7 @@ non-image entry, where the window stays open.
 `filetree.nvim` uses images.nvim as the first backend of its own preview
 feature, and `open.nvim` routes `:Open image` here.
 
-- **Module:** `images/init.lua` (`draw`) — the entry point both call
+- **Module:** `images/init.lua` — `show` (both call it) and `zen` (filetree.nvim)
 - **Dependency:** none here; the relationship runs from those plugins to this one
 
 On filetree.nvim's own tree (`adapter = "native"`) an image node reaches images.nvim four ways: the
@@ -383,16 +383,19 @@ shows what's missing and why, once ever. What each one actually unlocks is in
 
 `images.integrations.menu` contributes entries — Show image under cursor,
 Gallery, Next/Previous image, Paste from clipboard, Screenshot, Show image
-info — in the context-menu entry shape,
+info, and the actions on the image under the cursor (OCR, redact, export,
+scale, optimise, convert, zen, replace, compare; those that need ImageMagick or
+tesseract only when it is there) — in the context-menu entry shape,
 gated the same way the keymaps in `images.bindings.keymaps` are:
 `keymaps.filetypes` (default markdown/vimwiki/norg/text) and
-`config.menu.enable`. Mouse interaction is already an established idiom
+`config.menu.enable`. A host that already knows the file asks
+`items_for_path(path)` instead, which has no filetype gate. Mouse interaction is already an established idiom
 here (`<2-LeftMouse>` hover) — this is a natural extension of it, not a new
 one. images.nvim has no dependency on `menu` and never opens a context
 menu itself; a host (typically your own `<RightMouse>` dispatcher)
 composes the entries into its own menu.
 
-- **Module:** `images/integrations/menu.lua` (`M.items`, `M.submenu`)
+- **Module:** `images/integrations/menu.lua` (`M.items`, `M.items_for_path`, `M.submenu`)
 - **Config:** `opts.menu.enable` (default `true`)
 
 ---

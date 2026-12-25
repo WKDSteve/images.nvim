@@ -26,8 +26,8 @@
 
 > Part of the [wkd](https://wkdsteve.github.io/wkd/) family — see this plugin's [page](https://wkdsteve.github.io/wkd/p/images/) on the site.
 
-images.nvim shows images in the terminal without leaving Neovim: hover a
-markdown link, double-click it, or paste a screenshot straight from the
+images.nvim shows images in the terminal without leaving Neovim: show what a
+markdown link under the cursor points at (a key or a double-click), or paste a screenshot straight from the
 clipboard into the document. It draws through the iTerm2 inline-image
 protocol (OSC 1337) instead of the Kitty graphics protocol the alternatives
 rely on, which is what makes it work on native Windows Neovim in WezTerm,
