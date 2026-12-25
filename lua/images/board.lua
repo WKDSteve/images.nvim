@@ -4,7 +4,7 @@
 --- `:Image gallery` puts pictures straight on the terminal, over the text, until the cursor moves. That needs a
 --- terminal that draws, and files. With a picture from the net among them, or in a terminal without pictures,
 --- `images.gallery` hands over to this window: the same grid (`images.gallery.layout`), each tile with its name
---- below it, and keys to choose one.
+--- below it, and keys to choose one. Where block graphics stand in, the title says so, and why.
 ---
 --- A tile for a picture from the net is its address until `<CR>` on it asks for the picture: opening the gallery,
 --- moving through it and resizing it send no request; `a` asks for all of them. Closing the window stops the downloads
@@ -239,12 +239,30 @@ local function show_all(board)
   end)
 end
 
+--- The title of the frame, in a window `width` cells wide: block graphics are named there, with what speaks against a
+--- picture, or somebody takes the coloured cells for a broken one.
+---@param count integer
+---@param blocks boolean
+---@param width integer
+---@return string
+local function title(count, blocks, width)
+  if not blocks then return (" %d pictures "):format(count) end
+  local why = require("images.terminal").capability(cfg().display.assume_supported).reason
+  local text = (" %d pictures, as block graphics: %s "):format(count, why or "this terminal cannot draw pictures")
+  return canvas.fit(text, width)
+end
+
 --- Give every tile its place in the window as it is now.
 ---@param board Images.Board
 ---@return nil
 local function arrange(board)
   local width, height = vim.api.nvim_win_get_width(board.win), vim.api.nvim_win_get_height(board.win)
   canvas.room(board.buf, height)
+  -- cut to the width, so it follows that too
+  if board.blocks then
+    local text = title(#board.tiles, true, width)
+    pcall(vim.api.nvim_win_set_config, board.win, { title = text, title_pos = "center" })
+  end
   local pictures = vim.tbl_map(function(tile)
     return tile.picture
   end, board.tiles)
@@ -470,7 +488,7 @@ function M.open(pictures, columns)
     width = width,
     height = height,
     modifiable = false,
-    title = (" %d pictures "):format(#pictures),
+    title = title(#pictures, blocks, width),
     title_pos = "center",
     footer = (" <CR> load or open   %sx stop loading   q close "):format(all),
     footer_pos = "right",

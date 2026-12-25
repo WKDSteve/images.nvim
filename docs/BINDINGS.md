@@ -166,8 +166,8 @@ next.
 ### Gallery window
 
 `:Image gallery` is a window only with pictures from the net among its images,
-or where block graphics stand in for them; its keys are fixed and bound in its
-own buffer.
+or where block graphics stand in for them (its title then says so, and why); its
+keys are fixed and bound in its own buffer.
 
 | Key | Description |
 | --- | --- |

@@ -138,7 +138,8 @@ Calling |images.setup()| is optional when using `opts`.
                         images in that range. With remote pictures, or as
                         block graphics, a window: `hjkl` choose, <CR> loads
                         or enlarges, `a` loads all, `x` stops loading, `q`
-                        closes.
+                        closes. With block graphics its title says so, and
+                        why the terminal gets no picture.
 
 :Image next             Jump to the next image link of the buffer and show it.
 :Image prev             Same, backwards. Both wrap around. The first call in a

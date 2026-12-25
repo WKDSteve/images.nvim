@@ -69,7 +69,8 @@ the image, the same technique `chafa`/`viu` use, rather than a brightness
 character ramp. Requires ImageMagick to read pixel data. The zen window, the
 gallery and the preview of `:Image pickers` draw the same blocks into their own
 window: sampled in the background, the old picture staying until the new one is
-ready, two samples at a time. `:Image redact` and `:Image compare` have no
+ready, two samples at a time. The title of the gallery window says that it
+shows block graphics, and why. `:Image redact` and `:Image compare` have no
 fallback and say so: what has to be blacked out, or differs, is not to be
 guessed from coloured cells.
 
