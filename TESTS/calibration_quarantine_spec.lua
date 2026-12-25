@@ -20,7 +20,27 @@ local function without_quarantine(fn)
   local name = "lib.nvim.fs.quarantine"
   local loaded, preload = package.loaded[name], package.preload[name]
   package.loaded[name] = nil
+  -- lib.nvim.fs.may_replace holds its own reference to it, so that one has to be loaded anew
+  local dependent = "lib.nvim.fs.may_replace"
+  local kept = package.loaded[dependent]
+  package.loaded[dependent] = nil
   package.preload[name] = function()
+    error("not there")
+  end
+  local ok, err = pcall(fn)
+  package.loaded[name], package.preload[name] = loaded, preload
+  package.loaded[dependent] = kept
+  assert(ok, err)
+end
+
+---Run `fn` with `require("lib.nvim.fs.may_replace")` answering `module`, or failing when it is nil (an older
+---lib.nvim).
+local function with_lib_may_replace(module, fn)
+  local name = "lib.nvim.fs.may_replace"
+  local loaded, preload = package.loaded[name], package.preload[name]
+  package.loaded[name] = nil
+  package.preload[name] = function()
+    if module then return module end
     error("not there")
   end
   local ok, err = pcall(fn)
@@ -77,6 +97,30 @@ return function(H)
   H.ok(calibration.save({ terminal_padding = { row = 1, col = 1 } }), "and saved over")
   H.eq(calibration.load(true).cell_aspect, 0.8, "with its values kept")
   H.eq(read(path .. ".corrupt"), nil, "and no copy of valid data")
+
+  -- lib.nvim.fs.may_replace decides whether the file may be written
+  local held = '{"cell_aspect":0.9}'
+  write(path, held)
+  with_lib_may_replace(function()
+    return false, nil, "lib says no"
+  end, function()
+    local ok, why = calibration.save({ cell_aspect = 1.0 })
+    H.falsy(ok, "lib.nvim.fs.may_replace is asked and obeyed")
+    H.contains(why or "", "lib says no", "with its reason")
+    H.eq(read(path), held, "the file stays as it is")
+  end)
+
+  -- an older lib.nvim copies nothing: a broken file stays, a healthy one is saved
+  with_lib_may_replace(nil, function()
+    write(path, "{ broken four")
+    calibration.load(true)
+    H.falsy(calibration.save({ cell_aspect = 1.1 }), "a broken file is not replaced without the lib check")
+    H.eq(read(path), "{ broken four", "and stays as it is")
+    H.eq(read(path .. ".corrupt"), nil, "with no copy made")
+    write(path, held)
+    calibration.load(true)
+    H.ok(calibration.save({ cell_aspect = 1.2 }), "a healthy file is still saved")
+  end)
 
   calibration.path = real_path
   calibration.load(true)
