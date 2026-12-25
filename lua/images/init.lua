@@ -49,6 +49,37 @@ local function kit()
   return ok and k or nil
 end
 
+--- Where the user is: the window, its buffer, the cursor and what the window shows.
+---@return table
+local function whereabouts()
+  vim.fn.winline() -- brings the first line up to date after a move that was not drawn yet
+  local win, view = vim.api.nvim_get_current_win(), vim.fn.winsaveview()
+  return {
+    win = win,
+    at = { win, vim.api.nvim_get_current_buf(), vim.api.nvim_win_get_cursor(win) },
+    view = {
+      { view.topline, view.topfill, view.leftcol, view.skipcol },
+      { vim.api.nvim_win_get_width(win), vim.api.nvim_win_get_height(win) },
+    },
+  }
+end
+
+--- Whether an event only reports late what had happened before the image was shown. Neovim reports a cursor movement
+--- and a scrolled window on the next pass of its main loop: the jump of `:Image next`, the way back out of a menu and
+--- the click that asked for the image all arrive when it is on the screen.
+---@param ev { event: string }
+---@param before table the `whereabouts` the image was shown at
+---@return boolean
+local function is_late_report(ev, before)
+  if ev.event == "CursorMoved" or ev.event == "CursorMovedI" then return vim.deep_equal(whereabouts().at, before.at) end
+  if ev.event ~= "WinScrolled" then return false end
+  for win in pairs(vim.v.event) do
+    if win ~= "all" and win ~= tostring(before.win) then return false end
+  end
+  local now = whereabouts()
+  return vim.v.event[tostring(before.win)] ~= nil and now.win == before.win and vim.deep_equal(now.view, before.view)
+end
+
 --- Register the autocmds that remove a displayed image again. Nothing happens
 --- for pinned images (`M.pin`). Closes an open hover float
 --- (`display.hover_mode = "float"`), otherwise the standard overlay — `M.pin`'s
@@ -59,7 +90,9 @@ local function arm_clear()
   if pinned then return end
   local events = cfg().display.clear_events
   if not events or #events == 0 then return end
+  local before = whereabouts()
   require("lib.nvim.bindings.autocmd").create(events, function(ev)
+    if is_late_report(ev, before) then return arm_clear() end
     -- The float of block characters takes the shape of its picture once ImageMagick has said the size (an SVG, a
     -- TIFF), and `WinScrolled` reports a new size too: that one is no reason to close it.
     if ev.event == "WinScrolled" and require("images.ascii").only_one_changed(vim.v.event) then return arm_clear() end
@@ -102,7 +135,9 @@ end
 ---@param rows integer
 ---@return integer
 local function row_below_cursor(rows)
-  local screen_row = vim.fn.screenrow()
+  -- asked by position: `screenrow()` still answers the old row when the cursor has just jumped
+  local row = vim.fn.screenpos(0, vim.fn.line("."), vim.fn.col(".")).row
+  local screen_row = row > 0 and row or vim.fn.screenrow()
   return math.max(1, math.min(screen_row + 1, vim.o.lines - rows - 1))
 end
 
@@ -388,6 +423,7 @@ function M.step(delta)
   -- the line outside the valid range.
   local line_count = vim.api.nvim_buf_line_count(buf)
   pcall(vim.api.nvim_win_set_cursor, 0, { math.min(target.lnum, line_count), 0 })
+  vim.cmd.redraw() -- first the text the jump scrolled to, then the image on top of it
   return M.show(target.path)
 end
 
