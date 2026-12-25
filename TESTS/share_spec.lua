@@ -402,6 +402,11 @@ return function(H)
     put(require("images.convert"), "to_pdf_multi", function(paths)
       pdf = paths
     end)
+    -- the file is only played: its first bytes are those of a photo
+    put(require("images.source"), "format", function(path)
+      looked(path)
+      return "png"
+    end)
     document()
     images.export_range(1, 3)
     quiet("export of a range")

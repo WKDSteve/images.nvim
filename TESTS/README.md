@@ -163,6 +163,7 @@ Everything else with real branching logic has an assertion-based spec.
 | `terminal.lua` | `terminal_draw_spec.lua`, `osc1337_sequence_spec.lua`, `pty_osc1337_spec.lua`, `capability_spec.lua` | Draw-call shaping, the OSC 1337 bytes (also read back from a real tmux terminal via `testing.pty`; n/a without tmux) and terminal-capability detection |
 | `source.lua` | `source_spec.lua` | Formats by their first bytes, the prefix in every argument list that only shows a picture; the second half with the real ImageMagick |
 | `svg.lua` | `svg_spec.lua` | Which references count as outside, what cannot be read; what is started by itself and what is asked, with a stand-in ImageMagick and then the real one |
+| `svg.lua` | `svg_write_spec.lua` | The same rule for the commands that write a file: every command by cursor, by path and typed, sets, pdfport, `images.convert` itself, the keys of the zen window; stand-in and real ImageMagick |
 | `testcard.lua` | `testcard_spec.lua` | Generated PNG correctness |
 | `viewport.lua` | `viewport_spec.lua` | Zoom around a fixed point, the zoom floor and ceiling, pan/drag clamping, the picture box (inset + letterbox) a cell is measured against, cell selection → source rectangle |
 | `.testing.lua` | `testing_config_spec.lua` | Every guard of the runner stays at `"error"` (a loosened guard would let a deprecated API through unnoticed) |

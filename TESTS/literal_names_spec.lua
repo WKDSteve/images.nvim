@@ -90,7 +90,7 @@ return function(H)
       for name in vim.fs.dir(docs) do
         if name:find("%.%w+$") then vim.uv.fs_unlink(docs .. "/" .. name) end
       end
-      H.write(LITERAL .. ".png", "literal")
+      H.write(LITERAL .. ".png", "GIF89a literal")
       H.write(OTHER .. ".png", "other")
       said = {}
     end
@@ -177,7 +177,7 @@ return function(H)
     H.eq(resolve.typed_path("$IMAGES_SPEC_TWICE.png"), LITERAL .. ".png", "what a variable holds is not expanded again")
     vim.uv.fs_unlink(LITERAL .. ".png")
     H.eq(resolve.typed_path("$IMAGES_SPEC_NAME.png"), OTHER .. ".png", "without that file the variable is expanded")
-    H.write(LITERAL .. ".png", "literal")
+    H.write(LITERAL .. ".png", "GIF89a literal")
     require("images.bindings.usrcmds").register(require("images.config").setup({ command = "ImageLiteral" }))
     local replaced = {}
     local real = images.replace

@@ -305,6 +305,54 @@ function M.held(path)
   return why
 end
 
+--- Why a file whose first bytes are those of no known picture is not to be read for a new file without a question.
+--- An SVG is told by its text here, whatever it is called: that is how ImageMagick tells it.
+---@param path string absolute path
+---@return string|nil why nil: an SVG that stands on its own, a yes for this version of the file, or no file at all
+function M.held_to_write(path)
+  local key = key_of(path)
+  if not key or agreed[key] then return nil end
+  if M.is_svg(path) then return M.held(path) end
+  local fd = io.open(path, "rb")
+  local head = fd and fd:read(256) or ""
+  if fd then fd:close() end
+  if head:gsub("^\239\187\191", ""):find("^%s*<") then return M.held(path) end
+  return require("images.source").UNKNOWN
+end
+
+--- Ask about files, "No" being the default, and call `go` after a yes that still fits: every file as it was.
+---@param question string
+---@param yes string label of the yes
+---@param title string
+---@param failed string what the messages begin with ("not shown")
+---@param why string the reason in the message when nobody can be asked
+---@param paths string[] files that are there
+---@param go fun(): any
+---@return boolean asked false when nobody can be asked
+local function ask(question, yes, title, failed, why, paths, go)
+  local keys = vim.tbl_map(key_of, paths)
+  local shown = vim.fn.strtrans(paths[1])
+  local notify = require("lib.nvim.notify").create("[images]")
+  local ok_dialog, dialog = pcall(require, "lib.nvim.ui.dialog")
+  if #vim.api.nvim_list_uis() == 0 or not (ok_dialog and dialog.yesno) then
+    notify.warn(("%s, nobody can be asked: %s\n%s"):format(failed, why, shown))
+    return false
+  end
+  dialog.yesno(question, yes, function(answer)
+    if answer ~= true then return end
+    for i, path in ipairs(paths) do
+      if key_of(path) ~= keys[i] then
+        return notify.warn(("%s, the file has changed meanwhile: %s"):format(failed, vim.fn.strtrans(path)))
+      end
+    end
+    for _, key in ipairs(keys) do
+      agreed[key] = true
+    end
+    go()
+  end, { unprompted = true, kind = "warn", title = title })
+  return true
+end
+
 --- For a command of the user that shows the picture at `path`: call `go` when nothing speaks against it, or after a
 --- yes. "No" is the default.
 ---@param path string absolute path of any picture
@@ -323,22 +371,57 @@ function M.admit(path, typed, go)
   -- converted before: a terminal is sent that PNG
   if require("images.convert").converted(path) and not require("images.ascii").wanted() then return go() end
 
-  local notify = require("lib.nvim.notify").create("[images]")
-  local shown = vim.fn.strtrans(path)
-  local ok_dialog, dialog = pcall(require, "lib.nvim.ui.dialog")
-  if #vim.api.nvim_list_uis() == 0 or not (ok_dialog and dialog.yesno) then
-    notify.warn(("not shown, nobody can be asked: %s\n%s"):format(why, shown))
-    return false
-  end
   local reason = why == M.OUTSIDE and "This SVG refers to something outside itself, which may be looked at:"
     or "This SVG cannot be checked for references to other files, which may be looked at:"
-  dialog.yesno(("%s\n%s\nConvert and show it?"):format(reason, shown), "show it", function(answer)
-    if answer ~= true then return end
-    if key_of(path) ~= key then return notify.warn("not shown, the file has changed meanwhile: " .. shown) end
-    agreed[key] = true
-    go()
-  end, { unprompted = true, kind = "warn", title = "SVG with references" })
-  return true
+  return ask(
+    ("%s\n%s\nConvert and show it?"):format(reason, vim.fn.strtrans(path)),
+    "show it",
+    "SVG with references",
+    "not shown",
+    tostring(why),
+    { path },
+    go
+  )
+end
+
+--- For a command of the user that makes a new file of the pictures at `paths`: call `go` when nothing speaks against
+--- reading them, or after a yes. Nothing is written before that, and after a No nothing at all.
+---@param paths string[] absolute paths
+---@param typed boolean|nil the user gave the command this very name: that is the yes
+---@param go fun(): any
+---@return any result what `go` returned; true while the question is open, false when nobody can be asked
+function M.admit_write(paths, typed, go)
+  if not require("images.proc").has_magick() and not require("images.convert").pdfport() then return go() end
+  local held, why = {}, nil ---@type string[], string|nil
+  for _, path in ipairs(paths) do
+    local input, reason = require("images.source").to_write(path)
+    if not input then
+      held[#held + 1] = path
+      why = why or reason
+    end
+  end
+  if #held == 0 then return go() end
+  if typed then
+    for _, path in ipairs(held) do
+      agreed[key_of(path) or path] = true
+    end
+    return go()
+  end
+  local reasons = {
+    [M.OUTSIDE] = "This SVG refers to something outside itself, which may be looked at:",
+    [M.UNCLEAR] = "This SVG cannot be checked for references to other files, which may be looked at:",
+  }
+  local reason = reasons[why] or "This is no picture known by its first bytes, ImageMagick decides how to read it:"
+  local more = #held > 1 and ("\nand %d more like this"):format(#held - 1) or ""
+  return ask(
+    ("%s\n%s%s\nRead it and write the new file?"):format(reason, vim.fn.strtrans(held[1]), more),
+    "go on",
+    "Not read unasked",
+    "nothing written",
+    tostring(why),
+    held,
+    go
+  )
 end
 
 return M

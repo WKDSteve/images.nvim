@@ -233,7 +233,7 @@ function M.open(path)
     px, info_err = require("images.info").collect(target)
   end
   if not px or not px.width or not px.height then
-    notify().error(info_err or "cannot determine the image dimensions")
+    notify().error(info_err or (px and px.unasked) or "cannot determine the image dimensions")
     return false
   end
 

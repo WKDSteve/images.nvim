@@ -418,7 +418,7 @@ return function(H)
     local bad = root .. "/bad.jpg"
     local target = root .. "/bad.png"
     local bf = assert(io.open(bad, "wb"))
-    bf:write("this is not an image")
+    bf:write("GIF89a, and then this is not an image")
     bf:close()
     local tf = assert(io.open(target, "wb"))
     tf:write("precious original")

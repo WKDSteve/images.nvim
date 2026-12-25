@@ -310,6 +310,10 @@ Copy in another format, same stem, `<Tab>`-completed from `extensions`.
 `:Image convert pdf` takes the same route as `:Image export`. Needs
 ImageMagick.
 
+A drawing that names other files, and a file ImageMagick would have to guess about, is read by `scale`, `optimise`,
+`convert` and `export` only after a question; with `path` typed there is none
+([why](troubleshooting.md#an-svg-is-not-shown-by-itself)).
+
 ### `:Image export [path]`
 
 Export as PDF next to the source. Routes through

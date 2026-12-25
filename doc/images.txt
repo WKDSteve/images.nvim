@@ -1112,9 +1112,9 @@ An .svg is "not shown: this SVG refers to something outside itself" ~
     own parts and raster pictures it carries inside; one with a DOCTYPE
     other than the plain ones of the W3C for SVG 1.0 and 1.1, and
     one that cannot be checked (.svgz, UTF-16, over 8 MB), is left alone too.
-    `:Image show`, `zen`, `draw` and `ocr` ask first; with the name of the
-    file typed they do not ask. A yes holds until the file changes or Neovim
-    ends.
+    `:Image show`, `zen`, `draw`, `ocr`, `export`, `scale`, `optimise` and
+    `convert` ask first; with the name of the file typed they do not ask. A
+    yes holds until the file changes or Neovim ends.
 
 A URL says "remote images are disabled" ~
     Expected: `display.remote.enabled` defaults to false, on purpose (see

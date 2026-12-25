@@ -122,7 +122,7 @@ return function(H)
     local saved_ocr = vim.deepcopy(config.get().ocr)
 
     local input = vim.fn.tempname() .. ".png"
-    H.write(input, "not really a png; the processes are stubbed")
+    H.write(input, "GIF89a not really; the processes are stubbed")
 
     local calls, magick_fails, magick_present = {}, false, true
     ---@diagnostic disable-next-line: duplicate-set-field
@@ -198,7 +198,7 @@ return function(H)
       go(nil)
       H.eq(#calls, 2, "upscale: magick, then tesseract")
       H.eq(calls[1][1], "magick", "upscale: magick runs first")
-      H.eq(calls[1][2], input .. "[0]", "…on the original's first frame only")
+      H.eq(calls[1][2], "gif:" .. input .. "[0]", "…on the original's first frame only")
       H.eq(calls[1][3], "-resize", "…with -resize")
       H.eq(calls[1][4], "200%", "…by 200% for upscale = true")
       local copy = calls[1][5]

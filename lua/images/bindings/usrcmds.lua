@@ -282,7 +282,11 @@ function M.register(cfg)
             require("images").export_range(ctx.range.line1, ctx.range.line2, ctx.flags.out)
             return
           end
-          require("images").export(expanded_once(ctx.args.path), ctx.flags.out, { yes = ctx.flags.yes })
+          require("images").export(
+            expanded_once(ctx.args.path),
+            ctx.flags.out,
+            { yes = ctx.flags.yes, typed = ctx.args.path ~= nil }
+          )
         end,
       },
 
@@ -304,7 +308,7 @@ function M.register(cfg)
         },
         desc = "Write a resized copy next to the source (photo.png -> photo.scaled.png); needs ImageMagick",
         run = function(ctx)
-          require("images").scale(ctx.args.size, expanded_once(ctx.args.path))
+          require("images").scale(ctx.args.size, expanded_once(ctx.args.path), { typed = ctx.args.path ~= nil })
         end,
       },
 
@@ -321,7 +325,7 @@ function M.register(cfg)
         },
         desc = "Write a smaller copy next to the source: metadata stripped, best compression (photo.png -> photo.optimised.png); needs ImageMagick",
         run = function(ctx)
-          require("images").optimise(expanded_once(ctx.args.path), { quality = ctx.flags.quality })
+          require("images").optimise(expanded_once(ctx.args.path), { quality = ctx.flags.quality, typed = ctx.args.path ~= nil })
         end,
       },
 
@@ -341,7 +345,7 @@ function M.register(cfg)
         },
         desc = "Write a copy in another format, same stem (photo.jpg -> photo.png); `pdf` takes the same route as :Image export",
         run = function(ctx)
-          require("images").convert(ctx.args.format, expanded_once(ctx.args.path))
+          require("images").convert(ctx.args.format, expanded_once(ctx.args.path), { typed = ctx.args.path ~= nil })
         end,
       },
 
