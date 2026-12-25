@@ -434,8 +434,8 @@ picture known by its first bytes, and no `.svg`, is not given to ImageMagick the
 (MVG, MSL, PostScript, PDF) are among them.
 
 The limits sit right after the `magick` binary name in every argument list. They are an addition to the system's
-`policy.xml`, not a replacement. SVG input is still read with ImageMagick's normal delegates (see the decision note in
-the vault task `images.nvim/sync-subprocess-timeouts`).
+`policy.xml`, not a replacement. An SVG goes through whatever SVG reader ImageMagick has, and is therefore converted
+unasked only when it refers to nothing but itself: see [troubleshooting](troubleshooting.md#an-svg-is-not-shown-by-itself).
 
 ## export
 

@@ -219,6 +219,9 @@ end
 function M.open(path, display)
   if not M.available() then return false, "the ASCII fallback requires ImageMagick (`magick` not found)" end
   if not vim.uv.fs_stat(path) then return false, "file not found: " .. path end
+  -- before the window opens, which would only close again
+  local input, unasked = require("images.source").input(path)
+  if not input then return false, unasked end
 
   -- The header, not `images.info.collect` (a blocking `magick identify`):
   -- the same number by a route without a process, as images.zen does.

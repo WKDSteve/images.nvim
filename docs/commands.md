@@ -40,6 +40,9 @@ cursor resolver, then Vim's own `<cfile>`.
 Show the image under the cursor, or `path`. With
 `display.remote.enabled = true`, `path` may be an `http(s)` URL.
 
+An SVG that refers to other files is shown after a question; with `path` typed there is none
+([why](troubleshooting.md#an-svg-is-not-shown-by-itself)).
+
 ```vim
 :Image                     " the link under the cursor
 :Image show ./diagram.png

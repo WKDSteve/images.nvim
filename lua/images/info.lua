@@ -112,6 +112,17 @@ local function finish(info, key, res)
     end
   end
 
+  -- An SVG left alone may have been converted before; and a yes may still come, so that answer is not kept.
+  if info.unasked then
+    local convert = require("images.convert")
+    local png = convert.is_svg(info.path) and convert.converted(info.path)
+    local px = png and require("images.pixels").read(png)
+    if px then
+      info.width, info.height = px.width, px.height
+    end
+    return info
+  end
+
   cache.set(key, info)
   return info
 end

@@ -7,7 +7,8 @@
 ---
 ---   * the format is read from the first bytes, here, and handed on as a prefix (`png:/a.png`): ImageMagick then reads
 ---     the file as that and as nothing else;
----   * a file that starts like no picture known here starts no process, unless it is an SVG by its name.
+---   * a file that starts like no picture known here starts no process, unless it is an SVG by its name;
+---   * and an SVG only when it refers to nothing but itself, or the user agreed (`images.svg`).
 ---
 --- The formats below hold pixels only. Containers that can name other files (MVG, MSL, PostScript, PDF, MPC, ...) are
 --- left out on purpose.
@@ -16,9 +17,6 @@ local M = {}
 
 --- Why a file was not given to ImageMagick. Fixed texts, so that `M.report` knows them.
 M.UNKNOWN = "not a picture format known by its first bytes, so ImageMagick is not started for it"
-
----@type table<string, true>
-local QUIET = { [M.UNKNOWN] = true }
 
 --- How many bytes are read: a PICT says what it is behind the first 512.
 local HEAD = 526
@@ -180,7 +178,12 @@ end
 function M.input(path)
   local format = M.format(path)
   if format then return format .. ":" .. path end
-  if extension(path) == "svg" then return "svg:" .. path end
+  local svg = require("images.svg")
+  if svg.is_svg(path) then
+    local why = svg.held(path)
+    if why then return nil, why end
+    return "svg:" .. path
+  end
   -- A file that is gone is for ImageMagick, or whoever asked first, to report.
   if not vim.uv.fs_stat(path) then return path end
   return nil, M.UNKNOWN
@@ -191,7 +194,8 @@ end
 ---@param why string
 ---@return nil
 function M.report(notify, why)
-  if QUIET[why] then return notify.info("not shown: " .. why) end
+  local svg = require("images.svg")
+  if why == M.UNKNOWN or why == svg.OUTSIDE or why == svg.UNCLEAR then return notify.info("not shown: " .. why) end
   notify.error(why)
 end
 

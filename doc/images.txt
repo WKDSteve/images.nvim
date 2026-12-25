@@ -1106,6 +1106,15 @@ An .svg says "ImageMagick (`magick` not found)" ~
     `convert` and `identify` of version 6 do as well) — WezTerm cannot
     decode SVG itself, so there is no fallback for this one format.
 
+An .svg is "not shown: this SVG refers to something outside itself" ~
+    An SVG can name other files, and what converts it may look at them. By
+    itself images.nvim converts only an SVG that refers to nothing but its
+    own parts and raster pictures it carries inside; one with a DOCTYPE, and
+    one that cannot be checked (.svgz, UTF-16, over 8 MB), is left alone too.
+    `:Image show`, `zen`, `draw` and `ocr` ask first; with the name of the
+    file typed they do not ask. A yes holds until the file changes or Neovim
+    ends.
+
 A URL says "remote images are disabled" ~
     Expected: `display.remote.enabled` defaults to false, on purpose (see
     |images-remote-config|). Set it to true to allow the download.

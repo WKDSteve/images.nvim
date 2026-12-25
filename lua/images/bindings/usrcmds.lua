@@ -112,7 +112,7 @@ function M.register(cfg)
         run = function(ctx)
           local images = require("images")
           if ctx.args.path then
-            images.show(expanded_once(ctx.args.path))
+            images.show(expanded_once(ctx.args.path), { typed = true })
           else
             images.hover()
           end
@@ -377,7 +377,10 @@ function M.register(cfg)
             end
             upscale = n
           end
-          require("images").ocr(expanded_once(ctx.args.path), { lang = ctx.flags.lang, upscale = upscale })
+          require("images").ocr(
+            expanded_once(ctx.args.path),
+            { lang = ctx.flags.lang, upscale = upscale, typed = ctx.args.path ~= nil }
+          )
         end,
       },
 
@@ -501,7 +504,7 @@ function M.register(cfg)
         args = { { name = "path", type = "IMAGE_TARGET", optional = true } },
         desc = "Show an image large, in a window with zoom, selection and paging; a URL too",
         run = function(ctx)
-          require("images").zen(expanded_once(ctx.args.path))
+          require("images").zen(expanded_once(ctx.args.path), { typed = ctx.args.path ~= nil })
         end,
       },
 
@@ -519,7 +522,7 @@ function M.register(cfg)
         },
         desc = "Draw an image at a named position in the current window (without a path: the one under the cursor)",
         run = function(ctx)
-          require("images").draw(nil, ctx.args.position, expanded_once(ctx.args.path))
+          require("images").draw(nil, ctx.args.position, expanded_once(ctx.args.path), nil, ctx.args.path ~= nil)
         end,
       },
 
