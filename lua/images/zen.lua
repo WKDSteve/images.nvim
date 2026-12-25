@@ -415,6 +415,11 @@ local function draw(view, path)
     skip_if = function()
       return not alive(view) or view.help ~= nil or view.hidden == true or view.origin ~= origin
     end,
+    on_wait = function(waiting)
+      if not alive(view) then return end
+      if waiting then return note(view, { "drawing …" }) end
+      vim.api.nvim_buf_clear_namespace(view.buf, NOTE_NS, 0, -1)
+    end,
     on_done = function(ok, err)
       if view.queued == path then view.queued = nil end
       drawn(view, ok, err)

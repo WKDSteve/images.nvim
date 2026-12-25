@@ -291,14 +291,75 @@ end
 ---@field padding { row: integer?, col: integer? }|nil cell offset instead of `display.terminal_padding`; for callers trying values out without changing the configuration
 ---@field keep boolean|nil do not remove other pictures first (several windows showing one each)
 ---@field on_done fun(ok: boolean, err: string|nil)|nil runs exactly once in every case — synchronously for `defer = false` (or when `target` cannot be resolved at all), otherwise as soon as the deferred draw attempt has settled
----@field skip_if fun(): boolean|nil asked when a deferred draw is about to run; `true` drops it (`on_done(true)`: nothing went wrong, it is no longer wanted). For a caller whose window may have been covered between the request and the tick it runs in
+---@field on_wait fun(waiting: boolean)|nil `true` when the file has to be converted first (an SVG), `false` right before it is drawn or given up; both only then. For a note in the empty window
+---@field skip_if fun(): boolean|nil asked when a deferred draw, or one that had to wait, is about to run; `true` drops it (`on_done(true)`: nothing went wrong, it is no longer wanted). For a caller whose window may have been covered between the request and the tick it runs in
+
+--- The draw a window still waits for: the picture last asked for is the one it gets.
+---@type table<integer, { cancel: fun() }>
+local pending = {}
+
+--- Draw now, or once an SVG is converted -- if the window still shows the same buffer then, on this tab page, and nobody
+--- has asked it for another picture or cleared the screen. `opts.on_done` runs once in every case.
+---@param winid integer
+---@param position string
+---@param file string
+---@param opts Images.Anchor.Opts
+---@return boolean ok
+---@return string|nil err
+local function draw_ready(winid, position, file, opts)
+  local function settle(ok, err)
+    if opts.on_done then opts.on_done(ok, err) end
+    return ok, err
+  end
+  local function draw()
+    return settle(draw_now(winid, position, file, opts.scale, opts.inset, opts.padding, opts.keep))
+  end
+  if pending[winid] then pending[winid].cancel() end
+
+  local drawable = require("images.drawable")
+  if not vim.api.nvim_win_is_valid(winid) or drawable.ready(file) then return draw() end
+
+  -- the picture that is there is not the one asked for
+  if not opts.keep then require("images.terminal").clear() end
+  local buf = vim.api.nvim_win_get_buf(winid)
+  local me = {}
+  --- The note goes at once, also when another picture is asked for: what comes next writes its own.
+  local function leave()
+    if pending[winid] ~= me then return end
+    pending[winid] = nil
+    if opts.on_wait then opts.on_wait(false) end
+  end
+  if opts.on_wait then opts.on_wait(true) end
+  local wait = drawable.wait(file, {
+    still = function()
+      return vim.api.nvim_win_is_valid(winid) and vim.api.nvim_win_get_buf(winid) == buf
+    end,
+    go = function(err)
+      leave()
+      local here = vim.api.nvim_win_get_tabpage(winid) == vim.api.nvim_get_current_tabpage()
+      if not here or (opts.skip_if and opts.skip_if()) then return settle(true) end
+      if err then return settle(false, err) end
+      draw()
+    end,
+    gone = function()
+      leave()
+      settle(true)
+    end,
+  })
+  function me.cancel()
+    leave()
+    wait.cancel()
+  end
+  pending[winid] = me
+  return true
+end
 
 --- Draw an image into `target` at `position`.
 ---@param target integer|nil window or buffer handle; nil/0 = current window
 ---@param position string see `images.scale.POSITIONS`
 ---@param file string absolute path
 ---@param opts Images.Anchor.Opts|nil
----@return boolean ok for `defer = true`: whether the call was accepted, not whether anything was drawn yet
+---@return boolean ok for `defer = true`, and for an SVG that is converted first: whether the call was accepted, not whether anything was drawn yet
 ---@return string|nil err
 function M.draw(target, position, file, opts)
   opts = opts or {}
@@ -318,15 +379,12 @@ function M.draw(target, position, file, opts)
         if opts.on_done then opts.on_done(true, nil) end
         return
       end
-      local ok, err = draw_now(winid, position, file, opts.scale, opts.inset, opts.padding, opts.keep)
-      if opts.on_done then opts.on_done(ok, err) end
+      draw_ready(winid, position, file, opts)
     end)
     return true
   end
 
-  local ok, err = draw_now(winid, position, file, opts.scale, opts.inset, opts.padding, opts.keep)
-  if opts.on_done then opts.on_done(ok, err) end
-  return ok, err
+  return draw_ready(winid, position, file, opts)
 end
 
 return M

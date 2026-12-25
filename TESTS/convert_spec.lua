@@ -73,6 +73,19 @@ return function(H)
   H.ok(png3 ~= nil, "reconverting after a change yields a path")
   H.ok(png3 ~= png, "…but under a different cache name than before")
 
+  -- ── The same in the background ───────────────────────────────────────────
+  vim.uv.fs_utime(svg_path, future + 2, future + 2)
+  local later, later_err
+  convert.to_png_async(svg_path, function(out, why)
+    later, later_err = out, why or ""
+  end)
+  H.eq(later_err, nil, "the caller goes on before there is an answer")
+  vim.wait(20000, function()
+    return later_err ~= nil
+  end, 10)
+  H.ok(later and later ~= png3 and vim.uv.fs_stat(later) ~= nil, "the picture comes later: " .. tostring(later_err))
+  H.eq(convert.to_png(svg_path), later, "…and is the one a caller in a hurry finds in the cache")
+
   -- `to_pdf` and `redact` are asynchronous: both hand their result to
   -- `on_done` and their return values are nil on every path that actually
   -- starts a conversion. Asserting on the return value tested nil against nil

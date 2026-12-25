@@ -259,7 +259,18 @@ return function(H)
         return convert.to_png(path)
       end,
       draw = function(path)
-        return images.draw(0, "full", path)
+        local settled = false
+        images.draw(0, "full", path, {
+          on_done = function()
+            settled = true
+          end,
+        })
+        H.ok(
+          vim.wait(500, function() -- converted in the background
+            return settled
+          end, 5),
+          "the draw has an outcome"
+        )
       end,
     }
     for name, place in vim.spairs(places) do
@@ -302,6 +313,7 @@ return function(H)
       command()
       H.eq(#asked, 1, name .. " under the cursor: asks")
       H.contains(asked[1], path, name .. ": ... and names the file")
+      vim.wait(20) -- it would start in the background
       H.eq(#started, 0, name .. ": No starts nothing")
       reset(true)
       command()
@@ -342,6 +354,7 @@ return function(H)
       images.show(path)
       H.write(path, HELD .. "<!-- another -->")
       late(true)
+      vim.wait(20) -- it would start in the background
       H.eq(#started, 0, "a yes is for the file that was asked about")
       H.ok(
         vim.iter(said):any(function(line)

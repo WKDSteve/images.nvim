@@ -22,6 +22,7 @@ local canvas = require("images.canvas")
 ---@field net Images.Remote.Net|nil the address, while it is not loaded
 ---@field broken string|nil why the file cannot be shown
 ---@field info Images.Info|false|nil what ImageMagick says of a file whose header has no size (an SVG); false: nothing
+---@field wait Images.Drawable.Wait|nil it is being converted
 ---@field place Images.Placement|nil where it sits in the window, 0-based; nil without room
 ---@field canvas Images.Canvas
 ---@field text integer namespace of what is written in it
@@ -195,6 +196,21 @@ function show_tile(board, tile)
     if not tile.canvas.shown then write(board, tile, { "drawing …" }) end
     if shapeless(tile) then return ask_shapes(board) end
     return tile.canvas:paint(path, picture_box(tile), settled)
+  end
+  local drawable = require("images.drawable")
+  if tile.wait then tile.wait.cancel() end
+  if not drawable.ready(path) then
+    write(board, tile, { "drawing …" })
+    tile.wait = drawable.wait(path, {
+      still = function()
+        return alive(board)
+      end,
+      go = function(err)
+        if err then return settled(false, err) end
+        if visible(board) then show_tile(board, tile) end
+      end,
+    })
+    return
   end
   -- The text goes first: whatever Neovim writes into the cells afterwards takes the picture away again.
   vim.api.nvim_buf_clear_namespace(board.buf, tile.text, 0, -1)

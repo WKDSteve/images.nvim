@@ -9,6 +9,7 @@
 return function(H)
   local zen, info, config = require("images.zen"), require("images.info"), require("images.config")
   local terminal, blocks, proc = require("images.terminal"), require("images.blocks"), require("images.proc")
+  local drawable = require("images.drawable")
   local real = {
     collect = info.collect,
     collect_async = info.collect_async,
@@ -19,6 +20,7 @@ return function(H)
     available = blocks.available,
     sample = blocks.sample_file,
     has_magick = proc.has_magick,
+    ready = drawable.ready,
   }
   local asked, drawn, samples = {}, {}, {}
 
@@ -35,6 +37,9 @@ return function(H)
   end)
 
   proc.has_magick = function()
+    return true
+  end
+  drawable.ready = function() -- converted before; what happens otherwise: svg_background_spec.lua
     return true
   end
   info.collect = function()
@@ -170,6 +175,7 @@ return function(H)
   zen.close()
   info.collect, info.collect_async, info.known = real.collect, real.collect_async, real.known
   terminal.draw, terminal.available, terminal.capability = real.draw, real.can_draw, real.capability
+  drawable.ready = real.ready
   blocks.available, blocks.sample_file, proc.has_magick = real.available, real.sample, real.has_magick
   require("images.guard").reset()
   config.setup(nil)

@@ -99,34 +99,46 @@ function M.converted(path)
   return out and vim.uv.fs_stat(out) and out or nil
 end
 
---- Convert SVG to PNG, cached by source path plus modification time.
---- What is in the cache is served as it is, also for an SVG that would not be converted unasked today: it is a PNG, and
---- showing it looks at nothing else.
----@param path string absolute path to a .svg file
----@return string|nil png_path
+--- What there is to do for the PNG of an SVG: nothing when it is in the cache. Whether ImageMagick may be given the file
+--- is decided here (`images.source`), so the process has to start in the same tick.
+---@param path string
+---@return string|nil out the cache entry, nil when there will be none
+---@return string|nil input what to hand to ImageMagick; nil together with `out` when the entry is there
 ---@return string|nil err
-function M.to_png(path)
-  if not require("images.proc").has_magick() then return nil, "SVG requires ImageMagick (`magick` not found)" end
+local function begin(path)
+  if not require("images.proc").has_magick() then return nil, nil, "SVG requires ImageMagick (`magick` not found)" end
 
   local stat = vim.uv.fs_stat(path)
-  if not stat then return nil, "file not found: " .. path end
+  if not stat then return nil, nil, "file not found: " .. path end
 
   local out = cache_entry(path, stat)
-
   if vim.uv.fs_stat(out) then
     require("images.cache").touch(out)
     return out
   end
 
   local input, why = require("images.source").input(path)
-  if not input then return nil, why end
+  if not input then return nil, nil, why end
+  return out, input
+end
 
-  -- -background none: a transparent background rather than a guessed
-  -- white/black that would look wrong on a coloured terminal background.
-  -- Into a temp name first: an entry that exists is served for good, so it must
-  -- not appear before it is complete.
-  local tmp = unfinished(out)
-  local result, timed_out = require("images.proc").sync({ "magick", input, "-background", "none", tmp }, { text = true })
+--- `-background none`: a transparent background rather than a guessed white/black that would look wrong on a coloured
+--- terminal background.
+---@param input string
+---@param tmp string
+---@return string[]
+local function svg_argv(input, tmp)
+  return { "magick", input, "-background", "none", tmp }
+end
+
+--- Make the finished picture at `tmp` the cache entry `out`, or say why there is none.
+---@param tmp string
+---@param out string
+---@param result vim.SystemCompleted
+---@param timed_out boolean
+---@return string|nil png_path
+---@return string|nil err
+local function store(tmp, out, result, timed_out)
   if timed_out then
     pcall(vim.uv.fs_unlink, tmp)
     return nil, "conversion timed out (process.timeout_ms)"
@@ -141,6 +153,168 @@ function M.to_png(path)
     return nil, "could not store the converted picture"
   end
   return out
+end
+
+--- Convert SVG to PNG, cached by source path plus modification time. Holds the editor until it is done: for a caller
+--- that needs the file at once. Whoever shows a picture goes through `images.drawable`.
+--- What is in the cache is served as it is, also for an SVG that would not be converted unasked today: it is a PNG, and
+--- showing it looks at nothing else.
+---@param path string absolute path to a .svg file
+---@return string|nil png_path
+---@return string|nil err
+function M.to_png(path)
+  local out, input, err = begin(path)
+  if not (out and input) then return out, err end
+  -- Into a temp name first: an entry that exists is served for good, so it must
+  -- not appear before it is complete.
+  local tmp = unfinished(out)
+  return store(tmp, out, require("images.proc").sync(svg_argv(input, tmp), { text = true }))
+end
+
+--- How many SVGs are converted at the same time; a gallery of them is not to start a process for each.
+M.MAX_RUNNING = 2
+--- How long a conversion nobody waits for any more goes on (ms): a view that draws again gives up its wait and asks anew.
+M.LINGER_MS = 200
+--- How often an SVG that changes while it is converted is begun again.
+M.TRIES = 3
+
+---@class Images.Convert.Handle
+---@field cancel fun() no longer wait: `on_done` is not called any more
+
+---@class Images.Convert.Job
+---@field path string
+---@field waiters { on_done: fun(png: string|nil, err: string|nil) }[]
+---@field tries integer
+---@field stopped boolean
+---@field tmp string|nil the unfinished picture
+---@field proc vim.SystemObj|nil
+
+--- The conversions that run or wait for their turn, by SVG. A second call for the same one waits for the first.
+---@type table<string, Images.Convert.Job>
+local jobs = {}
+---@type Images.Convert.Job[]
+local queue = {}
+local running = 0
+
+---@param job Images.Convert.Job
+---@param png string|nil
+---@param err string|nil
+---@return nil
+local function answer(job, png, err)
+  if jobs[job.path] == job then jobs[job.path] = nil end
+  local waiters, raised = job.waiters, nil
+  job.waiters = {}
+  for _, waiter in ipairs(waiters) do
+    local ok, why = pcall(waiter.on_done, png, err)
+    if not ok then raised = raised or why end
+  end
+  -- later, so that the conversions behind this one still get their turn
+  if raised then vim.schedule(function()
+    error(raised, 0)
+  end) end
+end
+
+--- End `job` through its own handle and leave nothing of it.
+---@param job Images.Convert.Job
+---@param at_exit boolean|nil nothing runs any more when the process has gone: wait for that
+---@return nil
+local function stop(job, at_exit)
+  job.stopped = true
+  if jobs[job.path] == job then jobs[job.path] = nil end
+  local proc = job.proc
+  if proc then pcall(proc.kill, proc, 9) end
+  -- until then it may write, and Windows does not delete a file it holds
+  if proc and at_exit then pcall(proc.wait, proc, 500) end
+  if job.tmp then pcall(vim.uv.fs_unlink, job.tmp) end
+end
+
+local next_job
+
+---@param job Images.Convert.Job
+---@return nil
+local function run(job)
+  local out, input, err = begin(job.path)
+  if not (out and input) then return answer(job, out, err) end
+  running = running + 1
+  local tmp = unfinished(out)
+  job.tmp = tmp
+  job.proc = require("images.proc").async(svg_argv(input, tmp), { text = true }, function(result)
+    vim.schedule(function()
+      running = running - 1
+      job.proc = nil
+      if job.stopped then
+        pcall(vim.uv.fs_unlink, tmp)
+        return next_job()
+      end
+      -- Only the version that was looked at above counts: what was written since is looked at anew.
+      local stat = vim.uv.fs_stat(job.path)
+      if not stat or cache_entry(job.path, stat) ~= out then
+        pcall(vim.uv.fs_unlink, tmp)
+        job.tries = job.tries + 1
+        if job.tries < M.TRIES then
+          table.insert(queue, 1, job)
+        else
+          vim.schedule(next_job)
+          return answer(job, nil, "the file changes while it is converted")
+        end
+        return next_job()
+      end
+      vim.schedule(next_job)
+      answer(job, store(tmp, out, result, result.code == 124))
+    end)
+  end)
+end
+
+function next_job()
+  while running < M.MAX_RUNNING and queue[1] do
+    local job = table.remove(queue, 1)
+    if not job.stopped then run(job) end
+  end
+end
+
+--- A conversion still running when Neovim ends would go on and leave its unfinished file in the cache.
+local exit_armed = false
+local function arm_exit()
+  if exit_armed then return end
+  exit_armed = true
+  local autocmd = require("lib.nvim.bindings.autocmd")
+  autocmd.create("VimLeavePre", function()
+    for _, job in pairs(jobs) do
+      stop(job, true)
+    end
+  end, {
+    group = autocmd.group("images.convert", true),
+    desc = "images.convert: stop running conversions at exit",
+  })
+end
+
+--- `to_png` without holding the editor. `on_done` runs on the main loop, once, never before this returns.
+---@param path string absolute path to a .svg file
+---@param on_done fun(png: string|nil, err: string|nil)
+---@return Images.Convert.Handle
+function M.to_png_async(path, on_done)
+  local waiter = { on_done = on_done }
+  local job = jobs[path]
+  if job then
+    job.waiters[#job.waiters + 1] = waiter
+  else
+    job = { path = path, waiters = { waiter }, tries = 0, stopped = false }
+    jobs[path] = job
+    queue[#queue + 1] = job
+    arm_exit()
+    vim.schedule(next_job)
+  end
+  return {
+    cancel = function()
+      for i, each in ipairs(job.waiters) do
+        if each == waiter then table.remove(job.waiters, i) end
+      end
+      if #job.waiters > 0 or jobs[path] ~= job then return end
+      vim.defer_fn(function()
+        if #job.waiters == 0 and jobs[path] == job then stop(job) end
+      end, M.LINGER_MS)
+    end,
+  }
 end
 
 --- A copy of `path` that fits in `px` on its longer side, as PNG, cached by path, mtime and `px`. For the draw

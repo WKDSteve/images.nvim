@@ -117,6 +117,7 @@ Everything else with real branching logic has an assertion-based spec.
 | `cell.lua` | `cell_spec.lua` | Effective aspect ratio: assumption vs. configured vs. invalid, and where `apply()` writes it |
 | `compare.lua` | `compare_spec.lua` | The ui.nvim-availability guard only — `ui.kit.compare`'s UI stays untested. See "Bug fixed during this audit" below |
 | `config/` | `config_spec.lua` | Defaults, merge, validation |
+| `drawable.lua`, `convert.lua` | `svg_background_spec.lua` | An SVG is converted in the background wherever a picture is shown: once per file, checked before each start, late answers, nothing left of a conversion nobody waits for |
 | `convert.lua` | `convert_spec.lua` | Format/resize/optimise argument building and callback wiring |
 | `debug.lua` | — | Diagnostic/measurement tool; every function draws into a real window on purpose |
 | `gallery.lua` | `gallery_spec.lua` | Grid layout arithmetic |
