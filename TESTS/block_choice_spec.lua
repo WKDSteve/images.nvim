@@ -13,6 +13,7 @@ return function(H)
   local redact, compare = require("images.redact"), require("images.compare")
   local terminal, blocks, anchor = require("images.terminal"), require("images.blocks"), require("images.anchor")
   local canvas, gallery, config = require("images.canvas"), require("images.gallery"), require("images.config")
+  local proc = require("images.proc")
   local real = {
     draw = terminal.draw,
     draw_many = terminal.draw_many,
@@ -20,6 +21,7 @@ return function(H)
     capability = terminal.capability,
     available = blocks.available,
     sample = blocks.sample_file,
+    has_magick = proc.has_magick,
     anchor = anchor.draw,
     notify = vim.notify,
     kit = package.loaded["ui.kit"],
@@ -49,6 +51,10 @@ return function(H)
     return capable and { ok = true } or { ok = false, reason = "a test terminal" }
   end
   blocks.available = function()
+    return stand_in
+  end
+  -- `redact` asks for ImageMagick before it opens: the same answer on every machine, and nothing here starts it.
+  proc.has_magick = function()
     return stand_in
   end
   blocks.sample_file = function(picture, cols, rows, done)
@@ -230,6 +236,7 @@ return function(H)
   terminal.draw, terminal.draw_many, terminal.available = real.draw, real.draw_many, real.can_draw
   terminal.capability, anchor.draw, vim.notify = real.capability, real.anchor, real.notify
   blocks.available, blocks.sample_file = real.available, real.sample
+  proc.has_magick = real.has_magick
   package.loaded["ui.kit"] = real.kit
   vim.o.lines, vim.o.columns = real.lines, real.columns
   config.setup(nil)
