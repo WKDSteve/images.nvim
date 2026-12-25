@@ -74,7 +74,7 @@ return function(H)
   end
 
   local passed, failure = pcall(H.tmpdir, function(dir)
-    dir = vim.fs.normalize(dir)
+    dir = vim.fs.normalize(assert(vim.uv.fs_realpath(dir))) -- /tmp is a link on macOS, a buffer has the real folder
     local testcard = require("images.testcard")
     H.write(dir .. "/a.png", testcard.build(640, 360))
     H.write(dir .. "/b.png", testcard.build(200, 400))
