@@ -58,7 +58,7 @@ require("images").setup({
     clear_events = { "CursorMoved", "CursorMovedI", "InsertEnter", "BufLeave", "WinScrolled" },
     browse_exclude = { ".deps", "node_modules" },
     browse_max_entries = 20000,
-    zen = { width = 0.9, height = 0.85 },
+    zen = { width = 0.9, height = 0.85 }, -- plus legend, sizes, keys, save: see below
     remote = {
       enabled = false,
       timeout_ms = 10000,
@@ -321,7 +321,7 @@ because the cost was never in writing text.
 | Key | Default | What it does |
 | --- | --- | --- |
 | `dir` | `"assets"` | Target directory relative to the document. `""` writes next to it |
-| `confirm_create_dir` | `true` | Ask before creating a target directory when more than one level of it is missing (`ui.kit.create_on_missing`, needs ui.nvim). `false` creates it silently |
+| `confirm_create_dir` | `true` | Ask before creating a target directory when more than one level of it is missing (lib.nvim's `ui.kit.create_on_missing` dialog). `false` creates it silently |
 | `existing_dir_names` | `{ "Resources", "Ressourcen" }` | If the document's directory already holds a folder with one of these names (case-insensitive), that one is used instead of creating `dir` alongside it. `{}` disables the detection |
 | `name_template` | `"%s-%d.png"` | `%s` = document stem, `%d` = timestamp |
 | `link_template` | `"![](%s)"` | Inserted text without alt text; `%s` = relative path, spaces written `%20` in a Markdown or HTML link |
@@ -359,7 +359,7 @@ Without a `path=...` argument, `paste.default_path_mode` decides: its default,
 `"relative"`, is used silently, so a plain paste stays the one-keypress,
 no-prompt action it always was. Set it to `false` to be asked every time
 instead — a `ui.kit.select` prompt (falling back to `vim.ui.select`) offers
-the four choices above, with "custom prefix…" opening a second, free-text
+the five choices above, with "custom prefix…" opening a second, free-text
 prompt for the literal prefix.
 
 ### Windows: why the first paste of a session is the slow one
@@ -445,7 +445,7 @@ unasked only when it refers to nothing but itself: see [troubleshooting](trouble
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `confirm_over` | `50` | `:Image export <dir|glob>` asks before making one PDF of more files than this. `0` = never ask; `--yes` skips the question once |
+| `confirm_over` | `50` | `:Image export <dir\|glob>` asks before making one PDF of more files than this. `0` = never ask; `--yes` skips the question once |
 
 ## menu
 

@@ -197,10 +197,13 @@ has to keep a count:
 | SVG display | the terminal cannot decode it; it is rasterized to a cached PNG first, unasked only when it refers to nothing but itself (`images.svg`) |
 | the block-graphics fallback | reading pixel colours out of an arbitrary raster file needs a real decoder, which plain Lua does not have |
 | `:Image redact` | the boxes are burned in by an image operation |
+| zoom and selection in `:Image zen` | the visible part is cut out of the picture |
+| `:Image replace` of anything but a PNG | the clipboard image is a PNG and has to be converted |
+| `ocr.upscale`, `display.shrink_oversized` | they resize the picture first; without it the original is read, or the oversized file refused |
 | `:Image scale` / `optimise` / `convert` | they *are* image operations end to end — an image operation without an image library is not a degraded feature, it is no feature |
 | `:Image export` | **unless** [pdfport.nvim](https://github.com/WKDSteve/pdfport.nvim) is installed, in which case it routes through that instead |
 
-Everywhere else ImageMagick only unlocks detail — `:Image info`'s dimensions,
-`:Image compare`'s relative scaling — and its absence degrades the result
-rather than removing the command. See
+Everywhere else ImageMagick only unlocks detail — `:Image info`'s format name,
+`:Image compare`'s relative sizes for a file whose header states none — and its
+absence degrades the result rather than removing the command. See
 [installation.md](installation.md#optional-external-tools).

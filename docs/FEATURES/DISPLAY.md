@@ -15,8 +15,9 @@ path/URL) and draws it via the iTerm2 OSC 1337 protocol.
 
 ## Hover overlay / hover float
 
-Shows the image whenever the cursor sits on a link, without an explicit
-command. `display.hover_mode = "overlay"` (default) draws straight over
+Shows the image of the link under the cursor when you ask (`:Image`,
+`<leader>im`, double-click); images.nvim shows nothing by itself when the
+cursor moves. `display.hover_mode = "overlay"` (default) draws straight over
 the text and clears on the next cursor move; `"float"` shows the same
 image in a small, unfocused floating window under the cursor instead —
 same lifecycle, same draw call, different container. Only the single-image
@@ -63,8 +64,9 @@ setup.
 ## ASCII / block-character fallback
 
 When the terminal check fails, `:Image show`/hover draw a colored
-block-character (`█`) rendering instead of a silently ineffective OSC 1337
-sequence — a true-color foreground sampled per terminal cell straight from
+block-character rendering (sextants by default, `ascii_fallback.cells`) instead
+of a silently ineffective OSC 1337 sequence — two true colours per terminal
+cell, sampled straight from
 the image, the same technique `chafa`/`viu` use, rather than a brightness
 character ramp. Requires ImageMagick to read pixel data. The zen window, the
 gallery and the preview of `:Image pickers` draw the same blocks into their own
@@ -101,7 +103,7 @@ its address until it is asked for by itself — [which call does that where](../
 
 ## Zen: full-screen single image
 
-Shows one image full-screen in a real, editable window rather than an
+Shows one image large (90 % x 85 % of the editor by default) in a real, editable window rather than an
 overlay — survives a snacks hover popup opened alongside it. Redraws on
 `WinResized`/`VimResized` to follow the window's size, clears on
 `WinClosed`.

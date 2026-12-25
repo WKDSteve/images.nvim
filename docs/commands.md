@@ -22,9 +22,11 @@ arguments and the reasoning.
 
 **The range sits on the verb, not on a route.** `range = true` is declared once
 for the whole spec, because the composer only honours the first `range` value
-it finds — a mix would be misleading. Three routes read it: the bare `:Image`
+it finds — a mix would be misleading. Five routes read it: the bare `:Image`
 becomes a gallery of the selected lines, `:'<,'>Image gallery` scopes the grid,
-and `:'<,'>Image list` filters the picker. Everything else ignores a range.
+`:'<,'>Image list` filters the picker, `:'<,'>Image paste` takes the selected
+text as alt text, and `:'<,'>Image export` makes one PDF of the linked images.
+Everything else ignores a range.
 
 **Most routes take an optional path, and default to the cursor.** Without an
 argument, `show`, `info`, `replace`, `export`, `redact`, `ocr`, `scale`,
@@ -52,19 +54,11 @@ An SVG that refers to other files is shown after a question; with `path` typed t
 Bare `:Image` with a range is a gallery, not a single image — the most common
 case needs no subcommand either way.
 
-Afterwards the cursor sits inside the link's empty alt text (`![|](assets/…)`)
-in insert mode, ready to type the caption — not behind the link, where nothing
-is left to write. A link that already has alt text puts it into the path
-instead. `paste.link_cursor` tunes or disables this.
-
-Image and link go to the document and the place the paste was asked for, also
-when another window was entered while a prompt was open or the image was read.
-When that line is gone by then, the image is saved, and a message says where.
-
 ### `:Image gallery [cols]` · `:'<,'>Image gallery [cols]`
 
 Every image of the buffer (or the selection) side by side in a grid. The column
-count is computed from the terminal width unless you give one. With pictures
+count follows from the number of images (as square as possible, at most 4)
+unless you give one. With pictures
 from the net among them, or in a terminal without pictures, it is a window: `<CR>`
 loads or enlarges the chosen one — see [BINDINGS → Gallery window](BINDINGS.md#gallery-window).
 
@@ -74,17 +68,17 @@ loads or enlarges the chosen one — see [BINDINGS → Gallery window](BINDINGS.
 
 Pick from every image link in the buffer (or the selection) and show the one
 you choose. Uses ui.nvim's UI kit picker when available, else
-`vim.ui.select`.
+`vim.ui.select`. A single local image is shown directly.
 
 ### `:Image next` · `:Image prev`
 
-Jump to the next/previous image link and show it. Both wrap around, and both
+Jump to the next/previous image link and show it. Both wrap around. The keymaps
 take a count: `3<leader>in` lands three images on and wraps exactly as one step
 would.
 
 ### `:Image zen [path]`
 
-One image full-screen, in a **real editable window** rather than an overlay —
+One image large (90 % x 85 % of the editor by default), in a **real editable window** rather than an overlay —
 which is what lets it survive a hover popup opened alongside it. Redraws on
 `WinResized`/`VimResized`, clears on `WinClosed`.
 
@@ -124,8 +118,9 @@ matters.
 ### `:Image pin` · `:Image clear`
 
 `pin` keeps the current image on screen instead of clearing it on the next
-`display.clear_events` trigger. `clear` removes displayed images, releases a
-pin, and closes a `:Image zen` window if one is open.
+`display.clear_events` trigger; a second `pin` releases it. `clear` removes
+displayed images, releases a pin, and closes a `:Image zen` window, a gallery
+window or a hover float if one is open.
 
 ## Capturing
 
@@ -137,6 +132,15 @@ the cursor. If a `Resources` or `Ressourcen` folder already exists next to the
 document, that one is reused instead of creating `assets` alongside it
 (`paste.existing_dir_names`). No image on the clipboard leaves no folder behind
 either way.
+
+Afterwards the cursor sits inside the link's empty alt text (`![|](assets/…)`)
+in insert mode, ready to type the caption — not behind the link, where nothing
+is left to write. A link that already has alt text puts it into the path
+instead. `paste.link_cursor` tunes or disables this.
+
+Image and link go to the document and the place the paste was asked for, also
+when another window was entered while a prompt was open or the image was read.
+When that line is gone by then, the image is saved, and a message says where.
 
 `:Image paste {name}` uses `{name}` as the filename directly, skipping any
 prompt. A count on `<leader>iv` forces the prompt instead — see
@@ -171,7 +175,9 @@ interactively every time instead — see
 ### `:Image screenshot`
 
 The same thing in one step: it takes the screenshot itself rather than reading
-whatever is already on the clipboard, then continues exactly like `paste`.
+whatever is already on the clipboard, then continues like `paste`, except that
+the link is always written relative to the document (`paste.default_path_mode`
+is not read).
 Uses `screencapture -i` on macOS, `grim`+`slurp` or `maim -s` on Linux, and the
 Windows Snipping Tool (`ms-screenclip:`) on Windows.
 
@@ -210,8 +216,9 @@ failure mode, under-redacting is not. Needs ImageMagick. Full rationale in
 
 ### `:Image orphans` / `:Image! orphans`
 
-Find image files in `paste.dir` that no document of the project links anymore,
-and offer to move them to the trash one at a time. Images in a `Resources` folder
+Find image files directly in the `paste.dir` folder next to the current document
+that no document of the project links anymore, and offer to move them to the
+trash one at a time. Images in a `Resources` folder
 (`paste.existing_dir_names`) are not offered. Worth running before a commit that
 touched a lot of images, not on every save.
 
@@ -307,8 +314,8 @@ ImageMagick.
 ### `:Image convert <format> [path]`
 
 Copy in another format, same stem, `<Tab>`-completed from `extensions`.
-`:Image convert pdf` takes the same route as `:Image export`. Needs
-ImageMagick.
+`:Image convert pdf` takes the same route as `:Image export`. The image formats
+need ImageMagick.
 
 A drawing that names other files, and a file ImageMagick would have to guess about, is read by `scale`, `optimise`,
 `convert` and `export` only after a question; with `path` typed there is none
@@ -362,14 +369,14 @@ including why a Windows install is often present but not on PATH.
 
 ### `:Image info [path]`
 
-Format, pixel dimensions and file size. Dimensions need ImageMagick; without
-it, format and size are still shown.
+Format, pixel dimensions and file size. The format name needs ImageMagick;
+without it, size and dimensions (read from the file's header) are still shown.
 
 ## Browsing and comparing
 
 ### `:Image pickers [cfile|cwd|path] [dir]`
 
-Browse every image under `cfile` (the directory of the file under the cursor),
+Browse every image under `cfile` (the folder of the current buffer's file),
 `cwd`, or an explicit `dir`. With [snacks.nvim](https://github.com/folke/snacks.nvim)
 installed, each entry gets a live image preview; without it, a plain list.
 `<Tab>` multi-selects in the snacks picker, and confirming more than one shows
@@ -383,7 +390,8 @@ current document links to are listed by address; `<CR>` loads one.
 
 ### `:Image compare [cfile|cwd|path] [dir]`
 
-Pick two images from the same kind of scan and view them side by side. With
+Pick two images from the same kind of scan and view them side by side (needs
+ui.nvim). With
 ImageMagick they are scaled to their **true relative size**, which is the
 point: shown at equal size, two exports would hide that one came out at twice
 the pixel dimensions of the other.
@@ -442,6 +450,5 @@ The failure modes these three were built to tell apart turned up two real bugs.
 
 `report` is the one mode that leaves something behind between calls: it wraps
 `images.terminal.draw` to log every draw, and the wrapper stays in place
-until `:Image debug disarm` removes it again (or until the wrapper's own
-log is cleared by re-arming). Nothing else here changes anything after it
-returns.
+until `:Image debug disarm` removes it again. Nothing else here changes
+anything after it returns.

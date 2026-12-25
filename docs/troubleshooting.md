@@ -87,8 +87,8 @@ readable from inside Neovim. The full derivation is in
 them per machine. Run it once per terminal setup, not per project — and again
 on a different machine, even one running the same synced config.
 
-If the remaining offset is smaller than one cell, calibration says so plainly
-rather than pretending to fix it. That part is the protocol limit, and
+The calibration window moves in whole cells only, and says so in its footer when
+the window is wide enough. That part is the protocol limit, and
 `display.draw_inset` is what covers it.
 
 ## A `setup()` option seems to have no effect

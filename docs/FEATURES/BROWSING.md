@@ -59,10 +59,10 @@ follow the files, by address (not for an explicit path).
 
 ## Compare
 
-Picks two images from a directory scan and shows them side by side. With
-ImageMagick installed, they're scaled proportionally to their true
-relative size, so a small icon and a large photo don't render at the same
-size; without it, both are shown side by side at equal size. A picture from the
+Picks two images from a directory scan and shows them side by side (needs
+ui.nvim). They're scaled proportionally to their true relative size, so a
+small icon and a large photo don't render at the same size. The sizes come
+from the file headers, else from ImageMagick. A picture from the
 net is loaded once both are chosen.
 
 - **Module:** `images/compare.lua` (`M.open`)
@@ -71,7 +71,7 @@ net is loaded once both are chosen.
 ## Clear
 
 Removes any displayed image, releases a pin, and closes a `:Image zen`
-window if one is open.
+window, gallery window or hover float if one is open.
 
 - **Module:** `images/init.lua` (`M.clear`)
 - **Usercmds:** `:Image clear` ([usercmds](../BINDINGS.md#user-commands))

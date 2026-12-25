@@ -15,7 +15,7 @@ either way.
 - **Tab:** true
 - **Module:** `images/paste.lua` (`M.run`, `find_existing_resource_dir`,
   `sanitize_filename`)
-- **Usercmds:** `:Image paste [name]` ([usercmds](../BINDINGS.md#user-commands))
+- **Usercmds:** `:Image paste [env|abs|rel|repos] [name]` ([usercmds](../BINDINGS.md#user-commands))
 - **Naming from a keymap:** any count on `keymaps.paste` /
   `keymaps.screenshot` forces the filename prompt. A bare lhs carries no text,
   so with `paste.ask_filename = false` a keymap would otherwise have no way to
@@ -45,8 +45,9 @@ once the file already exists on disk.
 
 ## Screenshot
 
-Takes a screenshot interactively and continues exactly like paste,
-skipping the "have something on the clipboard already" step. Uses
+Takes a screenshot interactively and continues like paste (the link is always
+relative to the document), skipping the "have something on the clipboard
+already" step. Uses
 `screencapture -i` on macOS, `grim`+`slurp` or `maim -s` on Linux, and the
 Windows Snipping Tool (`ms-screenclip:`) on Windows.
 
@@ -191,7 +192,7 @@ windows; two different images get two buffers.
 
 - **Module:** `images/ocr.lua` (`M.run`, `M.bin`, `M.languages`,
   `M.upscale_factor`, `M.to_lines`), `images/init.lua` (`M.ocr`)
-- **Usercmds:** `:Image ocr [path] [--lang=<code>]`
+- **Usercmds:** `:Image ocr [path] [--lang=<code>] [--upscale[=N]]`
   ([usercmds](../BINDINGS.md#user-commands))
 - **Config:** `opts.ocr.lang` (default `"eng"`), `opts.ocr.args`,
   `opts.ocr.bin`, `opts.ocr.upscale` (default `false`)
@@ -250,8 +251,9 @@ and as a link: [commands.md](../commands.md#image-orphans--image-orphans).
 
 ## Image metadata
 
-Reports format, pixel dimensions and file size for an image. Dimensions
-require ImageMagick; without it, only format and size are shown.
+Reports format, pixel dimensions and file size for an image. The format name
+needs ImageMagick; without it, size and dimensions (read from the file's
+header) are still shown.
 
 - **Module:** `images/info.lua` (`M.collect`, `M.human_size`, `M.lines`)
 - **Usercmds:** `:Image info [path]` ([usercmds](../BINDINGS.md#user-commands))

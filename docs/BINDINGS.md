@@ -5,7 +5,7 @@ Cheatsheet of everything images.nvim registers.
 ## User commands
 
 One verb built with `lib.nvim.bindings.usercmd.composer`, so dispatch, `<Tab>`
-completion and this table all come from the same spec.
+completion come from the same spec.
 
 | Command | Range | Description |
 | --- | --- | --- |
@@ -16,29 +16,29 @@ completion and this table all come from the same spec.
 | `:Image next` | — | Jump to the next image of the buffer and show it |
 | `:Image prev` | — | Same, backwards; both wrap around |
 | `:Image info [path]` | — | Format, dimensions and file size |
-| `:Image paste [env\|abs\|rel\|repos] [name] [path=<mode>\|<prefix>]` | — | Save the clipboard image next to the document and insert the link, then put the cursor into the link's empty alt text in insert mode; with `name`, use that filename directly; the mode word (or `path=`) picks how the link spells out the location (`env` = rooted at `$NVIM_CONFIG_DIR`/`$REPOS_DIR`/your own variables; default `paste.default_path_mode`, `"relative"`) |
+| `:Image paste [env\|abs\|rel\|repos] [name] [path=<mode>\|<prefix>]` | yes | Save the clipboard image next to the document and insert the link, then put the cursor into the link's empty alt text in insert mode; with `name`, use that filename directly; the mode word (or `path=`) picks how the link spells out the location (`env` = rooted at `$NVIM_CONFIG_DIR`/`$REPOS_DIR`/your own variables; default `paste.default_path_mode`, `"relative"`); with a selection, its text becomes the alt text |
 | `:Image screenshot` | — | Take a screenshot interactively and insert the link — skips the clipboard step |
 | `:Image replace [path]` | — | Overwrite an image with the clipboard (converted to its format), keep the link |
-| `:Image export [path]` | — | Export an image as PDF next to the source file (via `pdfport.nvim` if installed, else needs ImageMagick) |
-| `:'<,'>Image export [--out=<pdf>]` | — | All local images in the range as one multi-page PDF, pages in link order |
+| `:Image export [path]` | yes | Export an image as PDF next to the source file (via `pdfport.nvim` if installed, else needs ImageMagick) |
+| `:'<,'>Image export [--out=<pdf>]` | yes | All local images in the range as one multi-page PDF, pages in link order |
 | `:Image export <dir\|glob> [--out=<pdf>] [--yes]` | — | All images of a folder or glob as one multi-page PDF (see [commands.md](commands.md#converting)) |
 | `:Image redact [path]` | — | Censor mode in a zen window: mark boxes (left-button drag, or `v` + hjkl + `<CR>`), `u` removes the last, `w` blacks them out into a new file (needs ImageMagick) |
 | `:Image ocr [path] [--lang=<code>] [--upscale[=N]]` | — | Read the text out of an image into a markdown scratch split (needs `tesseract`); `--lang`/`-l` overrides `ocr.lang`, `--upscale[=N]` enlarges first (`ocr.upscale` for one call) |
 | `:Image scale <size> [path]` | — | Resized copy next to the source (`photo.png` → `photo.scaled.png`); `size` is `50%`, `800x600`, `800x`, `x600` or `800x600!` (needs ImageMagick) |
 | `:Image optimise [path] [--quality=<n>]` | — | Smaller copy next to the source (`photo.png` → `photo.optimised.png`): metadata stripped, best compression. A result that is not smaller is deleted and reported (needs ImageMagick) |
 | `:Image convert <format> [path]` | — | Copy in another format, same stem (`photo.jpg` → `photo.png`); `pdf` takes the same route as `:Image export` (needs ImageMagick) |
-| `:Image orphans` | — | Find images in `paste.dir` that no document of the project links, offer to move one to the trash (`:Image! orphans`: to delete it for good) |
+| `:Image orphans` | — | Find images in the current document's `paste.dir` folder that no document of the project links, offer to move one to the trash (`:Image! orphans`: to delete it for good) |
 | `:Image orphans cancel` | — | Stop the search for unused images that is running; nothing is offered or moved then |
 | `:Image calibrate` | — | Measure this terminal's image placement, store the correction |
 | `:Image debug <mode> [path]` | — | Measure a misplaced draw: `report` logs the coordinates sent, `columns` tells a constant offset from a scaling one, `float` checks whether a window is where Neovim says it is, `disarm` undoes `report`'s instrumentation |
 | `:Image pickers [cfile\|cwd\|path] [dir]` | — | Browse images under a scope, live preview with snacks.picker if installed |
-| `:Image compare [cfile\|cwd\|path] [dir]` | — | Pick two images from a scan, view at true relative size (needs ImageMagick; else side by side, equal size) |
-| `:Image zen [path]` | — | Show one image full-screen in a real editable window; inside it, zoom, move and resize with the [zen window keys](#zen-window) |
+| `:Image compare [cfile\|cwd\|path] [dir]` | — | Pick two images from a scan, view at true relative size (needs ui.nvim; sizes come from the file headers, else from ImageMagick) |
+| `:Image zen [path]` | — | Show one image large in a real editable window; inside it, zoom, move and resize with the [zen window keys](#zen-window) |
 | `:Image draw <position> [path]` | — | Draw an image at a named position in the current window (`full`/9 anchors); the primitive zen/hover/redact/the picker preview build on, also `images.draw()` |
 | `:Image pin` | — | Keep the image on screen instead of clearing on cursor move |
 | `:Image check` | — | Report whether this terminal can display images |
 | `:Image selftest` | — | `:Image check`, then draw the test card; you judge whether it is visible |
-| `:Image clear` | — | Remove displayed images, release a pin, and close a `:Image zen` window |
+| `:Image clear` | — | Remove displayed images, release a pin, and close a `:Image zen` window, gallery window or hover float |
 
 `range = true` is set once at the verb level, not per route — the composer
 only honours the first `range` value it finds across the whole spec, so a mix
@@ -209,6 +209,8 @@ mapped keys, which would show an action and a group under the same key.
 | images.zen | `WinResized`, `VimResized` | Redraws the `:Image zen` image so it follows the window's size |
 | images.zen | `WinClosed` | Clears the image when the zen window closes (`once`) |
 | images.zen | `WinClosed`, `TabEnter`, `WinScrolled` | Draws again after a float over the picture closed or its tab came back; keeps block graphics from being scrolled away |
+| images.zen | `BufWipeout` | Cleans up when the window's buffer is wiped |
+| images.zen.crops | `VimLeavePre` | Deletes the cut views at exit (registered at the first crop) |
 | images.board | `VimResized`, `WinResized`, `WinClosed`, `TabEnter`, `WinScrolled` | The gallery window: arranges the tiles anew, draws again after something covered them, stops downloads when it closes |
 | images.compare | `VimResized` | Draws both pictures again |
 | images.remote | `VimLeavePre` | Stops running downloads and removes their unfinished files |

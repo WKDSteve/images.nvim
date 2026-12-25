@@ -18,9 +18,9 @@ On top of drawing, four groups of work — the split is by what each feature is
 | Group | Covers |
 | --- | --- |
 | **Display** | The image under the cursor, a gallery of the buffer, full-screen zen, side-by-side compare at true relative size |
-| **Capture** | Clipboard paste into a file next to the document with the link written for you, interactive screenshot, redaction before sharing |
-| **Browsing** | Walking the buffer's images, finding orphans nothing links to, browsing every image under the cwd with a live preview |
-| **Processing** | OCR, scale, optimise, convert — each producing a copy beside the source |
+| **Capture** | Clipboard paste into a file next to the document with the link written for you, interactive screenshot, redaction before sharing, finding orphans nothing links to |
+| **Browsing** | Walking the buffer's images, browsing every image under the cwd with a live preview |
+| **Processing** | Scale, optimise, convert — each producing a copy beside the source; OCR — the text of an image in a scratch buffer |
 
 Everything runs through the single `:Image` command tree — see
 [commands.md](commands.md) for every route, argument and example.

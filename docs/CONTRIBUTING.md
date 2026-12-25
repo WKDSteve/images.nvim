@@ -20,8 +20,8 @@ require("images").setup({})
 ```
 
 You need a terminal that speaks OSC 1337 — WezTerm, iTerm2 or Konsole — to see
-anything. `:Image check` shows whether yours is recognised (an environment
-heuristic); an image appearing is the only proof that it does.
+anything. `:Image check` shows whether yours is recognised (environment
+variables and the terminal's XTVERSION reply); an image appearing is the only proof that it does.
 
 ## Local commands
 
@@ -37,10 +37,10 @@ git config core.hooksPath scripts/hooks         # once per clone
 
 - Lua only, idiomatic Neovim Lua. 2-space indentation.
 - **Drawing is separated from everything else, and that separation is enforced.**
-  The suite covers the side-effect-free modules only — grid layout, link
-  detection, metadata formatting, config merging. Anything that draws needs a
-  terminal with a graphics protocol and cannot be checked headless, which is why
-  those parts are kept apart in the first place. `scripts/gen_map.lua` checks the
+  The suite runs headless, so whether a picture really appears is never
+  checked: that needs a terminal with a graphics protocol. Computation (grid
+  layout, link detection, metadata formatting, config merging) is kept apart
+  from drawing for that reason. `scripts/gen_map.lua` checks the
   split as a layer rule, so it stays an invariant rather than a note.
 - **No Kitty graphics protocol.** Not as a fallback, not as an option. Supporting
   both means every drawing bug has two possible causes and no reproducible one,
@@ -65,13 +65,13 @@ git config core.hooksPath scripts/hooks         # once per clone
 | --- | --- |
 | `lua/images/` | Display, capture, browsing and processing — the four feature groups |
 | `lua/images/bindings/` | The `:Image` route tree, keymaps and the double-click handler |
-| `lua/images/config/` | Defaults, `paste.dir` resolution, `setup()` validation |
-| `lua/images/integrations/` | Soft-dependency bridges: the picker, the context-menu entries |
+| `lua/images/config/` | Defaults and `setup()` validation |
+| `lua/images/integrations/` | Soft-dependency bridges: the picker, the context-menu entries, the tree badge |
 | `lua/images/@types/` | Shared type definitions |
 | `lua/images/health.lua` | `:checkhealth images` |
-| `scripts/` | Map generation, the layer check, git hooks |
+| `scripts/` | Test entry point, map generation with the layer check, git hooks |
 | `docs/` | Everything the README links to |
-| `TESTS/` | The headless suite — pure modules only |
+| `TESTS/` | The headless suite |
 
 ## Adding a command
 
