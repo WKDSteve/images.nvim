@@ -49,7 +49,9 @@ function M.project_root(doc_dir)
       for _, marker in ipairs(ROOT_MARKERS) do
         if vim.uv.fs_stat(dir .. "/" .. marker) then project = dir end
       end
-      if index.file_key(dir) == cwd then below_cwd = dir end
+      -- the working directory is where it really is, the way to `doc_dir` may lead over a link
+      local real = index.file_key(dir) ~= cwd and vim.uv.fs_realpath(dir)
+      if index.file_key(real and index.norm(real) or dir) == cwd then below_cwd = dir end
     end
     local parent = vim.fs.dirname(dir)
     if not parent or parent == dir or parent == "." then return project or below_cwd or doc_dir end
