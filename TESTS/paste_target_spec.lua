@@ -324,7 +324,7 @@ return function(H)
 
     H.eq(vim.fn.filereadable(root .. "/assets/shot.png"), 1, "path_mode=absolute: file still lands in assets/")
     local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-    local forward_root = (root:gsub("\\", "/"))
+    local forward_root = vim.fs.normalize(assert(vim.uv.fs_realpath(root))) -- /tmp is a link on macOS, the document has the real folder
     H.ok(
       lines[1]:find(forward_root .. "/assets/shot.png", 1, true) ~= nil,
       "path_mode=absolute: the LINK is the full filesystem path: " .. lines[1]
