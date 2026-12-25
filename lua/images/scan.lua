@@ -59,9 +59,11 @@ end
 function M.pictures(buf, first, last)
   local out, seen = {}, {}
   local found, _, away = M.buffer(buf, first, last, { remote = true })
+  local is_remote, real_folder = require("images.remote").is_remote, require("images.resolve").real_folder
   for _, target in ipairs(found) do
-    if not seen[target.path] then
-      seen[target.path] = true
+    local key = is_remote(target.path) and target.path or real_folder(target.path)
+    if not seen[key] then
+      seen[key] = true
       out[#out + 1] = target.path
     end
   end
