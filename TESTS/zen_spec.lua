@@ -30,7 +30,7 @@ return function(H)
 
   -- ── `dimensions_for` shrinks to the image's aspect ratio ─────────────────
   -- No real file access needed: without ImageMagick (or for a non-existent
-  -- path) `images.info.collect` simply returns no `width`/`height`, and
+  -- path) nothing says what `width`/`height` it has, and
   -- `dimensions_for` then falls back to the maximum box — exactly the path
   -- checked here without a terminal or ImageMagick.
   local max_w, max_h = zen.dimensions(nil)
@@ -110,8 +110,8 @@ return function(H)
   end
   package.loaded["images.guard"] = { check = function() end }
   package.loaded["images.info"] = {
-    collect = function()
-      return nil
+    known = function() -- ImageMagick was asked and knows no size
+      return {}
     end,
   }
 

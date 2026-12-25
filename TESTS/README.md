@@ -155,6 +155,7 @@ Everything else with real branching logic has an assertion-based spec.
 | `browse.lua`, `compare.lua` | `browse_remote_spec.lua`, `compare_remote_spec.lua` | Pictures from the net in the list, the preview and the panes; both compared pictures stay on screen; one that failed is loaded again |
 | `share.lua` | `share_spec.lua` | Windows, played on every system without looking at a disk: a link to another computer is looked up by no list and no resolver, a command for the picture under the cursor asks once (yes, no, Esc, nobody there), the own computers and typed paths are not asked about |
 | `scan.lua` | `scan_network_spec.lua` | A list of pictures looks up no `//server/a.png`, the search for unused images neither that nor an address, and it sends no request |
+| `zen.lua` | `zen_shape_spec.lua` | The size of an SVG is asked in the background: the window waits, takes the shape, and a late answer is for no other picture |
 | `zen.lua` | `zen_blocks_spec.lua`, `zen_remote_spec.lua` | Block graphics in the window; placeholder, loading, paging, late answers |
 | `resolve.lua` | `resolve_spec.lua` | Link scanning, extension checks, path resolution, the `vim.fn.expand` shell-injection regression |
 | `scale.lua` | `scale_spec.lua` | Fit/compute arithmetic, and `draw_box` (the box `anchor` draws in: inset, fit, centring) |
