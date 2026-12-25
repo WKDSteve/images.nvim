@@ -482,8 +482,13 @@ function M.close()
     stop(tile)
     tile.canvas:clear()
   end
-  if vim.api.nvim_win_is_valid(board.win) and vim.api.nvim_win_get_buf(board.win) == board.buf then
-    pcall(vim.api.nvim_win_close, board.win, true)
+  if vim.api.nvim_win_is_valid(board.win) then
+    if vim.api.nvim_win_get_buf(board.win) == board.buf then
+      pcall(vim.api.nvim_win_close, board.win, true)
+    else
+      -- the title counts pictures that are gone, the footer names keys that are
+      pcall(vim.api.nvim_win_set_config, board.win, { title = "", footer = "" })
+    end
   end
   require("images.terminal").clear()
 end

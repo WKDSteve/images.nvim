@@ -210,6 +210,29 @@ return function(H)
     H.falsy(board.is_open(), "... and so does :quit")
     shown()
 
+    -- ── the window shows another buffer: it is the user's from then on ─────
+    local function label(name)
+      local of_window = vim.api.nvim_win_get_config(0)[name]
+      return type(of_window) == "table" and vim.trim((of_window[1] or { "" })[1]) or of_window or ""
+    end
+    images.gallery({ X, a })
+    H.eq(label("title"), "2 pictures", "the frame counts the pictures")
+    H.contains(label("footer"), "q close", "... and names the keys")
+    press("<CR>")
+    local left = vim.api.nvim_get_current_win()
+    local late = asked[#asked]
+    shown()
+    vim.cmd("enew!")
+    vim.wait(30)
+    H.falsy(board.is_open(), ":enew ends the gallery")
+    H.eq(vim.api.nvim_get_current_win(), left, "... its window stays")
+    H.eq(label("title"), "", "... without the title")
+    H.eq(label("footer"), "", "... without the footer")
+    H.ok(vim.api.nvim_win_get_config(left).relative ~= "", "... still a float")
+    late.answer(copy)
+    H.eq(shown(), "", "... and a late answer draws nothing into it")
+    vim.api.nvim_win_close(left, true)
+
     -- ── a file that cannot be drawn: its tile says so ──────────────────────
     unreadable = a
     images.gallery({ a, X, b })
