@@ -1588,6 +1588,10 @@ local function open_view(file, opts)
     if child and vim.api.nvim_win_is_valid(child.win) then pcall(vim.api.nvim_win_close, child.win, true) end
     require("images.terminal").clear()
     pcall(vim.api.nvim_del_augroup_by_id, group)
+    -- a window that shows another buffer by now is the user's: the picture and the keys its frame names are gone
+    if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) ~= buf then
+      pcall(vim.api.nvim_win_set_config, win, { title = "", footer = "" })
+    end
     if parent then
       if parent.child == view then parent.child = nil end
       if not closing_all and not parent.closing then restore(parent) end

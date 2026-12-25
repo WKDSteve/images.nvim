@@ -136,10 +136,18 @@ return function(H)
     zen.open(e)
     win = assert(zen.win())
     before = size(win)
+    local function label(name)
+      local of_window = vim.api.nvim_win_get_config(win)[name]
+      return type(of_window) == "table" and vim.trim((of_window[1] or { "" })[1]) or of_window or ""
+    end
+    H.eq(label("title"), "e.svg", "the frame names the picture")
+    H.contains(label("footer"), "help", "... and the key for the list of keys")
     vim.cmd("enew!")
     asked[2].answer({ width = 100, height = 400 })
     H.eq(shown(), "", "the window shows another buffer: nothing is drawn over it")
     H.eq(size(win), before, "... and it keeps its size")
+    H.eq(label("title"), "", "... without the name of the picture")
+    H.eq(label("footer"), "", "... and without a key that is gone")
     vim.api.nvim_win_close(win, true)
 
     -- ── block graphics ─────────────────────────────────────────────────────
