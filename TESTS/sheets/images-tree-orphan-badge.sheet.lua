@@ -19,7 +19,7 @@ return {
   },
   steps = {
     {
-      lua = [[dofile(vim.fn.getcwd() .. "/TESTS/sheets/_helpers.lua"); _G.boot()]],
+      lua = [[dofile(vim.fn.getcwd() .. "/TESTS/sheets/_helpers.lua"); _G.markdown_by_treesitter(); _G.boot()]],
       note = "the project site, images.nvim, the own tree on the left",
     },
     { lua = [[_G.on(_G.site, "docs/assets/unused.png")]], note = "open docs/assets in the tree" },
