@@ -1021,8 +1021,9 @@ function M.replace(path)
   local real = vim.uv.fs_realpath(file) or file
   local format = vim.fn.fnamemodify(real, ":e"):lower()
   local shown = vim.fn.fnamemodify(file, ":~")
-  if format == "svg" or not require("images.resolve").is_image(real) then
-    local why = format == "svg" and "an SVG holds a drawing, the clipboard a PNG" or "not an image file"
+  local drawing = require("images.svg").is_svg(real)
+  if drawing or not require("images.resolve").is_image(real) then
+    local why = drawing and "an SVG holds a drawing, the clipboard a PNG" or "not an image file"
     notify().error(("not replaced: %s (%s)"):format(shown, why))
     return
   end

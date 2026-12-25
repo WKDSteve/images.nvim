@@ -184,6 +184,13 @@ function M.shrink(path, px)
   return out
 end
 
+--- pdfport.nvim, when it can make a PDF of images.
+---@return table|nil
+function M.pdfport()
+  local ok, pdfport = pcall(require, "pdfport")
+  return ok and type(pdfport.can_create) == "function" and pdfport.can_create("image") and pdfport or nil
+end
+
 --- Several images into ONE multi-page PDF, in the order given. The target is `out`, or `<first stem>-<N>pages.pdf` next
 --- to the first image; an existing file is overwritten, like the single-image export. Through pdfport.nvim when it
 --- can create from images (it takes the list as it is), otherwise `magick a.png b.png out.pdf`. Asynchronous on both
@@ -203,8 +210,15 @@ function M.to_pdf_multi(paths, out, on_done)
   end
   out = out or (vim.fn.fnamemodify(paths[1], ":r") .. ("-%dpages.pdf"):format(#paths))
 
-  local ok_pp, pdfport = pcall(require, "pdfport")
-  if ok_pp and type(pdfport.can_create) == "function" and pdfport.can_create("image") then
+  local inputs = {}
+  for i, p in ipairs(paths) do
+    local input, why = require("images.source").to_write(p)
+    if not input then return fail(("%s: %s"):format(p, why)) end
+    inputs[i] = input
+  end
+
+  local pdfport = M.pdfport()
+  if pdfport then
     pdfport.create({
       inputs = paths,
       from = "image",
@@ -224,7 +238,7 @@ function M.to_pdf_multi(paths, out, on_done)
 
   if not require("images.proc").has_magick() then return fail("PDF export requires ImageMagick (`magick` not found)") end
   local argv = { "magick" }
-  vim.list_extend(argv, paths)
+  vim.list_extend(argv, inputs)
   argv[#argv + 1] = "-auto-orient"
   argv[#argv + 1] = out
   run_magick(argv, out, "export", function(written, err)
@@ -249,8 +263,14 @@ end
 ---@return string|nil err  set only when the export fails before starting
 ---                        (no magick, file not found)
 function M.to_pdf(path, on_done)
-  local ok_pp, pdfport = pcall(require, "pdfport")
-  if ok_pp and type(pdfport.can_create) == "function" and pdfport.can_create("image") then
+  local input, why = require("images.source").to_write(path)
+  if not input then
+    if on_done then on_done(false, tostring(why)) end
+    return nil, why
+  end
+
+  local pdfport = M.pdfport()
+  if pdfport then
     pdfport.create({
       inputs = { path },
       from = "image",
@@ -284,7 +304,7 @@ function M.to_pdf(path, on_done)
   -- Asynchronous, exactly like the pdfport branch above: `on_done` is the route
   -- to the result in *both* paths. Through a temp file (`run_magick`): a failed
   -- export leaves an existing PDF as it was.
-  run_magick({ "magick", path, "-auto-orient", out }, out, "export", function(written, err)
+  run_magick({ "magick", input, "-auto-orient", out }, out, "export", function(written, err)
     if on_done then on_done(written ~= nil, written or err or "export failed") end
   end)
 
@@ -318,6 +338,8 @@ function M.redact(path, boxes, on_done, out)
 
   local stat = vim.uv.fs_stat(path)
   if not stat then return done(nil, "file not found: " .. path) end
+  local input, why = require("images.source").to_write(path)
+  if not input then return done(nil, why) end
 
   local preview = out ~= nil
   if not out then
@@ -334,7 +356,7 @@ function M.redact(path, boxes, on_done, out)
   -- the box landed beside the area on every later frame and left it readable
   -- (measured, ImageMagick 7.1.2). Coalesced, each frame is the full canvas.
   -- A no-op for a single-frame image.
-  local args = { "magick", path, "-coalesce", "-fill", "black" }
+  local args = { "magick", input, "-coalesce", "-fill", "black" }
   for _, box in ipairs(boxes) do
     table.insert(args, "-draw")
     table.insert(args, ("rectangle %d,%d %d,%d"):format(box.x1, box.y1, box.x2, box.y2))
@@ -355,12 +377,12 @@ end
 --- present, source readable. Three copies of these six lines was the
 --- alternative.
 ---@param path string
----@return boolean ok
+---@return string|nil input what `magick` is given to read
 ---@return string|nil err
 local function precheck(path)
-  if not require("images.proc").has_magick() then return false, "this needs ImageMagick (`magick` not found)" end
-  if not vim.uv.fs_stat(path) then return false, "file not found: " .. path end
-  return true, nil
+  if not require("images.proc").has_magick() then return nil, "this needs ImageMagick (`magick` not found)" end
+  if not vim.uv.fs_stat(path) then return nil, "file not found: " .. path end
+  return require("images.source").to_write(path)
 end
 
 --- A sibling path of `out` for `magick` to write to first: same directory, so
@@ -511,8 +533,8 @@ function M.crop(path, spec, out, opts, on_done)
   if opts.fit ~= nil and not M.valid_geometry(opts.fit) then return done(nil, ("not a size: %q"):format(tostring(opts.fit))) end
   if type(out) ~= "string" or out == "" then return done(nil, "no destination given") end
 
-  local ok, err = precheck(path)
-  if not ok then return done(nil, err) end
+  if not require("images.proc").has_magick() then return done(nil, "this needs ImageMagick (`magick` not found)") end
+  if not vim.uv.fs_stat(path) then return done(nil, "file not found: " .. path) end
 
   local input, why = require("images.source").input(path)
   if not input then return done(nil, why) end
@@ -572,18 +594,18 @@ function M.resize(path, spec, on_done)
     return done(nil, ("not a size: %q — try 50%%, 800x600, 800x, x600 or 800x600!"):format(tostring(spec)))
   end
 
-  local ok, err = precheck(path)
-  if not ok then return done(nil, err) end
+  local input, err = precheck(path)
+  if not input then return done(nil, err) end
 
   local ext = vim.fn.fnamemodify(path, ":e")
   local out = vim.fn.fnamemodify(path, ":r") .. ".scaled." .. (ext ~= "" and ext or "png")
 
-  local args = { "magick", path, "-resize", spec, out }
+  local args = { "magick", input, "-resize", spec, out }
   if ext:lower() == "gif" or ext:lower() == "webp" then
     -- In an optimised animation a later frame is a small sub-image at an offset;
     -- resized for itself it gets the wrong size or place. Whole frames instead,
     -- made small again afterwards.
-    args = { "magick", path, "-coalesce", "-resize", spec, "-layers", "optimize", out }
+    args = { "magick", input, "-coalesce", "-resize", spec, "-layers", "optimize", out }
   end
   run_magick(args, out, "resize", on_done)
 end
@@ -622,8 +644,8 @@ function M.optimise(path, opts, on_done)
     end
   end
 
-  local ok, err = precheck(path)
-  if not ok then return done(nil, err) end
+  local input, err = precheck(path)
+  if not input then return done(nil, err) end
 
   local stat = vim.uv.fs_stat(path)
   local before = stat and stat.size or 0
@@ -633,7 +655,7 @@ function M.optimise(path, opts, on_done)
 
   -- `-auto-orient` first: `-strip` also removes the EXIF tag that says how a
   -- phone photo is to be turned, and the copy would lie on its side.
-  local args = { "magick", path, "-auto-orient", "-strip" }
+  local args = { "magick", input, "-auto-orient", "-strip" }
   if ext == "png" then
     -- The one format-specific setting worth carrying: PNG's compression level
     -- is lossless by definition, so turning it to maximum costs nothing but
@@ -668,10 +690,10 @@ local OPAQUE = { jpg = true, jpeg = true, bmp = true }
 ---@param on_done fun(out_path: string|nil, err: string|nil)
 ---@return nil
 function M.png_to_temp(src, format, on_done)
-  local ok, err = precheck(src)
-  if not ok then return on_done(nil, err) end
+  local input, err = precheck(src)
+  if not input then return on_done(nil, err) end
   local out = vim.fn.tempname() .. "." .. format
-  local args = { "magick", src }
+  local args = { "magick", input }
   if OPAQUE[format] then vim.list_extend(args, { "-background", "white", "-alpha", "remove", "-alpha", "off" }) end
   args[#args + 1] = out
   run_magick(args, out, "conversion to " .. format, function(path, run_err)
@@ -717,8 +739,8 @@ function M.to_format(path, format, on_done)
     end)
   end
 
-  local ok, err = precheck(path)
-  if not ok then return done(nil, err) end
+  local input, err = precheck(path)
+  if not input then return done(nil, err) end
 
   local out = vim.fn.fnamemodify(path, ":r") .. "." .. format
   -- Same file, spelled two ways ("photo.PNG" asked to become "png"): magick
@@ -729,7 +751,7 @@ function M.to_format(path, format, on_done)
   end
 
   -- Not every format can carry the EXIF orientation of a photo, so the pixels are turned.
-  run_magick({ "magick", path, "-auto-orient", out }, out, "conversion", on_done)
+  run_magick({ "magick", input, "-auto-orient", out }, out, "conversion", on_done)
 end
 
 return M

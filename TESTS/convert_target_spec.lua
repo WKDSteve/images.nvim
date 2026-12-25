@@ -60,8 +60,8 @@ return function(H)
       return true
     end
     local passed, failure = pcall(function()
-      write(dir .. "/a.png", "a")
-      write(dir .. "/b.png", "b")
+      write(dir .. "/a.png", "GIF89a a")
+      write(dir .. "/b.png", "GIF89a b")
       write(dir .. "/a.pdf", "the finished report")
 
       -- ── a failed export leaves the PDF that was there ─────────────────────

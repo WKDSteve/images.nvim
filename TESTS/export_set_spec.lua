@@ -15,7 +15,7 @@ return function(H)
   local function touch(rel)
     local p = base .. "/" .. rel
     vim.fn.mkdir(vim.fs.dirname(p), "p")
-    vim.fn.writefile({ "x" }, p)
+    vim.fn.writefile({ "GIF89a" }, p)
     return p
   end
   ---@return string the relative names, `|`-joined (H.eq compares by identity, not by content)

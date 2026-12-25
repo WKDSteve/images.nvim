@@ -191,7 +191,10 @@ meant strictly:
   that is not well-formed, files over 8 MB
 
 `:Image show`, `zen`, `draw` and `ocr` ask first when the picture is the one under the cursor or was chosen from a
-list. Naming the file yourself (`:Image show plot.svg`) is the answer already, there is no question. A yes holds for
+list. Naming the file yourself (`:Image show plot.svg`) is the answer already, there is no question.
+`export`, `scale`, `optimise` and `convert` do the same, and write nothing before the answer; a folder, a glob or a
+range is asked about once for all its files. They also ask about a file whose first bytes are those of no known
+picture. `redact` and `replace` take no SVG at all. A yes holds for
 that version of the file until Neovim ends. A picture converted earlier is shown from the cache without a question:
 what is shown then is the finished PNG.
 

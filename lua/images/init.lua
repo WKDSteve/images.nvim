@@ -457,7 +457,7 @@ end
 --- in natural order, as one multi-page PDF.
 ---@param path string|nil nil = the image under the cursor
 ---@param out string|nil target PDF for a directory/glob export
----@param opts? { yes?: boolean } `yes` skips the question for a large set
+---@param opts? { yes?: boolean, typed?: boolean } `yes` skips the question for a large set; `typed`: the user gave this very name, so a file that is not read unasked (`images.svg.admit_write`) is not asked about either
 ---@return boolean ok  true = the export was started (the result arrives
 ---asynchronously via notify on both paths); false = never started at all (no
 ---image found)
@@ -476,15 +476,17 @@ function M.export(path, out, opts)
     return false
   end
 
-  require("images.convert").to_pdf(file, function(ok, out_path_or_err)
-    if ok then
-      notify().info("exported: " .. vim.fn.fnamemodify(out_path_or_err, ":~"))
-    else
-      notify().error(out_path_or_err or "export failed")
-    end
-  end)
+  return require("images.svg").admit_write({ file }, opts and opts.typed, function()
+    require("images.convert").to_pdf(file, function(ok, out_path_or_err)
+      if ok then
+        notify().info("exported: " .. vim.fn.fnamemodify(out_path_or_err, ":~"))
+      else
+        notify().error(out_path_or_err or "export failed")
+      end
+    end)
 
-  return true
+    return true
+  end)
 end
 
 ---One multi-page PDF of `paths`, reported through notify.
@@ -494,14 +496,16 @@ end
 local function export_paths(paths, out)
   -- Not `vim.fn.expand`: it reads `[…]`, `%`, `#` and 'wildignore' into a name that is only a name.
   local target = out and require("lib.nvim.cross.fs.expand_path")(out) or nil
-  local err = require("images.convert").to_pdf_multi(paths, target, function(ok, result)
-    if ok then
-      notify().info(("exported %d image(s): %s"):format(#paths, vim.fn.fnamemodify(result, ":~")))
-    else
-      notify().error(result or "export failed")
-    end
+  return require("images.svg").admit_write(paths, false, function()
+    local err = require("images.convert").to_pdf_multi(paths, target, function(ok, result)
+      if ok then
+        notify().info(("exported %d image(s): %s"):format(#paths, vim.fn.fnamemodify(result, ":~")))
+      else
+        notify().error(result or "export failed")
+      end
+    end)
+    return err == nil
   end)
-  return err == nil
 end
 
 --- The images of a line range as one multi-page PDF, pages in the order of the links in the buffer. A link that is
@@ -559,13 +563,14 @@ end
 --- thing.
 ---@param spec string geometry: "50%", "800x600", "800x", "x600", "800x600!" or "800"
 ---@param path string|nil nil = the image under the cursor
+---@param opts { typed?: boolean }|nil as for `M.export`
 ---@return boolean ok  true = the resize was started (the result arrives
 ---asynchronously); false = never started at all (no image found)
-function M.scale(spec, path)
+function M.scale(spec, path, opts)
   local file, why, away = require("images.resolve").path_or_cursor(path)
   if away then
     return require("images.resolve").ask(away, function(picked)
-      M.scale(spec, picked)
+      M.scale(spec, picked, opts)
     end)
   end
   if not file then
@@ -573,15 +578,17 @@ function M.scale(spec, path)
     return false
   end
 
-  require("images.convert").resize(file, spec, function(out_path, err)
-    if not out_path then
-      notify().error(err or "resize failed")
-      return
-    end
-    notify().info("scaled: " .. vim.fn.fnamemodify(out_path, ":~"))
-  end)
+  return require("images.svg").admit_write({ file }, opts and opts.typed, function()
+    require("images.convert").resize(file, spec, function(out_path, err)
+      if not out_path then
+        notify().error(err or "resize failed")
+        return
+      end
+      notify().info("scaled: " .. vim.fn.fnamemodify(out_path, ":~"))
+    end)
 
-  return true
+    return true
+  end)
 end
 
 --- Write a smaller copy of an image next to the source
@@ -591,7 +598,7 @@ end
 --- was none — a copy that did not get smaller is deleted rather than left
 --- lying next to the original, see `images.convert.optimise`.
 ---@param path string|nil nil = the image under the cursor
----@param opts { quality?: integer }|nil  quality 1-100 for lossy formats; omitted = keep the source's
+---@param opts { quality?: integer, typed?: boolean }|nil  quality 1-100 for lossy formats; omitted = keep the source's; `typed` as for `M.export`
 ---@return boolean ok  true = the optimisation was started; false = no image found
 function M.optimise(path, opts)
   local file, why, away = require("images.resolve").path_or_cursor(path)
@@ -607,36 +614,38 @@ function M.optimise(path, opts)
 
   local human = require("images.info").human_size
 
-  require("images.convert").optimise(file, opts, function(out_path, err, before, after)
-    if err then
-      notify().error(err)
-      return
-    end
-    if not out_path then
-      -- Not an error: the file was already as small as this can make it. Said
-      -- plainly, with the numbers, because "nothing happened" without them
-      -- reads like a failure.
+  return require("images.svg").admit_write({ file }, opts and opts.typed, function()
+    require("images.convert").optimise(file, opts, function(out_path, err, before, after)
+      if err then
+        notify().error(err)
+        return
+      end
+      if not out_path then
+        -- Not an error: the file was already as small as this can make it. Said
+        -- plainly, with the numbers, because "nothing happened" without them
+        -- reads like a failure.
+        notify().info(
+          ("%s is already optimal (%s, best attempt %s) — nothing written"):format(
+            vim.fn.fnamemodify(file, ":t"),
+            human(before or 0),
+            human(after or 0)
+          )
+        )
+        return
+      end
+      local saved = (before or 0) - (after or 0)
       notify().info(
-        ("%s is already optimal (%s, best attempt %s) — nothing written"):format(
-          vim.fn.fnamemodify(file, ":t"),
+        ("optimised: %s (%s -> %s, %s smaller)"):format(
+          vim.fn.fnamemodify(out_path, ":~"),
           human(before or 0),
-          human(after or 0)
+          human(after or 0),
+          human(saved)
         )
       )
-      return
-    end
-    local saved = (before or 0) - (after or 0)
-    notify().info(
-      ("optimised: %s (%s -> %s, %s smaller)"):format(
-        vim.fn.fnamemodify(out_path, ":~"),
-        human(before or 0),
-        human(after or 0),
-        human(saved)
-      )
-    )
-  end)
+    end)
 
-  return true
+    return true
+  end)
 end
 
 --- Write a copy of an image in another format, on the same stem
@@ -646,12 +655,13 @@ end
 --- included — see `images.convert.to_format`.
 ---@param format string target extension without the dot, see `images.convert.target_formats`
 ---@param path string|nil nil = the image under the cursor
+---@param opts { typed?: boolean }|nil as for `M.export`
 ---@return boolean ok  true = the conversion was started; false = no image found
-function M.convert(format, path)
+function M.convert(format, path, opts)
   local file, why, away = require("images.resolve").path_or_cursor(path)
   if away then
     return require("images.resolve").ask(away, function(picked)
-      M.convert(format, picked)
+      M.convert(format, picked, opts)
     end)
   end
   if not file then
@@ -659,15 +669,17 @@ function M.convert(format, path)
     return false
   end
 
-  require("images.convert").to_format(file, format, function(out_path, err)
-    if not out_path then
-      notify().error(err or "conversion failed")
-      return
-    end
-    notify().info("converted: " .. vim.fn.fnamemodify(out_path, ":~"))
-  end)
+  return require("images.svg").admit_write({ file }, opts and opts.typed, function()
+    require("images.convert").to_format(file, format, function(out_path, err)
+      if not out_path then
+        notify().error(err or "conversion failed")
+        return
+      end
+      notify().info("converted: " .. vim.fn.fnamemodify(out_path, ":~"))
+    end)
 
-  return true
+    return true
+  end)
 end
 
 --- Read the text out of an image — or out of the one under the cursor — and

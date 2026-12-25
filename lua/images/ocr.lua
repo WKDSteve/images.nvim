@@ -192,6 +192,9 @@ local function upscale(input, factor, on_ready)
     return on_ready(input, noop, "`ocr.upscale` needs ImageMagick (`magick` not found); the image was read at its original size")
   end
 
+  local source, unread = require("images.source").to_write(input)
+  if not source then return on_ready(input, noop, ("not enlarged for OCR: %s"):format(unread)) end
+
   local out = vim.fn.tempname() .. ".png"
   local function cleanup()
     os.remove(out)
@@ -201,7 +204,7 @@ local function upscale(input, factor, on_ready)
   -- `out-0.png`, `out-1.png`, ... with exit 0 and no `out` at all (the trap
   -- convert.discard_temp exists for); tesseract reads only the first frame
   -- of such a file anyway.
-  require("images.proc").async({ "magick", input .. "[0]", "-resize", percent, out }, { text = true }, function(result)
+  require("images.proc").async({ "magick", source .. "[0]", "-resize", percent, out }, { text = true }, function(result)
     vim.schedule(function()
       if result.code ~= 0 or not vim.uv.fs_stat(out) then
         cleanup()

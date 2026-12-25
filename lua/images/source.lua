@@ -189,6 +189,21 @@ function M.input(path)
   return nil, M.UNKNOWN
 end
 
+--- What ImageMagick is given to read where the result is a new file: the format in front when the first bytes say it.
+--- A file they say nothing about goes as it is, so that ImageMagick reads what it always read, but only when nothing
+--- speaks against it: see `images.svg.held_to_write`. The commands of the user ask first (`images.svg.admit_write`),
+--- so a reason here is for a caller that did not, or for a file that changed after the question.
+---@param path string absolute path
+---@return string|nil input nil: not to be read
+---@return string|nil why
+function M.to_write(path)
+  local format = M.format(path)
+  if format then return format .. ":" .. path end
+  local why = require("images.svg").held_to_write(path)
+  if why then return nil, why end
+  return path
+end
+
 --- Tell the user that a picture was not shown: a file left alone on purpose is a note, everything else an error.
 ---@param notify table the notifier of the caller
 ---@param why string
