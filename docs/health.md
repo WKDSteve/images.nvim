@@ -20,7 +20,7 @@ running on:
 | **PDF** | Whether a PDF entry can be previewed as its first page — separately reporting `pdf.enabled = false`, `pdfport.nvim` missing, and `pdftoppm` missing, since each has a different fix |
 | **config** | Any `setup()` option the last call had to reject — an unknown key (with a "did you mean" guess) or one given the wrong shape — so a typo does not just silently keep its default forever |
 | **calibration** | Whether the stored `stdpath("data")/images.nvim/calibration.json` failed to decode; a corrupt file behaves like no calibration at all, but unlike a missing one it is worth knowing about |
-| **dependencies** | `lib.nvim` (required, errors if missing) and `markdown.nvim` (optional, only changes which path resolver is used); `snacks.nvim` (optional, the live preview of `:Image browse`) |
+| **dependencies** | `lib.nvim` (required, errors if missing) and `markdown.nvim` (optional, only changes which path resolver is used); `snacks.nvim` (optional, the live preview of `:Image browse`); `gopath.nvim` (optional, `display.gopath_fallback` and env links on paste) |
 | **declared tools** | A pointer into `:Lib deps show images.nvim`, generated from [install.json](install.json) — only shown when the installed `lib.nvim` supports it |
 
 ## Two probes `:checkhealth` cannot replace
