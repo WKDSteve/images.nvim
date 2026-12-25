@@ -194,7 +194,7 @@ has to keep a count:
 
 | Needs ImageMagick | Because |
 | --- | --- |
-| SVG display | the terminal cannot decode it; it is rasterized to a cached PNG first |
+| SVG display | the terminal cannot decode it; it is rasterized to a cached PNG first, unasked only when it refers to nothing but itself (`images.svg`) |
 | the block-graphics fallback | reading pixel colours out of an arbitrary raster file needs a real decoder, which plain Lua does not have |
 | `:Image redact` | the boxes are burned in by an image operation |
 | `:Image scale` / `optimise` / `convert` | they *are* image operations end to end — an image operation without an image library is not a degraded feature, it is no feature |

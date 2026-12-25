@@ -70,7 +70,7 @@ end
 ---@param path string
 ---@return boolean
 function M.is_svg(path)
-  return (path:match("%.([%w]+)$") or ""):lower() == "svg"
+  return require("images.svg").is_svg(path)
 end
 
 ---@return string
@@ -81,7 +81,27 @@ local function cache_dir()
   return dir
 end
 
+--- Where the PNG of an SVG lies. sha256 of path+version as the file name: collision-free enough for a cache, and a
+--- changed SVG automatically gets a new key.
+---@param path string
+---@param stat uv.fs_stat.result
+---@return string
+local function cache_entry(path, stat)
+  return cache_dir() .. "/" .. vim.fn.sha256(path .. ":" .. require("images.cache").version(stat)) .. ".png"
+end
+
+--- The PNG made from this version of an SVG before, if it is still there.
+---@param path string absolute path to a .svg file
+---@return string|nil png_path
+function M.converted(path)
+  local stat = vim.uv.fs_stat(path)
+  local out = stat and cache_entry(path, stat)
+  return out and vim.uv.fs_stat(out) and out or nil
+end
+
 --- Convert SVG to PNG, cached by source path plus modification time.
+--- What is in the cache is served as it is, also for an SVG that would not be converted unasked today: it is a PNG, and
+--- showing it looks at nothing else.
 ---@param path string absolute path to a .svg file
 ---@return string|nil png_path
 ---@return string|nil err
@@ -91,10 +111,7 @@ function M.to_png(path)
   local stat = vim.uv.fs_stat(path)
   if not stat then return nil, "file not found: " .. path end
 
-  -- sha256 of path+version as the file name: collision-free enough for a cache,
-  -- and a changed SVG automatically gets a new key.
-  local key = vim.fn.sha256(path .. ":" .. require("images.cache").version(stat))
-  local out = cache_dir() .. "/" .. key .. ".png"
+  local out = cache_entry(path, stat)
 
   if vim.uv.fs_stat(out) then
     require("images.cache").touch(out)

@@ -176,6 +176,27 @@ decode SVG itself, so there is no fallback for this one format — see
 [architecture.md](architecture.md#where-imagemagick-is-a-requirement-rather-than-an-improvement)
 for where else that applies.
 
+## An `.svg` is not shown by itself
+
+An SVG can name other files and addresses, and the program that converts it may look at them. images.nvim converts an
+SVG by itself only when it refers to nothing but itself: parts of its own (`#id`) and PNG, JPEG, GIF, WebP or BMP
+pictures it carries inside. Everything else leaves a note, "this SVG refers to something outside itself", and that is
+meant strictly:
+
+- a file in the same folder counts as outside, and so do a link, a style sheet, `@import` and a `url()` that is no `#id`
+- a `DOCTYPE` counts as outside too; older versions of Illustrator, Inkscape and Graphviz write one
+- what cannot be read with certainty is "cannot be checked": `.svgz`, UTF-16, escaped letters in a reference, markup
+  that is not well-formed, files over 8 MB
+
+`:Image show`, `zen`, `draw` and `ocr` ask first when the picture is the one under the cursor or was chosen from a
+list. Naming the file yourself (`:Image show plot.svg`) is the answer already, there is no question. A yes holds for
+that version of the file until Neovim ends. A picture converted earlier is shown from the cache without a question:
+what is shown then is the finished PNG.
+
+On Windows, librsvg before 2.40.20 (2.40 series) and before 2.41.2 (2.41 series) could contact another computer over an
+SVG that names a network path, and pass on the user's login hash (CVE-2018-1000041). `magick -list format` names the
+version ImageMagick was built with.
+
 ## `:Image ocr` says tesseract is missing, but it is installed
 
 On Windows the UB-Mannheim installer leaves its "Add to PATH" checkbox

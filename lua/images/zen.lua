@@ -1704,7 +1704,7 @@ end
 --- opens the window even where the terminal does not look image-capable,
 --- instead of showing block graphics: for a host that needs the real picture.
 ---@param path string|nil nil = the image under the cursor
----@param opts { width?: number, height?: number, viewport?: boolean, on_select?: ImagesNvim.ZenOnSelect, label?: fun(view: ImagesNvim.ZenView): string|nil, fallback?: boolean, list?: string[], index?: integer }|nil
+---@param opts { width?: number, height?: number, viewport?: boolean, on_select?: ImagesNvim.ZenOnSelect, label?: fun(view: ImagesNvim.ZenView): string|nil, typed?: boolean, admitted?: boolean, fallback?: boolean, list?: string[], index?: integer }|nil
 ---@return boolean ok
 function M.open(path, opts)
   opts = opts or {}
@@ -1730,6 +1730,13 @@ function M.open(path, opts)
     -- As `:Image show`: said, and no window that could only repeat it.
     notify().error(table.concat(remote.placeholder(url), ": "))
     return false
+  end
+
+  -- An SVG that refers to other files is asked about; `opts.typed`: the user gave this very name.
+  if not url and not opts.admitted then
+    return require("images.svg").admit(file, opts.typed, function()
+      return M.open(file, vim.tbl_extend("force", opts, { admitted = true }))
+    end)
   end
 
   -- The same rule as `images.show`: where the terminal probably cannot draw

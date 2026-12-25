@@ -114,9 +114,13 @@ end
 --- (it used to block until the configured timeout, default 10s) and the display
 --- happens in its callback. `true` then means "download started", errors arrive
 --- via notify — the same split `M.export` already has.
+---
+--- An SVG that refers to other files is shown after a question; `opts.typed` says that the user gave this very name,
+--- which leaves the question out (`images.svg`).
 ---@param path string absolute or relative path, or an http(s) URL
+---@param opts { typed?: boolean }|nil
 ---@return boolean ok
-function M.show(path)
+function M.show(path, opts)
   request = request + 1
   local mine = request
 
@@ -172,6 +176,15 @@ function M.show(path)
     return true
   end
 
+  ---@param file string
+  ---@return boolean ok
+  local function admit(file)
+    return require("images.svg").admit(file, opts and opts.typed, function()
+      if request ~= mine then return false end
+      return display_file(file)
+    end)
+  end
+
   if require("images.remote").is_remote(path) then
     -- The picture belongs below the link it was asked for. Asked from a dialog
     -- (`M.list`), the window closes by itself and says nothing about that.
@@ -184,7 +197,7 @@ function M.show(path)
         notify().error(remote_err or "could not download the remote image")
         return
       end
-      display_file(fetched)
+      admit(fetched)
     end)
     return true
   end
@@ -195,7 +208,7 @@ function M.show(path)
     return false
   end
 
-  return display_file(file)
+  return admit(file)
 end
 
 --- Display the image under the cursor (a markdown link or a file name).
@@ -688,25 +701,27 @@ function M.ocr(path, opts)
   end
 
   local ocr = require("images.ocr")
-  ocr.run(file, opts, function(text, err, notice)
-    -- The run went ahead in a reduced form (`ocr.upscale` without ImageMagick):
-    -- worth a warning either way, since it may be why the text reads badly.
-    if notice then notify().warn(notice) end
-    if not text then
-      notify().error(err or "OCR failed")
-      return
-    end
+  return require("images.svg").admit(file, opts and opts.typed, function()
+    ocr.run(file, opts, function(text, err, notice)
+      -- The run went ahead in a reduced form (`ocr.upscale` without ImageMagick):
+      -- worth a warning either way, since it may be why the text reads badly.
+      if notice then notify().warn(notice) end
+      if not text then
+        notify().error(err or "OCR failed")
+        return
+      end
 
-    -- the whole path: `a/shot.png` and `b/shot.png` are two images
-    local name = vim.fn.fnamemodify(file, ":p:~"):gsub("\\", "/")
-    require("lib.nvim.window.open_named_scratch")("images://ocr/" .. name, ocr.to_lines(text), {
-      filetype = "markdown",
-      split = "below",
-      modifiable = true,
-    })
+      -- the whole path: `a/shot.png` and `b/shot.png` are two images
+      local name = vim.fn.fnamemodify(file, ":p:~"):gsub("\\", "/")
+      require("lib.nvim.window.open_named_scratch")("images://ocr/" .. name, ocr.to_lines(text), {
+        filetype = "markdown",
+        split = "below",
+        modifiable = true,
+      })
+    end)
+
+    return true
   end)
-
-  return true
 end
 
 --- Open an image — or the one under the cursor — in redaction mode, a zen
@@ -870,39 +885,21 @@ end
 --- its own; `display.zen.keys` grow/shrink it from there. `opts.viewport =
 --- false` leaves out zoom, pan, mouse, selection and save/copy.
 ---@param path string|nil nil = the image under the cursor
----@param opts { width?: number, height?: number, viewport?: boolean }|nil
+---@param opts { width?: number, height?: number, viewport?: boolean, typed?: boolean }|nil `typed` as for `M.show`
 ---@return boolean ok
 function M.zen(path, opts)
   return require("images.zen").open(path, opts)
 end
 
---- Reliably draw an image — or the one under the cursor — in a window (or the
---- window showing a buffer) at a named position. Unlike `M.show` (always the
---- current window, below the cursor) or `M.zen`/`M.hover_float` (fixed windows
---- with a lifecycle of their own), this function fixes the position itself —
---- for callers that want to know exactly where the image lands, e.g. other
---- plugins that already have a window open.
----
---- No remote images: the caller asks for a picture at a place, not the user for
---- that picture (see `images.remote`).
----@param target integer|nil window or buffer handle; nil/0 = current window
----@param position string see `images.scale.POSITIONS` ("full", "center", "top-left", …)
----@param path string|nil nil = the image under the cursor
+---@internal
+--- The draw of `M.draw`, for a file that may be shown.
+---@param target integer|nil
+---@param position string
+---@param file string absolute path
 ---@param opts Images.Anchor.Opts|nil
----@return boolean ok for `opts.defer = true`: whether the call was accepted, not whether anything was drawn yet
+---@return boolean ok
 ---@return string|nil err
-function M.draw(target, position, path, opts)
-  local file, why, away = require("images.resolve").path_or_cursor(path)
-  if away then
-    return require("images.resolve").ask(away, function(picked)
-      M.draw(target, position, picked, opts)
-    end)
-  end
-  if not file then
-    notify().warn(why or "no image under the cursor or at the given path")
-    return false, why or "no image found"
-  end
-
+local function draw_file(target, position, file, opts)
   guard_capability()
 
   opts = opts or {}
@@ -919,6 +916,43 @@ function M.draw(target, position, path, opts)
   })
 
   return require("images.anchor").draw(target, position, file, merged_opts)
+end
+
+--- Reliably draw an image — or the one under the cursor — in a window (or the
+--- window showing a buffer) at a named position. Unlike `M.show` (always the
+--- current window, below the cursor) or `M.zen`/`M.hover_float` (fixed windows
+--- with a lifecycle of their own), this function fixes the position itself —
+--- for callers that want to know exactly where the image lands, e.g. other
+--- plugins that already have a window open.
+---
+--- No remote images: the caller asks for a picture at a place, not the user for
+--- that picture (see `images.remote`).
+---@param target integer|nil window or buffer handle; nil/0 = current window
+---@param position string see `images.scale.POSITIONS` ("full", "center", "top-left", …)
+---@param path string|nil nil = the image under the cursor
+---@param opts Images.Anchor.Opts|nil
+---@param typed boolean|"cursor"|nil true: as for `M.show`; "cursor": a path the user pointed at; nil: an SVG with references at a given `path` is left out, not asked about
+---@return boolean ok for `opts.defer = true`: whether the call was accepted, not whether anything was drawn yet
+---@return string|nil err
+function M.draw(target, position, path, opts, typed)
+  local file, why, away = require("images.resolve").path_or_cursor(path)
+  if away then
+    return require("images.resolve").ask(away, function(picked)
+      M.draw(target, position, picked, opts, typed or (not path and "cursor") or nil)
+    end)
+  end
+  if not file then
+    notify().warn(why or "no image under the cursor or at the given path")
+    return false, why or "no image found"
+  end
+
+  -- A command of the user: the picture under the cursor, or a name they gave. Everyone else draws by themselves.
+  if not path or typed then
+    return require("images.svg").admit(file, typed == true, function()
+      return draw_file(target, position, file, opts)
+    end)
+  end
+  return draw_file(target, position, file, opts)
 end
 
 --- Pick two images below a scope and compare them side by side.
