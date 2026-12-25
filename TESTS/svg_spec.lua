@@ -428,8 +428,8 @@ return function(H)
       if name == "inside" and not png and err == "conversion failed: " .. proc.NO_EMBEDDED then
         -- only the versions that have this error may be let off
         -- not proc.sync: it puts its limits before -version, and ImageMagick then prints no version
-        local answer = vim.system({ assert(proc.magick_bin()), "-version" }, { text = true }):wait(20000)
-        local version = vim.trim(answer.stdout or ""):match("^[^\n]*")
+        local magick = vim.system({ assert(proc.magick_bin()), "-version" }, { text = true }):wait(20000)
+        local version = vim.trim(magick.stdout or ""):match("^[^\n]*")
         local patch = tonumber(version:match("ImageMagick 7%.1%.2%-(%d+)"))
         must(patch and patch >= 14 and patch <= 25, "inside.svg: this ImageMagick should read it", version)
         print(("n/a  ImageMagick 7.1.2-%s reads no picture inside an SVG (without rsvg-convert)"):format(patch))
