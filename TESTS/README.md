@@ -215,3 +215,9 @@ SEARCH->MARKED->COMPARE flow, so unlike `:Image list` this command still
 needs ui.nvim — it just says so now instead of crashing).
 `compare_spec.lua` pins the fix: confirmed failing against the pre-fix code
 before being added, per usual regression-test practice.
+
+## The data of the machine
+
+`minimal_init.lua` loads `isolate.lua`: a spec sees none of the variables that name data, git has none of its
+pointers and reads no global or system config, the home folder is an empty one on Windows, and `stdpath()` points
+into a throwaway folder outside a child editor of testing.nvim. `isolation_spec.lua` proves it with a decoy folder.
