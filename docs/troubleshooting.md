@@ -106,7 +106,7 @@ once via `notify()` when `setup()` runs. See
 crash or a full disk. That is indistinguishable from "never calibrated" in
 its effect — `terminal_padding` and `cell_aspect` fall back to their
 defaults — but `:checkhealth images` reports the corrupt file specifically,
-and the file itself is preserved next to a `.corrupt` copy rather than
+and the file itself is preserved next to a `.corrupt` (`.corrupt.2`, ... for later ones) copy rather than
 silently overwritten by the next `:Image calibrate`. Run calibration again to
 replace it.
 
