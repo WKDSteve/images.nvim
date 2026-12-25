@@ -21,6 +21,7 @@ completion and this table all come from the same spec.
 | `:Image replace [path]` | — | Overwrite an image with the clipboard (converted to its format), keep the link |
 | `:Image export [path]` | — | Export an image as PDF next to the source file (via `pdfport.nvim` if installed, else needs ImageMagick) |
 | `:'<,'>Image export [--out=<pdf>]` | — | All local images in the range as one multi-page PDF, pages in link order |
+| `:Image export <dir\|glob> [--out=<pdf>] [--yes]` | — | All images of a folder or glob as one multi-page PDF (see [commands.md](commands.md#converting)) |
 | `:Image redact [path]` | — | Censor mode in a zen window: mark boxes (left-button drag, or `v` + hjkl + `<CR>`), `u` removes the last, `w` blacks them out into a new file (needs ImageMagick) |
 | `:Image ocr [path] [--lang=<code>] [--upscale[=N]]` | — | Read the text out of an image into a markdown scratch split (needs `tesseract`); `--lang`/`-l` overrides `ocr.lang`, `--upscale[=N]` enlarges first (`ocr.upscale` for one call) |
 | `:Image scale <size> [path]` | — | Resized copy next to the source (`photo.png` → `photo.scaled.png`); `size` is `50%`, `800x600`, `800x`, `x600` or `800x600!` (needs ImageMagick) |
@@ -116,6 +117,9 @@ bound then (filetree.nvim's `preview.image.float.viewport = false`).
 | `<CR>` | Load the picture from the net whose address is shown; otherwise take the selection | `load` |
 | `gs` | Save what is shown as a PNG next to the original: `shot.crop-<x>-<y>-<w>x<h>.png` (pixels of the original), `-2`, `-3` … rather than overwriting; nothing for the whole original | `save` |
 | `gy` | Copy what is shown to the clipboard as an image (Windows drops transparency) | `yank` |
+| `?` | List the keys bound in this window; `?`, `q` or `<Esc>` close the list | `help` |
+| `<Esc>` | Drop a selection in progress; otherwise close | — |
+| `q` | Close — the whole stack of selections with it | — |
 
 `next`, `prev` and `load` yield: a key you gave to another zen action stays
 with that action. They are not bound in a selection opened from the window, nor
@@ -127,9 +131,6 @@ meanwhile is never replaced (a generated name moves on to the next number, a
 typed one is refused). A typed name is taken literally (`$`, `*` stay) except a
 leading `~`, and a relative one lands next to the original. Zoom, selections and
 saves of an animated GIF use its first frame.
-| `?` | List the keys bound in this window; `?`, `q` or `<Esc>` close the list | `help` |
-| `<Esc>` | Drop a selection in progress; otherwise close | — |
-| `q` | Close — the whole stack of selections with it | — |
 
 **Selecting never paints over the picture.** WezTerm drops the whole image as
 soon as Neovim writes a cell inside it, so there is no visual mode and no
