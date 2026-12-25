@@ -253,13 +253,22 @@ local function sync(force)
   drawn = signature
   terminal.clear()
   for _, target in ipairs(targets) do
-    local ok, err = require("images.anchor").draw(target.win, "full", target.file, { keep = true })
-    if ok then
-      failed[target.file] = nil
-    elseif not failed[target.file] then
-      failed[target.file] = true
-      notify().error(err or "could not display the image")
-    end
+    require("images.anchor").draw(target.win, "full", target.file, {
+      keep = true,
+      -- a float may have opened while a very large picture was shrunk; when it closes, this draws again
+      skip_if = function()
+        return covered(target.win, vim.api.nvim_tabpage_list_wins(0))
+      end,
+      on_done = function(ok, err, given_up)
+        if given_up then return end
+        if ok then
+          failed[target.file] = nil
+        elseif not failed[target.file] then
+          failed[target.file] = true
+          notify().error(err or "could not display the image")
+        end
+      end,
+    })
   end
 end
 
