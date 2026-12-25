@@ -496,9 +496,17 @@ under the same key).
       command = "Image",
       extensions = { "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg" },
       deps_popup = true,
+      cache = { max_age_days = 30, max_size_mb = 200 },
+      process = {
+        timeout_ms = 60000, magick_memory = "512MiB", magick_time_s = 60,
+      },
+      export = { confirm_over = 50 },
       display = {
         max_cols = 60,
         max_rows = 25,
+        max_file_mb = 25,
+        shrink_oversized = true,
+        shrink_px = 2400,
         cell_aspect = 0,
         draw_inset = 1,
         terminal_padding = { row = 0, col = 0 },
@@ -522,7 +530,9 @@ under the same key).
             { width = 0.9, height = 0.85 },
             { width = 1, height = 1 },
           },
-          keys = { grow = "<S-Up>", shrink = "<S-Down>" },
+          keys = { grow = "<S-Up>", shrink = "<S-Down>" }, -- and more, see below
+          legend = true,
+          save = { dir = nil, ask = false },
         },
         remote = {
           enabled = false,
@@ -540,6 +550,8 @@ under the same key).
         },
         ascii_fallback = {
           enabled = true,
+          levels = 8,
+          cells = "sextant", -- or "quadrant", "half"
         },
       },
       paste = {
@@ -554,6 +566,8 @@ under the same key).
         default_path_mode = "relative", -- or "env"|"absolute"|"repos"|prefix|false
         env_roots = {},   -- extra roots for "env": { WIKI_DIR = "E:/wiki" }
         link_cursor = { enable = true, startinsert = true, path_cursor = "end" },
+        windows_clipboard_timeout_ms = 20000,
+        windows_persistent_helper = true,
       },
       ocr = {
         lang = "eng",
@@ -585,6 +599,15 @@ under the same key).
       },
     })
 <
+`display.max_file_mb` (0 = no limit): a larger file is shrunk to
+`display.shrink_px` with ImageMagick (`display.shrink_oversized`), else refused.
+`cache` limits the age and size of the disk caches, `process` the run time
+and memory of `magick` and `tesseract` (false = no `magick` limit).
+`paste.windows_persistent_helper` keeps one PowerShell process for pasting
+on Windows; `paste.windows_clipboard_timeout_ms` limits one read of it.
+All further zen keys (zoom, pan, select, save, ...) are listed in
+docs/BINDINGS.md.
+
                                                        *images-display-config*
 `display.max_cols` and `display.max_rows` are given in terminal cells, not
 pixels. The terminal scales the image into that box while preserving the
@@ -787,8 +810,8 @@ always use `paste.dir`. Either way, the target directory is only created (or
 reused) once the image is actually written — a clipboard without an image, or
 a cancelled `:Image screenshot`, leaves no directory behind.
 
-A target directory that does not exist yet is not created silently: lib.nvim's
-`create_on_missing` dialog (ui.nvim's `ui.kit.create_on_missing`) asks first,
+When more than one level of the target directory is missing, it is not created
+silently: ui.nvim's `ui.kit.create_on_missing` dialog asks first,
 naming the directory — Create makes it (with any missing parents) and the
 paste goes on; Open in filetree (only with filetree.nvim set up) shows the
 nearest existing directory; Cancel, <Esc> or closing the dialog saves nothing
