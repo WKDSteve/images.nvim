@@ -219,7 +219,10 @@ function M.too_wide(root)
   root = index.norm(root)
   if root == "/" or root:match("^%a:/?$") then return true end
   local home = vim.uv.os_homedir()
-  return home ~= nil and index.norm(home):lower() == root:lower()
+  if not home then return false end
+  -- the home folder may be a link, and the working directory in it is where it really is
+  local real = vim.uv.fs_realpath(home)
+  return index.norm(home):lower() == root:lower() or (real ~= nil and index.norm(real):lower() == root:lower())
 end
 
 ---The folders to scan: the roots the listening trees show (`ctx.roots()`), each once and sorted. A

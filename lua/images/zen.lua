@@ -1682,9 +1682,12 @@ local function pages(view)
     view.list = list
     scan.tell_away(away)
   end
-  local here = view.origin.url or vim.fs.normalize(view.origin.file)
+  local is_remote, real_folder = require("images.remote").is_remote, require("images.resolve").real_folder
+  local here = view.origin.url or real_folder(view.origin.file)
   for i, picture in ipairs(view.list) do
-    if picture == here or vim.fs.normalize(picture) == here then view.index = i end
+    if picture == here or (not view.origin.url and not is_remote(picture) and real_folder(picture) == here) then
+      view.index = i
+    end
   end
   return view.list
 end

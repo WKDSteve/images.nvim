@@ -319,7 +319,11 @@ local function resolve_link_path(abs, doc_rel, mode)
     local repos_dir = vim.env.REPOS_DIR
     if not repos_dir or repos_dir == "" then return nil, "$REPOS_DIR is not set" end
     local norm_repos = (repos_dir:gsub("\\", "/"))
-    if forward_abs:sub(1, #norm_repos + 1) == norm_repos .. "/" then return forward_abs:sub(#norm_repos + 2), nil end
+    -- `$REPOS_DIR` may lead over a link: a document has the name of the real folder
+    local real = vim.uv.fs_realpath(repos_dir)
+    for _, top in ipairs({ norm_repos, real and (real:gsub("\\", "/")) or nil }) do
+      if forward_abs:sub(1, #top + 1) == top .. "/" then return forward_abs:sub(#top + 2), nil end
+    end
     -- Outside $REPOS_DIR: fall back to the same doc-relative path "relative"
     -- would produce, rather than erroring — mirrors buffer-ctx.nvim's
     -- ops/filepath.lua (mode="repos"), which falls back to the cwd-relative
@@ -332,7 +336,7 @@ local function resolve_link_path(abs, doc_rel, mode)
   -- path — e.g. mode="/static/img" -> "/static/img/assets/shot-1.png".
   return (mode:gsub("/+$", "")) .. "/" .. doc_rel, nil
 end
--- Exposed for tests: a pure function, no filesystem or terminal needed.
+-- Exposed for tests: writes nothing and needs no terminal.
 M.resolve_link_path = resolve_link_path
 
 --- A path as the target of a link: a space ends the target in Markdown, so it is written `%20`, which
