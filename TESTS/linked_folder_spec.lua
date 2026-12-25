@@ -94,6 +94,16 @@ return function(H)
     vim.cmd.cd(vim.fn.fnameescape(there .. "/docs"))
     H.eq(orphans.project_root(link .. "/assets"), link .. "/assets", "one beside it does not")
     vim.cmd.cd(vim.fn.fnameescape(cwd))
+
+    local os_homedir = vim.uv.os_homedir
+    vim.uv.os_homedir = function()
+      return link
+    end
+    local too_wide = require("images.integrations.tree").too_wide
+    local by_link, by_real, below = too_wide(link), too_wide(there), too_wide(there .. "/docs")
+    vim.uv.os_homedir = os_homedir
+    H.ok(by_link and by_real, "a home folder that is a link is too wide by both names")
+    H.falsy(below, "a folder in it is not")
   end)
   pcall(zen.close)
   vim.cmd("silent! only!")
