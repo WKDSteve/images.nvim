@@ -41,6 +41,44 @@ local loaded = false
 ---@type string|nil
 local load_err = nil
 
+---@internal
+---@param raw string
+---@return boolean
+local function is_values(raw)
+  local ok, decoded = pcall(vim.json.decode, raw)
+  return ok and type(decoded) == "table"
+end
+
+---@internal
+--- Whether `path` may be written again. A file that is there but does not decode is first copied beside itself
+--- (`<path>.corrupt`, `.corrupt.2`, ...; `lib.nvim.fs.quarantine` never overwrites an earlier copy). When that
+--- copy cannot be made, or the file cannot be read, the answer is no and the file stays as it is.
+---@param path string
+---@param decodes fun(raw: string): boolean  whether these bytes are a file of this kind
+---@return boolean safe
+---@return string|nil backup  # set when the file was broken: the file that now holds its bytes
+---@return string|nil err  # set when it may not be written
+local function may_replace(path, decodes)
+  local uv = vim.uv or vim.loop
+  local stat, stat_err, code = uv.fs_stat(path)
+  if not stat then
+    if code == "ENOENT" then return true end
+    return false, nil, tostring(stat_err)
+  end
+  if stat.type ~= "file" then return false, nil, "not a file: " .. path end
+  local fh, open_err = io.open(path, "rb")
+  if not fh then return false, nil, tostring(open_err) end
+  local raw, read_err = fh:read("*a")
+  fh:close()
+  if not raw then return false, nil, tostring(read_err) end
+  if raw == "" or decodes(raw) then return true end
+  local found, quarantine = pcall(require, "lib.nvim.fs.quarantine")
+  if not found then return false, nil, "lib.nvim.fs.quarantine is missing, update lib.nvim" end
+  local backup, ok, err = quarantine(path, raw)
+  if not ok then return false, nil, tostring(err) end
+  return true, backup
+end
+
 --- Read the stored values. A missing or empty file is not an error case but
 --- the normal state before the first calibration; a file that exists but
 --- fails to decode as JSON is corrupt, which — unlike "missing" — is worth
@@ -64,13 +102,13 @@ function M.load(force)
   if ok and type(decoded) == "table" then
     cached = decoded
   else
-    load_err = "calibration file is corrupt: " .. M.path()
-    -- Preserve the unreadable file next to itself rather than silently
-    -- discarding it: `M.save` always rewrites the WHOLE file (load-modify-
-    -- save), so without this the next `:Image calibrate` would overwrite a
-    -- corrupt file with only the newly measured keys, and any earlier
-    -- measurement in it would be gone with no one ever having seen it.
-    pcall(vim.uv.fs_copyfile, M.path(), M.path() .. ".corrupt")
+    -- `M.save` rewrites the whole file, so its bytes are kept beside it first. Without a
+    -- copy, `save` leaves the file alone.
+    local _, backup, kerr = may_replace(M.path(), is_values)
+    load_err = ("calibration file is corrupt: %s (%s)"):format(
+      M.path(),
+      backup and ("original kept at " .. backup) or ("no copy of it: " .. tostring(kerr))
+    )
   end
   return cached, load_err
 end
@@ -90,6 +128,9 @@ function M.save(values)
 
   local ok_enc, encoded = pcall(vim.json.encode, merged)
   if not ok_enc then return false, "not serializable: " .. tostring(encoded) end
+
+  local safe, _, kerr = may_replace(M.path(), is_values)
+  if not safe then return false, ("not overwriting %s: %s"):format(M.path(), tostring(kerr)) end
 
   -- Into a temporary file first: a full disk is reported by `write`/`close` only,
   -- and the earlier measurement must survive it.

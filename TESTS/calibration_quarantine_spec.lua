@@ -1,0 +1,62 @@
+-- TESTS/calibration_quarantine_spec.lua -- a broken calibration file is copied aside before it is
+-- rewritten, every broken version to a file of its own.
+
+local function write(path, bytes)
+  local fh = assert(io.open(path, "wb"))
+  fh:write(bytes)
+  fh:close()
+end
+
+local function read(path)
+  local fh = io.open(path, "rb")
+  if not fh then return nil end
+  local bytes = fh:read("*a")
+  fh:close()
+  return bytes
+end
+
+---Run `fn` as if lib.nvim were too old to have `fs.quarantine`.
+local function without_quarantine(fn)
+  local name = "lib.nvim.fs.quarantine"
+  local loaded, preload = package.loaded[name], package.preload[name]
+  package.loaded[name] = nil
+  package.preload[name] = function()
+    error("not there")
+  end
+  local ok, err = pcall(fn)
+  package.loaded[name], package.preload[name] = loaded, preload
+  assert(ok, err)
+end
+
+---@param H table harness from TESTS/harness.lua
+return function(H)
+  local calibration = require("images.calibration")
+  local real_path = calibration.path
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
+  local path = dir .. "/calibration.json"
+  calibration.path = function()
+    return path
+  end
+
+  write(path, "{ broken one")
+  H.ok(calibration.save({ cell_aspect = 0.4 }), "the first broken file is replaced")
+  write(path, "{ broken two")
+  local _, load_err = calibration.load(true)
+  H.contains(load_err or "", "calibration.json.corrupt.2", "the message names the real backup")
+  H.ok(calibration.save({ cell_aspect = 0.5 }), "the second broken file is replaced")
+  H.eq(read(path .. ".corrupt"), "{ broken one", "the first version is still there")
+  H.eq(read(path .. ".corrupt.2"), "{ broken two", "and the second one")
+
+  without_quarantine(function()
+    write(path, "{ broken three")
+    calibration.load(true)
+    local saved = calibration.save({ cell_aspect = 0.6 })
+    H.falsy(saved, "without a copy nothing is saved")
+    H.eq(read(path), "{ broken three", "and the file stays as it is")
+  end)
+
+  calibration.path = real_path
+  calibration.load(true)
+  vim.fn.delete(dir, "rf")
+end
