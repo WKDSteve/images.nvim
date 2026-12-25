@@ -101,12 +101,15 @@ function M.to_png(path)
     return out
   end
 
+  local input, why = require("images.source").input(path)
+  if not input then return nil, why end
+
   -- -background none: a transparent background rather than a guessed
   -- white/black that would look wrong on a coloured terminal background.
   -- Into a temp name first: an entry that exists is served for good, so it must
   -- not appear before it is complete.
   local tmp = unfinished(out)
-  local result, timed_out = require("images.proc").sync({ "magick", path, "-background", "none", tmp }, { text = true })
+  local result, timed_out = require("images.proc").sync({ "magick", input, "-background", "none", tmp }, { text = true })
   if timed_out then
     pcall(vim.uv.fs_unlink, tmp)
     return nil, "conversion timed out (process.timeout_ms)"
@@ -145,9 +148,12 @@ function M.shrink(path, px)
     return out
   end
 
+  local input, why = require("images.source").input(path)
+  if not input then return nil, why end
+
   local tmp = unfinished(out)
   local geometry = ("%dx%d>"):format(px, px)
-  local result, timed_out = require("images.proc").sync({ "magick", path .. "[0]", "-resize", geometry, tmp }, { text = true })
+  local result, timed_out = require("images.proc").sync({ "magick", input .. "[0]", "-resize", geometry, tmp }, { text = true })
   if timed_out or result.code ~= 0 or not vim.uv.fs_stat(tmp) then
     pcall(vim.uv.fs_unlink, tmp)
     return nil,
@@ -491,9 +497,12 @@ function M.crop(path, spec, out, opts, on_done)
   local ok, err = precheck(path)
   if not ok then return done(nil, err) end
 
+  local input, why = require("images.source").input(path)
+  if not input then return done(nil, why) end
+
   vim.fn.mkdir(vim.fs.dirname(out), "p")
 
-  local args = { "magick", opts.first_frame and (path .. "[0]") or path, "-crop", spec, "+repage" }
+  local args = { "magick", opts.first_frame and (input .. "[0]") or input, "-crop", spec, "+repage" }
   if opts.fit then
     args[#args + 1] = "-resize"
     args[#args + 1] = opts.fit

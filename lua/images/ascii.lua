@@ -100,7 +100,7 @@ end
 ---@param msg string
 ---@return nil
 local function report(msg)
-  require("lib.nvim.notify").create("[images]").error(msg)
+  require("images.source").report(require("lib.nvim.notify").create("[images]"), msg)
 end
 
 --- The placeholder: blank rows over the canvas filler, a note in the middle.

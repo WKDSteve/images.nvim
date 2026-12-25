@@ -55,7 +55,7 @@ return function(H)
       H.eq(read(convert.to_png(dir .. "/a.svg")), "complete", "the half picture is not served afterwards")
 
       -- ── two Neovims shrink the same photo at once ─────────────────────────
-      write(dir .. "/photo.png", "photo")
+      write(dir .. "/photo.png", "GIF89a photo")
       local other
       on_wait = function(target)
         on_wait = function(theirs)

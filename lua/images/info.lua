@@ -42,6 +42,7 @@ local cache = require("lib.nvim.cache.memory").namespace("images.info", { ttl = 
 ---@field format string|nil e.g. "PNG"
 ---@field width integer|nil pixels
 ---@field height integer|nil pixels
+---@field unasked string|nil why ImageMagick was not asked (`images.source`)
 
 --- Format bytes for humans.
 ---@param bytes integer
@@ -79,9 +80,12 @@ end
 --- `convert.exe`/`identify.exe` collide with the system programs of the same
 --- name in System32.
 ---@param path string
----@return string[]
+---@return string[]|nil argv nil: not a file to ask ImageMagick about (`images.source`)
+---@return string|nil why
 local function identify_argv(path)
-  return { "magick", "identify", "-format", "%m %w %h", path .. "[0]" }
+  local input, why = require("images.source").input(path)
+  if not input then return nil, why end
+  return { "magick", "identify", "-format", "%m %w %h", input .. "[0]" }
 end
 
 ---@internal
@@ -122,7 +126,11 @@ function M.collect(path)
   if not key then return info end
 
   local res = nil
-  if require("images.proc").has_magick() then res = require("images.proc").sync(identify_argv(path), { text = true }) end
+  if require("images.proc").has_magick() then
+    local argv, why = identify_argv(path)
+    info.unasked = why
+    if argv then res = require("images.proc").sync(argv, { text = true }) end
+  end
   return finish(info, key, res)
 end
 
@@ -157,7 +165,10 @@ function M.collect_async(path, callback)
     answer(nil)
     return
   end
-  require("images.proc").async(identify_argv(path), { text = true }, answer)
+  local argv, why = identify_argv(path)
+  info.unasked = why
+  if not argv then return answer(nil) end
+  require("images.proc").async(argv, { text = true }, answer)
 end
 
 --- Metadata as lines, ready to display.
@@ -170,6 +181,8 @@ function M.lines(info)
   }
   if info.width and info.height then
     table.insert(out, 2, ("Format:   %s %dx%d"):format(info.format or "?", info.width, info.height))
+  elseif info.unasked then
+    out[#out + 1] = "Format:   " .. info.unasked
   elseif not require("images.proc").has_magick() then
     out[#out + 1] = "Format:   (ImageMagick not installed)"
   end

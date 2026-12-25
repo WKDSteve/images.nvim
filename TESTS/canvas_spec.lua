@@ -51,7 +51,7 @@ return function(H)
 
   local passed, failure = pcall(H.tmpdir, function(dir)
     local function file(name)
-      H.write(dir .. "/" .. name, name)
+      H.write(dir .. "/" .. name, "GIF89a " .. name)
       return dir .. "/" .. name
     end
     local answers = {}

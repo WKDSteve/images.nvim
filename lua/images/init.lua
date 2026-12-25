@@ -132,7 +132,7 @@ function M.show(path)
     if ascii.wanted() then
       local ok, err = ascii.open(file, display)
       if not ok then
-        notify().error(err or "the ASCII fallback failed")
+        require("images.source").report(notify(), err or "the ASCII fallback failed")
         return false
       end
       arm_clear()
@@ -163,7 +163,7 @@ function M.show(path)
       local cols, rows = scale.fit_cells(max_cols, max_rows, require("images.pixels").read(file))
       local ok, err = require("images.terminal").draw(file, row_below_cursor(rows), 1, cols, rows)
       if not ok then
-        notify().error(err or "could not display the image")
+        require("images.source").report(notify(), err or "could not display the image")
         return false
       end
     end
@@ -265,7 +265,7 @@ function M.gallery(paths, columns)
 
   local drawn, errors = require("images.terminal").draw_many(placements)
   if drawn == 0 then
-    notify().error(errors[1] or "could not draw the gallery")
+    require("images.source").report(notify(), errors[1] or "could not draw the gallery")
     return false
   end
 
@@ -913,7 +913,7 @@ function M.draw(target, position, path, opts)
     -- the deferred attempt has settled. A failure therefore reaches the user
     -- either way, not only on the immediate path.
     on_done = function(ok, err)
-      if not ok then notify().error(err or "could not display the image") end
+      if not ok then require("images.source").report(notify(), err or "could not display the image") end
       if user_on_done then user_on_done(ok, err) end
     end,
   })
