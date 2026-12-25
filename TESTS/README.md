@@ -153,7 +153,7 @@ Everything else with real branching logic has an assertion-based spec.
 | `board.lua` | `board_spec.lua` | The gallery window: choosing, loading, stopping, late answers, another size, zen and back, block graphics |
 | `board.lua`, `zen.lua` | `view_lifetime_spec.lua` | The gallery window and zen beside what else happens: another buffer in their window while a picture loads, a passing `:Image show` just before |
 | `canvas.lua` | `canvas_spec.lua` | Block graphics in a box: latest wins, the old picture stays, two processes at a time |
-| `browse.lua`, `compare.lua` | `browse_remote_spec.lua`, `compare_remote_spec.lua` | Pictures from the net in the list, the preview and the panes; both compared pictures stay on screen |
+| `browse.lua`, `compare.lua` | `browse_remote_spec.lua`, `compare_remote_spec.lua` | Pictures from the net in the list, the preview and the panes; both compared pictures stay on screen; one that failed is loaded again |
 | `share.lua` | `share_spec.lua` | Windows, played on every system without looking at a disk: a link to another computer is looked up by no list and no resolver, a command for the picture under the cursor asks once (yes, no, Esc, nobody there), the own computers and typed paths are not asked about |
 | `scan.lua` | `scan_network_spec.lua` | A list of pictures looks up no `//server/a.png`, the search for unused images neither that nor an address, and it sends no request |
 | `zen.lua` | `zen_blocks_spec.lua`, `zen_remote_spec.lua` | Block graphics in the window; placeholder, loading, paging, late answers |

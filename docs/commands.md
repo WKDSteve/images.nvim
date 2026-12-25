@@ -388,6 +388,9 @@ ImageMagick they are scaled to their **true relative size**, which is the
 point: shown at equal size, two exports would hide that one came out at twice
 the pixel dimensions of the other.
 
+A picture from the net that could not be loaded says why in its pane; `<CR>`
+tries again — see [BINDINGS → Compare window](BINDINGS.md#compare-window).
+
 ## Diagnostics
 
 ### `:Image check`

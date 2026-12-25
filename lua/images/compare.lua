@@ -101,6 +101,8 @@ function M.open(scope, arg)
   ---@type table<string, number>
   local scales = {}
   local queued, closed = false, false
+  ---@type string[] the two pictures, once both are chosen
+  local compared = {}
 
   --- The file of an entry; nil for a picture from the net that is not loaded.
   ---@param item string
@@ -120,13 +122,14 @@ function M.open(scope, arg)
       if closed then return end
       terminal.clear()
       for winid, pane in pairs(panes) do
-        if not vim.api.nvim_win_is_valid(winid) then
+        -- a window that shows another buffer by now is the user's: no picture over that one
+        if not vim.api.nvim_win_is_valid(winid) or vim.api.nvim_win_get_buf(winid) ~= pane.surface.bufnr then
           panes[winid] = nil
         else
           local lines = {}
           if not file_of(pane.item) then
             local net = nets[pane.item]
-            lines = net and remote.describe(net) or remote.placeholder(pane.item, "comparing it loads it")
+            lines = net and remote.describe(net, "<CR>") or remote.placeholder(pane.item, "comparing it loads it")
           end
           pane.surface:set_lines(require("images.canvas").wrap(lines, vim.api.nvim_win_get_width(winid)))
         end
@@ -142,10 +145,53 @@ function M.open(scope, arg)
     end)
   end
 
+  --- Scale the two to each other, once both are files.
+  local function measure()
+    local a, b = compared[1], compared[2]
+    local file_a, file_b = file_of(a), file_of(b)
+    if not (file_a and file_b) then return end
+    M.measure(file_a, file_b, function(result)
+      scales[a], scales[b] = result.a, result.b
+      draw_all()
+    end)
+  end
+
+  --- Ask for a picture from the net.
+  ---@param item string address
+  local function load(item)
+    local net = { url = item, state = "idle" }
+    nets[item] = net
+    remote.load(net, function(path)
+      -- closed, or asked for again: this answer is nobody's
+      if closed or nets[item] ~= net then return end
+      loaded[item] = path
+      measure()
+      draw_all()
+    end)
+  end
+
+  --- Ask once more for a picture that could not be loaded: the one in the pane of the cursor, else the other one. A
+  --- key press is one request, for an address that was chosen here; `images.remote` judges its host as the first time.
+  ---@param item string what the pane of the cursor shows
+  local function load_again(item)
+    for _, each in ipairs({ item, compared[1], compared[2] }) do
+      local net = nets[each]
+      if net and net.state == "failed" then
+        load(each)
+        return draw_all()
+      end
+    end
+  end
+
   ---@param item string file or address
   ---@param surface Ui.Kit.Surface
   local function render(item, surface)
     panes[surface.winid] = { item = item, surface = surface }
+    if next(nets) then -- both are chosen, and one is from the net
+      require("lib.nvim.bindings.keymap")("n", "<CR>", function()
+        load_again(item)
+      end, { buffer = surface.bufnr, nowait = true, record = false }, "images: compare: load a picture again that failed")
+    end
     draw_all()
   end
 
@@ -153,27 +199,11 @@ function M.open(scope, arg)
   ---@param a string file or address
   ---@param b string
   local function on_compare(a, b)
-    local function ready()
-      local file_a, file_b = file_of(a), file_of(b)
-      if not (file_a and file_b) then return end
-      M.measure(file_a, file_b, function(result)
-        scales[a], scales[b] = result.a, result.b
-        draw_all()
-      end)
+    compared = { a, b }
+    for _, item in ipairs(compared) do
+      if remote.is_remote(item) and not nets[item] then load(item) end
     end
-    for _, item in ipairs({ a, b }) do
-      if remote.is_remote(item) and not nets[item] then
-        local net = { url = item, state = "idle" }
-        nets[item] = net
-        remote.load(net, function(path)
-          if closed then return end
-          loaded[item] = path
-          ready()
-          draw_all()
-        end)
-      end
-    end
-    ready()
+    measure()
   end
 
   local autocmd = require("lib.nvim.bindings.autocmd")
