@@ -52,6 +52,18 @@ return {
     docs = "docs/FEATURES/DISPLAY.md",
   },
   {
+    id = "images.zen-save",
+    title = "gs and gy in the zen window save and copy the part on screen",
+    surface = { "config:display.zen.keys.save", "config:display.zen.keys.yank" },
+    docs = "docs/BINDINGS.md",
+  },
+  {
+    id = "images.calibrate",
+    title = ":Image calibrate measures where the terminal puts a picture and stores the correction",
+    surface = { ":Image calibrate" },
+    docs = "docs/BINDINGS.md",
+  },
+  {
     id = "images.terminal-probe",
     title = "The setup asks the terminal its name (XTVERSION), under tmux through tmux display-message",
     surface = { ":Image check", "config:display.terminal_probe" },
@@ -62,6 +74,12 @@ return {
     title = ":Image paste saves the clipboard image next to the document and writes the link",
     surface = { ":Image paste", "config:paste" },
     docs = "docs/FEATURES/CAPTURE.md",
+  },
+  {
+    id = "images.replace",
+    title = ":Image replace writes the picture of the clipboard over an image and keeps its link",
+    surface = { ":Image replace" },
+    docs = "docs/BINDINGS.md",
   },
   {
     id = "images.screenshot",
