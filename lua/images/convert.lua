@@ -317,6 +317,19 @@ function M.to_png_async(path, on_done)
   }
 end
 
+--- Which version of a file a shrunk copy was made from. A picture of the caches `svg` and `pdf` never changes under its
+--- name, but its modification time does: it is that of the last use (`images.cache.touch`).
+---@param path string
+---@param stat uv.fs_stat.result
+---@return string
+local function version_of(path, stat)
+  local cache = require("images.cache")
+  for _, name in ipairs({ "svg", "pdf" }) do
+    if vim.startswith(path, ("%s/%s/"):format(cache.root(), name)) then return tostring(stat.size) end
+  end
+  return cache.version(stat)
+end
+
 --- A copy of `path` that fits in `px` on its longer side, as PNG, cached by path, mtime and `px`. For the draw
 --- path: a photo above `display.max_file_mb` is sent to the terminal as a reduced copy instead of whole. The
 --- first frame only (`[0]`); an image already smaller than `px` keeps its size (`>`), it is only re-encoded.
@@ -332,7 +345,7 @@ function M.shrink(path, px)
   local dir = vim.fn.stdpath("cache") .. "/images.nvim/shrunk"
   require("lib.nvim.fs.mkdirp")(dir)
   require("images.cache").schedule_sweep()
-  local key = vim.fn.sha256(("%s:%s:%d"):format(path, require("images.cache").version(stat), px))
+  local key = vim.fn.sha256(("%s:%s:%d"):format(path, version_of(path, stat), px))
   local out = dir .. "/" .. key .. ".png"
   if vim.uv.fs_stat(out) then
     require("images.cache").touch(out)
