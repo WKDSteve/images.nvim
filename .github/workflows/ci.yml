@@ -158,6 +158,13 @@ jobs:
       - name: Install tmux (macOS)
         if: matrix.hosted && runner.os == 'macOS'
         run: brew install tmux
+      # imagemagick: the test sheet images.zen-save compares pixels with it, and the specs that convert are n/a without it
+      - name: Install imagemagick (Linux)
+        if: matrix.hosted && runner.os == 'Linux'
+        run: sudo apt-get install -y imagemagick
+      - name: Install imagemagick (macOS)
+        if: matrix.hosted && runner.os == 'macOS'
+        run: brew install imagemagick
       # macOS: the runner's TMPDIR lies under /var/folders/.../T/, and a Unix socket below the sandbox of a child editor
       # (an RPC server, a pipe of fzf) then exceeds sun_path (104 bytes, ENOTSOCK). /tmp keeps those paths short. An
       # `env.TMPDIR` of ci.workflow still wins: it is the environment of the pipeline step itself.
