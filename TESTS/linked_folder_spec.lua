@@ -6,7 +6,7 @@
 
 ---@param H table harness from TESTS/harness.lua
 return function(H)
-  local index = require("images.orphan_index")
+  local index, orphans = require("images.orphan_index"), require("images.orphans")
   local terminal, zen, view = require("images.terminal"), require("images.zen"), require("images.buffer_view")
   local config = require("images.config")
   local real = { draw = terminal.draw, available = terminal.available, capability = terminal.capability }
@@ -86,6 +86,14 @@ return function(H)
       H.falsy(result.still(), "edited since: " .. root)
     end
     vim.cmd("enew!")
+
+    vim.fn.mkdir(there .. "/docs/deep", "p")
+    vim.cmd.cd(vim.fn.fnameescape(there))
+    H.eq(orphans.project_root(link .. "/docs/deep"), link, "the working directory holds the document, by a link too")
+    H.eq(orphans.project_root(there .. "/docs/deep"), there)
+    vim.cmd.cd(vim.fn.fnameescape(there .. "/docs"))
+    H.eq(orphans.project_root(link .. "/assets"), link .. "/assets", "one beside it does not")
+    vim.cmd.cd(vim.fn.fnameescape(cwd))
   end)
   pcall(zen.close)
   vim.cmd("silent! only!")
