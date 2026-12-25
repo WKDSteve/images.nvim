@@ -7,11 +7,13 @@
 ---@param H table harness from TESTS/harness.lua
 return function(H)
   local index = require("images.orphan_index")
-  local terminal, view = require("images.terminal"), require("images.buffer_view")
+  local terminal, zen, view = require("images.terminal"), require("images.zen"), require("images.buffer_view")
   local config = require("images.config")
   local real = { draw = terminal.draw, available = terminal.available, capability = terminal.capability }
   local cwd = vim.fn.getcwd()
-  terminal.draw = function()
+  local drawn = {}
+  terminal.draw = function(path)
+    drawn[#drawn + 1] = vim.fs.basename(path)
     return true
   end
   terminal.available = function()
@@ -50,7 +52,20 @@ return function(H)
     H.falsy(pcall(vim.cmd, "write! " .. vim.fn.fnameescape(link .. "/b.png")), "so is :w to another picture")
     H.eq(vim.api.nvim_buf_get_name(picture), before)
     vim.cmd("enew!")
+
+    -- ── the pictures of a document ─────────────────────────────────────────
+    H.write(there .. "/doc.md", "![a](a.png)\n![b](b.png)\n![c](c.png)\n")
+    vim.cmd.edit(vim.fn.fnameescape(there .. "/doc.md"))
+    H.ok(zen.open(link .. "/b.png"), "opened by the link")
+    vim.wait(30)
+    drawn = {}
+    H.ok(zen.page(1), "the next picture")
+    vim.wait(30)
+    H.eq(drawn[1], "c.png", "the one behind it in the document, not the first one")
+    zen.close()
+    vim.cmd("enew!")
   end)
+  pcall(zen.close)
   vim.cmd("silent! only!")
   vim.cmd("enew!")
   vim.cmd.cd(vim.fn.fnameescape(cwd))
