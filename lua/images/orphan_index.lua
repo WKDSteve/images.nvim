@@ -825,6 +825,8 @@ end
 
 ---What the search calls the file at `path`, nil when it is not below `root`. `root` may be reached by a link
 ---(`~/notes`, `/tmp` on macOS): the walk names everything by it, and Neovim a buffer by where its folder really is.
+---On Windows a buffer keeps the name of the link it was opened by: its folder is resolved then. Not on a share, which
+---may be a computer that does not answer.
 ---@param root string normalized
 ---@return fun(path: string): string|nil
 local function named_below(root)
@@ -833,10 +835,17 @@ local function named_below(root)
   end
   local real = uv.fs_realpath(root)
   local tops = { with_slash(root), real and with_slash(M.norm(real)) or nil }
-  return function(path)
+  local function under(path)
     for _, top in ipairs(tops) do
       if vim.startswith(M.file_key(path), M.file_key(top)) then return tops[1] .. path:sub(#top + 1) end
     end
+  end
+  return function(path)
+    local found = under(path)
+    if found or vim.startswith(path, "//") then return found end
+    local dir, name = path:match("^(.*/)([^/]+)$")
+    local folder = dir and uv.fs_realpath(dir)
+    return folder and under(with_slash(M.norm(folder)) .. name) or nil
   end
 end
 
@@ -851,9 +860,10 @@ local function unsaved_links(root, pause)
   local below = named_below(root)
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].modified and vim.bo[buf].buftype == "" then
-      local path = below(M.norm(vim.api.nvim_buf_get_name(buf)))
-      local ext = path and (path:match("%.([%w]+)$") or ""):lower()
-      if path and M.is_document(ext) then
+      local name = M.norm(vim.api.nvim_buf_get_name(buf))
+      local ext = (name:match("%.([%w]+)$") or ""):lower()
+      local path = M.is_document(ext) and below(name)
+      if path then
         local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
         local dir = path:match("^(.*)/[^/]+$") or root
         if M.DOC_EXTENSIONS[ext] then out[#out + 1] = text_links(text, dir, root, pause) end
@@ -882,8 +892,8 @@ local function open_documents(root, opts)
   local below = named_below(root)
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == "" then
-      local path = below(M.norm(vim.api.nvim_buf_get_name(buf)))
-      if path and M.is_document((path:match("%.([%w]+)$") or ""):lower()) then
+      local name = M.norm(vim.api.nvim_buf_get_name(buf))
+      if M.is_document((name:match("%.([%w]+)$") or ""):lower()) and below(name) then
         ticks[buf] = vim.api.nvim_buf_get_changedtick(buf)
       end
     end
