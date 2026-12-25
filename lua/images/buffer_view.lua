@@ -72,8 +72,11 @@ local WRITE_GROUP = "images.buffer_view.write"
 local function undo_saveas(ev)
   local before = renamed[ev.buf]
   local name = vim.api.nvim_buf_get_name(ev.buf)
-  -- only `:saveas` writes a `nofile` buffer under its own name; `:w other.png` has renamed nothing
-  if not before or name == before.name or vim.fs.normalize(ev.match) ~= vim.fs.normalize(name) then return end
+  if not before or name == before.name then return end
+  -- only `:saveas` writes a `nofile` buffer under its own name; `:w other.png` has renamed nothing. The event has the
+  -- name as it was typed, the buffer the one with the links in the folder part followed.
+  local real_folder = require("images.resolve").real_folder
+  if real_folder(ev.match) ~= real_folder(name) then return end
   local was_listed = false
   for _, other in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_get_name(other) == before.name then was_listed = before.listed[other] == true end

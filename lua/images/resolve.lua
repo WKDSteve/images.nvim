@@ -157,6 +157,21 @@ local function normalize(p)
 end
 M.normalize_path = normalize
 
+--- One spelling per file, to ask whether two absolute paths name the same one: the folder is where it really is.
+--- Neovim gives a buffer and the working directory that spelling, everybody else has the path as it was written
+--- (`~/notes` as a link, `/tmp` on macOS). The name stays as it is, also that of a file that is not there or is a
+--- link itself. Asks the disk: for a path that may be looked at.
+---@param path string
+---@return string
+function M.real_folder(path)
+  path = normalize(path)
+  local dir, name = path:match("^(.*/)([^/]+)$")
+  local real = dir and vim.uv.fs_realpath(dir)
+  if not real then return path end
+  real = normalize(real)
+  return (real:sub(-1) == "/" and real or real .. "/") .. name
+end
+
 ---@param path string
 ---@return boolean
 local function is_absolute(path)
