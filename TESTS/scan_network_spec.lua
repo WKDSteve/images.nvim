@@ -22,6 +22,8 @@ return function(H)
     vim.uv[name] = function(what, ...)
       -- the search has its paths in lower case on Windows
       local here = type(what) == "string" and vim.startswith(what:lower(), root:lower())
+      -- the link as it is written (`%2F%2Ffar.example/...`) is a file name below the working directory: a drive is here
+      here = here or type(what) == "string" and what:find("^%a:[/\\]") ~= nil
       if type(what) == "string" and what:find("far.example", 1, true) and not here then went[#went + 1] = name .. " " .. what end
       return real[name](what, ...)
     end
