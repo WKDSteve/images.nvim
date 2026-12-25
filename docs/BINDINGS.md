@@ -217,8 +217,18 @@ mapped keys, which would show an action and a group under the same key.
 | images.hover_float | `WinClosed` | Clears the image and resets state when the hover float closes (`once`) |
 | images.redact | `WinClosed` | Drops the boxes and deletes the previews when the redact window closes (`once`); the zen window clears the image |
 | images.ascii | `WinClosed` | Clears the ASCII-fallback window state when it closes (`once`) |
+| images.buffer_view.write | `BufFilePre`, `BufWriteCmd`, `FileWriteCmd`, `FileAppendCmd` | Buffer-local on a picture buffer: refuses to write its description to a file and keeps its name |
+| images.tree.orphans | `BufWritePost`, `DirChanged`, `User FiletreeChanged`, `User FileopsChanged`, `User FiletreeRoots` | While a tree view shows the badges (option `tree`): scans for unreferenced images again |
+| images.xtversion.start | `UIEnter` | With `display.terminal_probe`, when `setup()` runs before the UI is there: starts the terminal probe (`once`) |
+| images.xtversion | `TermResponse` | Reads the terminal's answer to that probe |
+| images.tmux_origin | `VimResized`, `FocusGained` | Under tmux: asks again where the pane is |
+| images.integrations.picker | `WinClosed` | Clears the image when the picker's preview window closes (`once`) |
+| images.calibrate | `WinClosed` | Ends the calibration with its window (`once`) |
 
 The clear group is registered only while an image is on screen, not
 permanently — it exists for the few seconds the image is visible, and
 `:Image pin` removes it again. The zen and redact groups are likewise
 scoped to the lifetime of their own open window, re-created on each call.
+
+images.nvim fires `User FileopsChanged` after its tree action moved images to
+the trash, so that a tree view drops them.
