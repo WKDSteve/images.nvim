@@ -184,7 +184,9 @@ pictures it carries inside. Everything else leaves a note, "this SVG refers to s
 meant strictly:
 
 - a file in the same folder counts as outside, and so do a link, a style sheet, `@import` and a `url()` that is no `#id`
-- a `DOCTYPE` counts as outside too; older versions of Illustrator, Inkscape and Graphviz write one
+- a `DOCTYPE` counts as outside too, except the four the W3C gave to SVG 1.0, 1.1, 1.1 Basic and 1.1 Tiny, name and
+  address together and without declarations of its own: Graphviz and older drawing programs write those, and neither
+  librsvg nor ImageMagick fetches that address
 - what cannot be read with certainty is "cannot be checked": `.svgz`, UTF-16, escaped letters in a reference, markup
   that is not well-formed, files over 8 MB
 

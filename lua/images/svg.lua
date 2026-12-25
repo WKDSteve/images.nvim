@@ -6,8 +6,9 @@
 --- own (`#id`) and raster pictures it carries inside (`data:image/png;base64,...`).
 ---
 --- `M.held` reads the text of the file and is strict: a file beside it counts as outside, and whatever cannot be read
---- with certainty (compressed, UTF-16, a DOCTYPE, encoded letters in a reference, markup that is not well-formed, a
---- very large file) is unclear and held as well. That is a rule about what happens by itself, no judgement of the
+--- with certainty (compressed, UTF-16, encoded letters in a reference, markup that is not well-formed, a very large
+--- file) is unclear and held as well. The one address that does not count is that of a DOCTYPE of the W3C, see
+--- `DOCTYPES`. That is a rule about what happens by itself, no judgement of the
 --- file: a command for this one picture asks (`M.admit`), and one that was given its name does not even ask.
 ---
 --- A yes is for the file as it was then, until Neovim ends. The PNG made from it stays in the cache and is shown
@@ -26,6 +27,34 @@ M.MAX_BYTES = 8 * 1024 * 1024
 ---@return boolean
 function M.is_svg(path)
   return path:lower():find("%.svgz?$") ~= nil
+end
+
+-- ── the DOCTYPE ──────────────────────────────────────────────────────────────
+
+--- The DOCTYPEs that programs write in front of an ordinary SVG: the name the W3C gave each version, and the address it
+--- gave to that name (SVG 1.0 and 1.1, section "SVG Namespace, Public Identifier and System Identifier"; Mobile SVG
+--- Profiles, the head of each DTD), without `http:` or `https:`.
+---
+--- Only these pairs are let through. What converts an SVG does not fetch the address: neither librsvg nor
+--- ImageMagick's own reader tells libxml2 to load a DTD.
+---@type table<string, string>
+local DOCTYPES = {
+  ["-//W3C//DTD SVG 1.0//EN"] = "//www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd",
+  ["-//W3C//DTD SVG 1.1//EN"] = "//www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd",
+  ["-//W3C//DTD SVG 1.1 Basic//EN"] = "//www.w3.org/Graphics/SVG/1.1/DTD/svg11-basic.dtd",
+  ["-//W3C//DTD SVG 1.1 Tiny//EN"] = "//www.w3.org/Graphics/SVG/1.1/DTD/svg11-tiny.dtd",
+}
+
+--- The end of a DOCTYPE of the W3C that starts at `from`, one without declarations of its own.
+---@param text string
+---@param from integer
+---@return integer|nil stop nil when it is any other
+local function known_doctype(text, from)
+  local _, stop, _, name, _, address =
+    text:find("^<!DOCTYPE%s+svg%s+PUBLIC%s+([\"'])([^\"'<>]*)%1%s+([\"'])([^\"'<>]*)%3%s*>", from)
+  local known = stop and DOCTYPES[name]
+  if known and (address == "http:" .. known or address == "https:" .. known) then return stop end
+  return nil
 end
 
 -- ── references ───────────────────────────────────────────────────────────────
@@ -179,6 +208,7 @@ function M.check(text)
   end
 
   local at, root, style = 1, nil, nil ---@type integer, string|nil, string[]|nil
+  local doctype = false
   while true do
     local open = text:find("<", at, true)
     local between = text:sub(at, (open or #text + 1) - 1)
@@ -196,7 +226,11 @@ function M.check(text)
       if style then style[#style + 1] = text:sub(open + 9, from - 1) end
       at = stop + 1
     elseif text:find("^<!", open) then
-      return M.OUTSIDE -- a DOCTYPE names a file, and can hold an ENTITY
+      -- any other DOCTYPE names a file, or can hold an ENTITY; a second one, or one behind the root, is no SVG
+      local stop = not (doctype or root) and known_doctype(text, open)
+      if not stop then return M.OUTSIDE end
+      doctype = true
+      at = stop + 1
     elseif text:find("^<%?", open) then
       local _, stop = text:find("?>", open + 2, true)
       if not stop then return M.UNCLEAR end
