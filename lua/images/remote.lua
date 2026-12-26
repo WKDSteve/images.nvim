@@ -242,7 +242,11 @@ function M.load_all(nets, on_change)
     for _, net in ipairs(nets) do
       if open[net] then
         if net.handle then net.handle.cancel() end
-        if tell then on_change(net, nil) end
+        if tell then
+          -- one that raises must not leave the others running
+          local told, why = pcall(on_change, net, nil)
+          if not told then raise_later(why) end
+        end
       end
     end
   end

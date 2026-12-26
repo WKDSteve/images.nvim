@@ -186,6 +186,30 @@ return function(H)
     asked[1].answer("/x")
     asked[2].answer("/x")
     H.eq(log[#log], "2 of 6 pictures loaded", "the progress ends")
+
+    -- ── stopped from the progress display, and the receiver raises ─────────
+    asked, abort, later = {}, nil, {}
+    local six, told = {}, 0
+    for i = 1, 6 do
+      six[i] = { url = "https://h.example/" .. i, state = "idle" }
+    end
+    remote.load_all(six, function()
+      told = told + 1
+      error("on purpose", 0)
+    end)
+    vim.schedule = function(fn)
+      later[#later + 1] = fn
+    end
+    local stopped = pcall(abort)
+    vim.schedule = schedule
+    H.ok(stopped, "stopping goes through")
+    H.eq(told, 6, "each is reported")
+    for i = 1, 4 do
+      H.ok(asked[i].cancelled, "download " .. i .. " is stopped")
+    end
+    H.eq(#asked, 4, "... and none of those that waited is started")
+    H.eq(#later, 6, "each error is raised on its own")
+    H.falsy(pcall(later[1]), "... and not swallowed")
   end)
   remote.fetch, progress.create = real.fetch, real.create
   if not passed then error(failure, 0) end
