@@ -8,10 +8,15 @@
 return function(H)
   local remote, config = require("images.remote"), require("images.config")
   local executable = require("lib.nvim.cross.executable")
-  local real_system, real_exists = vim.system, executable.exists
+  local progress = require("lib.nvim.progress")
+  local real_system, real_exists, real_create = vim.system, executable.exists, progress.create
 
   ---@type { url: string, out: string, finish: fun(code: integer), killed: integer|nil }[]
   local calls = {}
+  progress.create = function()
+    local function nothing() end
+    return { update = nothing, finish = nothing, cancel = nothing, on_cancel = nothing }
+  end
   executable.exists = function(name)
     return name == "curl"
   end
@@ -109,6 +114,33 @@ return function(H)
     H.contains(raised or "", "on purpose", "the error is not swallowed")
     H.eq(table.concat(answers, ", "), "raised, other got it", "the one behind it is answered too")
 
+    -- ── the same address twice in one list: one request, both places get it ─
+    calls, answers = {}, {}
+    local twice = url("twice.png")
+    local nets = { { url = twice, state = "idle" }, { url = twice, state = "idle" } }
+    local paths = {}
+    local function fill(net, path)
+      paths[net] = path
+      answers[#answers + 1] = "place"
+    end
+    remote.load_all(nets, fill)
+    H.eq(#calls, 1, "one address is asked for once")
+    calls[1].finish(0)
+    settle(2)
+    H.ok(paths[nets[1]], "the first place gets the picture")
+    H.eq(paths[nets[2]], paths[nets[1]], "... the second the same one")
+
+    calls, answers = {}, {}
+    local half = url("half.png")
+    nets, paths = { { url = half, state = "idle" }, { url = half, state = "idle" } }, {}
+    remote.load_all(nets, fill)
+    nets[1].handle.cancel()
+    H.eq(calls[1].killed, nil, "one place gives up: the other still waits for the download")
+    calls[1].finish(0)
+    settle(1)
+    H.eq(paths[nets[1]], nil, "nothing for the stopped one")
+    H.ok(paths[nets[2]], "... the picture for the other")
+
     -- ── leaving Neovim stops what is running ───────────────────────────────
     calls, answers = {}, {}
     remote.fetch(url("e.png"), waiter("late"))
@@ -125,7 +157,7 @@ return function(H)
     H.contains(answers[1], "h.example/a.png", "the message says which picture")
     H.falsy(answers[1]:find("s3cret", 1, true) or answers[1]:find("pw", 1, true), "... without password and token")
   end)
-  vim.system, executable.exists = real_system, real_exists
+  vim.system, executable.exists, progress.create = real_system, real_exists, real_create
 
   -- ── label ─────────────────────────────────────────────────────────────────
   local shown = {
