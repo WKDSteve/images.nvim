@@ -20,9 +20,9 @@ CONTENTS                                                     *images-contents*
 ==============================================================================
 1. INTRODUCTION                                          *images-introduction*
 
-images.nvim draws images in the terminal without leaving Neovim: hover a
-markdown link, double-click it, or paste a screenshot from the clipboard
-straight into the document.
+images.nvim draws images in the terminal without leaving Neovim: show what a
+markdown link under the cursor points at (a key or a double-click), or paste
+a screenshot from the clipboard straight into the document.
 
 Unlike snacks.image and image.nvim, which speak only the Kitty graphics
 protocol, images.nvim uses the iTerm2 inline image protocol (OSC 1337). On
@@ -72,8 +72,9 @@ For `:Image paste` additionally:
                                                              *images-magick*
 ImageMagick (`magick` on PATH; on Linux and macOS also `convert` and
 `identify` of version 6) appears in two roles. As an IMPROVEMENT it
-adds `:Image info`'s dimensions and `:Image compare`'s relative scaling; its
-absence degrades the result rather than removing the command. As a
+adds `:Image info`'s format name and `:Image compare`'s sizes where a file
+header states none; its absence degrades the result rather than removing the
+command. As a
 REQUIREMENT it has no fallback at all:
 
     SVG display             the one format WezTerm cannot decode itself; an
@@ -143,9 +144,9 @@ Calling |images.setup()| is optional when using `opts`.
 :Image prev             Same, backwards. Both wrap around. The first call in a
                         buffer starts from the image nearest the cursor.
 
-:Image info [{path}]    Format, dimensions and file size. Dimensions require
-                        ImageMagick; without it, size and modification time
-                        are still shown.
+:Image info [{path}]    Format, dimensions and file size. The format name
+                        needs ImageMagick; without it, size and dimensions
+                        (read from the file's header) are still shown.
 
 :Image pin              Keep the current image on screen instead of clearing
                         it on the next cursor movement. `:Image clear` or a
@@ -190,7 +191,9 @@ Calling |images.setup()| is optional when using `opts`.
 
 :Image screenshot       Take a screenshot interactively and insert it like
                         `:Image paste`, without needing the clipboard as an
-                        intermediate step. See |images-screenshot-config|.
+                        intermediate step. The link is always written relative
+                        to the document (`paste.default_path_mode` is not
+                        read). See |images-screenshot-config|.
 
 :Image replace [{path}] Overwrite {path} — or the image under the cursor —
                         with the current clipboard content. The link stays
@@ -332,7 +335,8 @@ Calling |images.setup()| is optional when using `opts`.
                         so is a factor above 8 (`200` is a percentage typo).
                         Animated images are read by their first frame.
 
-:Image orphans          Find image files in `paste.dir` that no document of
+:Image orphans          Find image files in the current document's `paste.dir`
+                        folder that no document of
                         the project (the repository, else the working
                         directory or the document's folder) links anymore,
                         and offer to move one to the trash. Only considers images in
@@ -358,7 +362,7 @@ Calling |images.setup()| is optional when using `opts`.
 
 :Image pickers [{scope}] [{dir}]
                         Browse image files under {scope} ("cfile": the
-                        current file's directory, "cwd": the working
+                        current buffer's file's folder, "cwd": the working
                         directory, "path": {dir} explicitly) and show one.
                         With snacks.picker installed, previews the
                         highlighted file live; without it, falls back to a
@@ -373,15 +377,15 @@ Calling |images.setup()| is optional when using `opts`.
                         mark the first (<M-c>, or <CR>), search again, then
                         <CR> shows both side by side. `q`/<Esc> closes.
 
-                        With ImageMagick, the smaller image (by pixel
-                        diagonal) is shown proportionally smaller — centered
-                        in its half rather than stretched to fill it — so an
-                        icon next to a large photo still looks like an icon.
-                        Without ImageMagick both fill their half, same as
-                        every other command here.
+                        Needs ui.nvim. The smaller image (by pixel diagonal)
+                        is shown proportionally smaller — centered in its half
+                        rather than stretched to fill it — so an icon next to
+                        a large photo still looks like an icon. The sizes come
+                        from the file headers, else from ImageMagick.
 
-:Image zen [{path}]     Show {path} — or the image under the cursor — full
-                        screen, in a real editable window rather than a
+:Image zen [{path}]     Show {path} — or the image under the cursor — large
+                        (90% x 85% of the editor by default), in a real
+                        editable window rather than a
                         transient preview float. Stays open next to a
                         snacks hover popup, since it is not wired to close
                         on focus loss like one. <S-Up>/<S-Down> in the
@@ -399,9 +403,9 @@ Calling |images.setup()| is optional when using `opts`.
                         "center-right", "bottom-left", "bottom",
                         "bottom-right") centers a smaller, scaled box there
                         instead. The reliable, positioned single-shot
-                        primitive `:Image zen`/the hover float/redact/the
-                        picker preview all build on internally — see
-                        |images.draw()|.
+                        primitive; the picker preview goes through it, and
+                        `:Image zen`, the hover float and redact use the same
+                        draw underneath — see |images.draw()|.
 
 :Image calibrate                                        *images-calibrate*
                         Measure how this terminal actually places an image,
@@ -414,9 +418,10 @@ Calling |images.setup()| is optional when using `opts`.
                         in the synced `setup()` spec — and is merged on every
                         later start. An explicit `setup()` option always
                         outranks a stored measurement, checked independently
-                        for `terminal_padding` and `cell_aspect`. A remaining
-                        offset smaller than one cell is reported as the
-                        protocol limit it is; `display.draw_inset` covers it.
+                        for `terminal_padding` and `cell_aspect`. The window
+                        moves in whole cells only (its footer says so when it
+                        is wide enough); `display.draw_inset` covers a smaller
+                        remaining offset.
                         Run it once per terminal setup, not per project.
 
 :Image debug {mode} [{path}]
@@ -451,12 +456,14 @@ Calling |images.setup()| is optional when using `opts`.
                         uncropped is your call.
 
 :Image clear            Remove displayed images and release a pin. Also
-                        closes an open `:Image zen` window.
+                        closes an open `:Image zen` window, gallery window or
+                        hover float.
 
 The command name follows the `command` option. The whole verb accepts a
 range (`range = true`): the bare form and `gallery` use it to scope to the
-given lines, `list` to filter its picker to them; the other subcommands
-ignore it.
+given lines, `list` to filter its picker to them, `paste` takes the selected
+text as alt text, `export` makes one PDF of the linked images; the other
+subcommands ignore it.
 
 ==============================================================================
 5. KEYMAPS                                                    *images-keymaps*
@@ -738,11 +745,11 @@ name, not a capability: only an image appearing proves OSC 1337 gets through.
                                                         *images-ascii-config*
 When the capability check fails (and only then), `:Image show`/hover try
 `display.ascii_fallback` before falling back to the warning above: each
-terminal cell becomes a "█" character with its own true-color foreground,
-sampled from the image via ImageMagick (`magick … -resize COLSxROWS!
--alpha off -depth 8 RGB:-`) and drawn with per-cell |nvim_buf_set_extmark()|
-highlights — the same solid-block technique graphics-protocol-less terminal
-viewers (chafa, viu) use, not a brightness character ramp. `images.scale.
+terminal cell becomes a two-colour block character (sextants by default,
+`display.ascii_fallback.cells`), sampled from the image via ImageMagick and
+drawn with per-cell |nvim_buf_set_extmark()| highlights — the block technique
+graphics-protocol-less terminal viewers (chafa, viu) use, not a brightness
+character ramp. `images.scale.
 fit_cells()` picks the cell box, the same aspect-ratio math `:Image redact`
 uses.
 
@@ -811,7 +818,7 @@ reused) once the image is actually written — a clipboard without an image, or
 a cancelled `:Image screenshot`, leaves no directory behind.
 
 When more than one level of the target directory is missing, it is not created
-silently: ui.nvim's `ui.kit.create_on_missing` dialog asks first,
+silently: lib.nvim's `ui.kit.create_on_missing` dialog asks first,
 naming the directory — Create makes it (with any missing parents) and the
 paste goes on; Open in filetree (only with filetree.nvim set up) shows the
 nearest existing directory; Cancel, <Esc> or closing the dialog saves nothing
@@ -838,12 +845,12 @@ on the command line makes the prompt redundant.
 
 `paste.default_path_mode` (default `"relative"`) picks how the inserted
 link's path is spelled out when `:Image paste` is not given a `path=...`
-argument — see the four choices under |images-commands| ("relative",
-"absolute", "repos", or a literal custom prefix). This only ever changes the
+argument — see the choices under |images-commands| ("relative",
+"absolute", "env", "repos", or a literal custom prefix). This only changes the
 LINK text, never where the file itself is written (still `paste.dir`/an
 existing resource folder, per the rules above). Setting it to `false` means
 "ask every time" instead of assuming `"relative"`: a `ui.kit.select` prompt
-(falling back to `vim.ui.select`) offers the four choices, and picking
+(falling back to `vim.ui.select`) offers the five choices, and picking
 "custom prefix…" opens a second, free-text prompt (`ui.kit.input`, falling
 back to |vim.fn.input()|) for the literal prefix.
 
@@ -953,8 +960,9 @@ images.redact({path})                                        *images.redact()*
                 could not be determined (ImageMagick missing).
 
 images.orphans({opts})                                       *images.orphans()*
-                Find images in `paste.dir` that no document of the project
-                links and offer to move one to the trash (with confirmation).
+                Find images in the current document's `paste.dir` folder that
+                no document of the project links and offer to move one to the
+                trash (with confirmation).
                 {opts}: `permanent = true` deletes it for good instead.
 
 images.browse({scope}, {arg})                                *images.browse()*
@@ -967,8 +975,8 @@ images.compare({scope}, {arg})                               *images.compare()*
                 view side by side. See `:Image compare`.
 
 images.zen({path}, {opts})                                        *images.zen()*
-                Show {path} — or the image under the cursor when nil — full
-                screen in a real editable window. Returns boolean.
+                Show {path} — or the image under the cursor when nil — large
+                in a real editable window. Returns boolean.
                 {opts}: `width`/`height` (fractions) open it at a size of
                 its own instead of `display.zen.width`/`height`.
 
@@ -1012,11 +1020,12 @@ images.setup({opts})                                          *images.setup()*
 
 markdown.nvim   Used for link resolution when present, via a `pcall`. Falls
                 back to an internal resolver, so it is never required. Also a
-                consumer of |images.browse()|'s `draw_in_window()`: its `mi`
+                consumer of `images.browse.draw_in_window()`: its `mi`
                 image handler and (with snacks.picker) `:Markdown links show`
                 both use it for their own in-Neovim previews.
-                `draw_in_window()` itself now just delegates to
-                |images.draw()| — a new consumer should call that directly.
+                `draw_in_window()` itself just delegates to
+                `images.anchor.draw` — a new consumer should call
+                |images.draw()| directly.
 
 snacks.nvim     Its picker is used by `:Image pickers`/`:Image compare` for a
                 live image thumbnail per entry, via a custom preview function
