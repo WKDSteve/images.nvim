@@ -285,13 +285,18 @@ end
 --- the image format from the bytes anyway; the extension is needed only so
 --- that a `.svg` URL is still recognised as SVG after download and converted
 --- (see `images.convert` and `images.terminal`'s draw path).
+---
+--- What is downloaded while private hosts are allowed lies under a name of its
+--- own: a cache hit cannot tell any more which address a name resolved to or
+--- where a redirect led, so such an entry is only served while they are allowed.
 ---@param url string
+---@param private boolean downloaded with `display.remote.allow_private_hosts`
 ---@return string
-local function cache_path(url)
+local function cache_path(url, private)
   local key = vim.fn.sha256(url)
   local path_part = url:gsub("[?#].*$", "")
   local ext = path_part:match("%.([%w]+)$")
-  return cache_dir() .. "/" .. key .. (ext and ("." .. ext:lower()) or "")
+  return cache_dir() .. "/" .. key .. (private and "-private" or "") .. (ext and ("." .. ext:lower()) or "")
 end
 
 --- A configured positive number, made safe to divide/format below (ERR-22):
@@ -719,30 +724,31 @@ end
 ---@field part string the unfinished file
 ---@field proc vim.SystemObj|nil the running download program
 
---- The downloads that are running, by URL. A second call for the same picture
---- waits for the first one's answer instead of asking the server again.
+--- The downloads that are running, by the cache path they will fill. A second
+--- call for the same picture waits for the first one's answer instead of asking
+--- the server again; one with other rules about private hosts does not.
 ---@type table<string, Images.Remote.Job>
 local running = {}
 
----@param url string
+---@param key string
 ---@param job Images.Remote.Job
 ---@return nil
-local function stop(url, job)
+local function stop(key, job)
   job.stopped = true
-  if running[url] == job then running[url] = nil end
+  if running[key] == job then running[key] = nil end
   if job.proc then pcall(job.proc.kill, job.proc, 9) end
   pcall(vim.uv.fs_unlink, job.part)
 end
 
 --- Answer everybody who waits for `job`. One that raises does not keep the
 --- others from their answer.
----@param url string
+---@param key string
 ---@param job Images.Remote.Job
 ---@param path string|nil
 ---@param err string|nil
 ---@return nil
-local function answer(url, job, path, err)
-  if running[url] == job then running[url] = nil end
+local function answer(key, job, path, err)
+  if running[key] == job then running[key] = nil end
   local raised
   for _, waiter in ipairs(job.waiters) do
     local ok, why = pcall(waiter.on_done, path, err)
@@ -759,8 +765,8 @@ local function arm_exit()
   exit_armed = true
   local autocmd = require("lib.nvim.bindings.autocmd")
   autocmd.create("VimLeavePre", function()
-    for url, job in pairs(running) do
-      stop(url, job)
+    for key, job in pairs(running) do
+      stop(key, job)
     end
   end, {
     group = autocmd.group("images.remote", true),
@@ -776,6 +782,11 @@ local NOTHING_TO_CANCEL = { cancel = function() end }
 
 --- Download the image at `url`, cached — a second call with the same URL does
 --- not download again but hits the cache.
+---
+--- A private address is refused before the cache is looked at. A hit sends
+--- nothing and looks nothing up, so only the spelling is judged there; what a
+--- name resolved to or a redirect led to was judged when the entry was made
+--- (see `cache_path`).
 ---
 --- Asynchronous: the result arrives exclusively via `on_done`. The download
 --- used to run through `vim.system(...):wait()` and held the UI thread for the
@@ -802,19 +813,23 @@ function M.fetch(url, on_done)
   local c = cfg().display.remote
   if not c.enabled then return now(nil, DISABLED_ERR) end
 
-  local out = cache_path(url)
+  local allow_private = c.allow_private_hosts == true
+  -- Before the cache: an entry is no way around the rule.
+  if not allow_private and M.is_private_host(url) then return now(nil, PRIVATE_ERR) end
+
+  local out = cache_path(url, allow_private)
   -- PERF-42: a cache entry needs a defined invalidation, not "forever" --
   -- otherwise a URL whose content changes (an avatar, a status badge, a
   -- regenerated screenshot) is served stale for the life of the cache dir.
   local ttl_s = valid_positive(c.cache_ttl_s, 24 * 60 * 60)
-  local cached_stat = vim.uv.fs_stat(out)
-  if cached_stat and cached_stat.mtime and (os.time() - cached_stat.mtime.sec) < ttl_s then return now(out, nil) end
+  -- With private hosts allowed, what was downloaded without them is as good.
+  for _, path in ipairs(allow_private and { out, cache_path(url, false) } or { out }) do
+    local stat = vim.uv.fs_stat(path)
+    if stat and stat.mtime and (os.time() - stat.mtime.sec) < ttl_s then return now(path, nil) end
+  end
 
   local timeout_s = math.max(1, math.floor(valid_positive(c.timeout_ms, 10000) / 1000))
   local max_bytes = math.floor(valid_positive(c.max_bytes, 20 * 1024 * 1024))
-  local allow_private = c.allow_private_hosts == true
-
-  if not allow_private and M.is_private_host(url) then return now(nil, PRIVATE_ERR) end
 
   local waiter = { on_done = on_done }
   ---@param job Images.Remote.Job
@@ -825,11 +840,11 @@ function M.fetch(url, on_done)
         for i, w in ipairs(job.waiters) do
           if w == waiter then table.remove(job.waiters, i) end
         end
-        if #job.waiters == 0 and running[url] == job then stop(url, job) end
+        if #job.waiters == 0 and running[out] == job then stop(out, job) end
       end,
     }
   end
-  local before = running[url]
+  local before = running[out]
   if before then
     before.waiters[#before.waiters + 1] = waiter
     return handle(before)
@@ -850,14 +865,14 @@ function M.fetch(url, on_done)
 
   ---@type Images.Remote.Job
   local job = { waiters = { waiter }, stopped = false, part = part }
-  running[url] = job
+  running[out] = job
   arm_exit()
 
   ---@param msg string
   local function fail(msg)
     pcall(vim.uv.fs_unlink, part)
     -- the program's own words may name the address
-    answer(url, job, nil, M.scrub(msg))
+    answer(out, job, nil, M.scrub(msg))
   end
 
   ---@param current string
@@ -917,7 +932,7 @@ function M.fetch(url, on_done)
 
           local renamed, rename_err = vim.uv.fs_rename(part, out)
           if not renamed then return fail("could not store the download: " .. tostring(rename_err)) end
-          answer(url, job, out, nil)
+          answer(out, job, out, nil)
         end)
       end)
     end)

@@ -151,7 +151,7 @@ Everything else with real branching logic has an assertion-based spec.
 | `pixels.lua` | `pixels_spec.lua` | Raw pixel sampling arithmetic |
 | `ps_path.lua` | `ps_path_spec.lua` | A path in a PowerShell script stays inside its string (hostile quotes, real `powershell.exe` round trip) |
 | `redact.lua` | `redact_spec.lua` | `is_open`/`close` only — box-marking is interactive |
-| `remote.lua` | `remote_spec.lua`, `remote_download_spec.lua` | URL detection, private-host refusal, download argv; one download for two callers (also for an address twice in a list), stopping, exit, what of an address is shown |
+| `remote.lua` | `remote_spec.lua`, `remote_download_spec.lua` | URL detection, private-host refusal (also for a cached picture), download argv; one download for two callers (also for an address twice in a list), stopping, exit, what of an address is shown |
 | `remote.lua` | `remote_list_spec.lua` | Several pictures asked for together: four at a time, progress, stopping one or all, a download that cannot start, a receiver that raises |
 | every view | `remote_rules_spec.lua` | Zen, gallery, compare and picker keep the rules of `:Image show`: the switch, private hosts, limits, the question about an SVG |
 | every view | `remote_no_request_spec.lua`, `remote_no_local_file_spec.lua` | Listing, previews and paging start no download and look up no host, counted at the process; commands that need a file refuse an address |

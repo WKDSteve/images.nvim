@@ -207,7 +207,9 @@ each of the two.
 
 Downloads are cached by URL under `stdpath("cache")/images.nvim/remote`, for
 `cache_ttl_s` seconds — past that, the same URL is fetched again rather than
-served stale forever. Redirects are followed by the plugin, not by curl/wget: at most five hops,
+served stale forever. A private address is refused before the cache is looked
+at, and what was downloaded while `allow_private_hosts` was on is served only
+while it is on. Redirects are followed by the plugin, not by curl/wget: at most five hops,
 only to `http(s)`, and every hop's host goes through the same private-address
 check as the first. A download that grows past `max_bytes` is stopped while it
 runs (wget's own quota does not limit a single file) and discarded; the file

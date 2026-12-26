@@ -143,6 +143,36 @@ return function(H)
     config.setup(prev_conf)
   end
 
+  -- ── the cache is no way around the rule about private hosts ──────────────
+  do
+    local prev_conf = config.get()
+    for _, url in ipairs({
+      "http://127.0.0.1/images-nvim-cached-private.png",
+      "http://intranet/images-nvim-cached-private.png",
+    }) do
+      local out = expected_cache_path(url)
+      local f = assert(io.open(out, "wb"))
+      f:write("cached bytes")
+      f:close()
+
+      local got, got_err
+      local function ask(allow)
+        config.setup({ display = { remote = { enabled = true, allow_private_hosts = allow } } })
+        got, got_err = nil, nil
+        remote.fetch(url, function(p, e)
+          got, got_err = p, e
+        end)
+      end
+      ask(false)
+      H.falsy(got, "a cached picture from a private address is not served: " .. url)
+      H.contains(got_err or "", "allow_private_hosts", "…and says why")
+      ask(true)
+      H.eq(got, out, "…it is served while private hosts are allowed: " .. url)
+      pcall(os.remove, out)
+    end
+    config.setup(prev_conf)
+  end
+
   -- ── private hosts are refused, public ones are not ──────────────────────
   for _, url in ipairs({
     "http://localhost/a.png",
@@ -379,6 +409,55 @@ return function(H)
       path, err = fetch(url, { allow_private_hosts = true })
       H.ok(path, "allow_private_hosts lets it through: " .. tostring(err))
       if path then pcall(os.remove, path) end
+
+      -- What the spelling does not tell (a DNS answer, a redirect): a download
+      -- made while private hosts were allowed is not served once they are not.
+      install()
+      resolver = function()
+        return { { addr = "10.0.0.5", family = "inet" } }
+      end
+      behave = respond("200\n", "abc")
+      url = "https://intranet.example.com/images-nvim-optin-cached.png"
+      path = fetch(url, { allow_private_hosts = true })
+      H.ok(path, "the opted-in download is there")
+      local kept = path
+      path, err = fetch(url)
+      H.falsy(path, "…but its cache entry is not served without the opt-in")
+      H.contains(err or "", "allow_private_hosts", "…the name is judged again")
+      H.eq(#calls, 1, "…before any second download")
+      path = fetch(url, { allow_private_hosts = true })
+      H.eq(path, kept, "…and with the opt-in it comes from the cache")
+      H.eq(#calls, 1, "…without a request")
+      if kept then pcall(os.remove, kept) end
+
+      -- Nor does a call without the opt-in wait for a download made with it.
+      install()
+      resolver = function()
+        return { { addr = "10.0.0.5", family = "inet" } }
+      end
+      local release
+      behave = function(_, out, on_exit)
+        release = function()
+          write(out, "abc")
+          on_exit({ code = 0, signal = 0, stdout = "200\n", stderr = "" })
+        end
+        return {}
+      end
+      url = "https://intranet.example.com/images-nvim-optin-running.png"
+      config.setup({ display = { remote = { enabled = true, allow_private_hosts = true } } })
+      local first
+      remote.fetch(url, function(p)
+        first = p
+      end)
+      path, err = fetch(url)
+      H.falsy(path, "a running opted-in download is not joined without the opt-in")
+      H.contains(err or "", "allow_private_hosts", "…the call is refused by itself")
+      if release then release() end
+      vim.wait(5000, function()
+        return first ~= nil
+      end, 10)
+      H.ok(first, "…and the opted-in one still gets its picture")
+      if first then pcall(os.remove, first) end
 
       -- Behind an environment proxy the proxy resolves the name: the local
       -- resolver is not asked, nothing is pinned, the spelling checks stay.

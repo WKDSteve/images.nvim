@@ -780,7 +780,9 @@ seconds (default a day) before a re-fetch is attempted, so a URL whose
 content changes is not served stale forever. URLs that point at
 localhost or a private/link-local address (by spelling, by DNS answer, and
 after every redirect) are refused unless
-`display.remote.allow_private_hosts` is set; redirects are followed by the
+`display.remote.allow_private_hosts` is set, also for a picture that is in the
+cache; what was downloaded while it was set is served only while it is set.
+Redirects are followed by the
 plugin itself, within http(s), five hops at most. Uses `curl` if found, else
 `wget`; neither present is reported as an error, not a silent no-op.
 
