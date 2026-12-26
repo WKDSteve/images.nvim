@@ -95,9 +95,15 @@ return function(H)
   exe.exists = function()
     return false
   end
+  -- `ocr.bin` looks for tesseract in the usual install folders too, past PATH: a machine that has it there
+  local real_stat = vim.uv.fs_stat
+  vim.uv.fs_stat = function(path, ...)
+    if tostring(path):lower():find("tesseract", 1, true) then return nil end
+    return real_stat(path, ...)
+  end
   ocr.clear()
   local bare = names(menu.items(buf))
-  exe.exists = real_exists
+  exe.exists, vim.uv.fs_stat = real_exists, real_stat
   H.ok(bare["Export as PDF"] and bare["Zen view"], "tool-free actions stay without any tool")
   H.ok(not bare["Read text (OCR)"] and not bare["Redact (black out areas)"], "OCR and redact need their tool")
   H.ok(not bare["Optimise copy"] and not bare["Scale copy…"] and not bare["Convert copy…"], "magick actions need magick")
