@@ -320,6 +320,8 @@ return function(H)
   vim.uv.fs_unlink(added)
   H.eq(opened, 0, "known from the scan before")
   write("docs/big.data", ("x"):rep(#BINARY + 200))
+  -- as large as before: within one tick of the clock it would pass for the file the scan knows
+  assert(vim.uv.fs_utime(blob, 1700000000, 1700000000))
   list, result = found()
   H.eq(list, "", "a large text may name anything")
   H.contains(result.reason or "", "file too large to be searched: " .. root .. "/docs/big.data")
