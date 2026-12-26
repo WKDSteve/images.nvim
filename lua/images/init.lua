@@ -497,9 +497,29 @@ end
 
 -- ── Metadata, clipboard, clearing ────────────────────────────────────────────
 
+--- Counts `M.info` calls: a late answer for an older one is dropped.
+---@type integer
+local info_request = 0
+
+---@param data Images.Info
+---@param window boolean whether a window may open for it, else it is only said
+---@return nil
+local function show_info(data, window)
+  local lines = require("images.info").lines(data)
+  local k = window and kit() or nil
+  if k and k.viewer then
+    k.viewer({ title = "Image info", message = lines })
+  else
+    notify().info(table.concat(lines, "\n"))
+  end
+end
+
 --- Display an image's metadata.
+---
+--- ImageMagick is asked in the background: for a file not asked about before the answer comes later. It opens its
+--- window only when the user is still where they asked from (`images.late`), else it is said as a message.
 ---@param path string|nil nil = the image under the cursor
----@return boolean ok
+---@return boolean ok  true = shown, or asked for; false = no image or no such file
 function M.info(path)
   local file, why, away = require("images.resolve").path_or_cursor(path)
   if away then return require("images.resolve").ask(away, M.info) end
@@ -508,19 +528,29 @@ function M.info(path)
     return false
   end
 
-  local data, err = require("images.info").collect(file)
-  if not data then
-    notify().error(err or "metadata not readable")
+  info_request = info_request + 1
+  local mine = info_request
+  local info = require("images.info")
+
+  local known = info.known(file)
+  if known then
+    show_info(known, true)
+    return true
+  end
+  if not vim.uv.fs_stat(file) then
+    notify().error("file not found: " .. file)
     return false
   end
 
-  local lines = require("images.info").lines(data)
-  local k = kit()
-  if k and k.viewer then
-    k.viewer({ title = "Image info", message = lines })
-  else
-    notify().info(table.concat(lines, "\n"))
-  end
+  local may_open = require("images.late").watch()
+  info.collect_async(file, function(data, err)
+    if mine ~= info_request then return end
+    if not data then
+      notify().error(err or "metadata not readable")
+      return
+    end
+    show_info(data, may_open())
+  end)
   return true
 end
 

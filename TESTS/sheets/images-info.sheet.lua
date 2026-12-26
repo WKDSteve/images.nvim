@@ -1,7 +1,7 @@
 -- Feature images.info (TESTS/sheets/features.lua): `:Image info` on the link under the cursor says the format and the
--- pixel size of the image. ImageMagick's `magick identify` answers (a blocking start of images.proc, the one
--- `testing perf` watches for a freeze); on a runner without it a stand-in prints what identify prints for the fixture,
--- so the sheet reads the same line either way.
+-- pixel size of the image. ImageMagick's `magick identify` answers (in the background, so the sheet waits for the
+-- message); on a runner without it a stand-in prints what identify prints for the fixture, so the sheet reads the
+-- same line either way.
 return {
   id = "images.info",
   feature = "images.info",

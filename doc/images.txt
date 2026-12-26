@@ -370,7 +370,10 @@ Calling |images.setup()| is optional when using `opts`.
                         "cwd". With snacks, <Tab> multi-selects — confirming
                         with more than one selected shows them all as a
                         gallery (|images.gallery()|) instead of a single
-                        image.
+                        image. While the file helper of filetree.nvim lists
+                        the folder, Neovim goes on; if you have gone elsewhere
+                        by then, a message says how many images were found
+                        instead of opening the picker.
 
 :Image compare [{scope}] [{dir}]
                         Same scan as `:Image pickers`, but picks two images:
@@ -888,7 +891,9 @@ images.step({delta})                                          *images.step()*
 
 images.info({path})                                           *images.info()*
                 Show metadata for {path}, or for the image under the cursor
-                when nil.
+                when nil. Returns true when it was shown or asked for:
+                ImageMagick answers in the background, and if you have gone
+                elsewhere by then the lines are shown as a message.
 
 images.pin({on})                                               *images.pin()*
                 Enable/disable automatic clearing. {on} nil toggles.

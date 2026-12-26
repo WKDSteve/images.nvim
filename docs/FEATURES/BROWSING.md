@@ -51,8 +51,8 @@ picker; confirming a multi-selection shows the chosen images as a gallery
 instead of one image. The pictures from the net the current document links to
 follow the files, by address (not for an explicit path).
 
-- **Module:** `images/browse.lua` (`M.open`, `M.scan`, `M.roots`,
-  `M.snacks_available`)
+- **Module:** `images/browse.lua` (`M.open`, `M.scan`, `M.scan_async`,
+  `M.roots`, `M.snacks_available`)
 - **Usercmds:** `:Image pickers [cfile|cwd|path] [dir]` ([usercmds](../BINDINGS.md#user-commands))
 - **Config:** `opts.display.browse_exclude` (directories skipped besides
   the always-excluded `.git`, default `{".deps", "node_modules"}`)

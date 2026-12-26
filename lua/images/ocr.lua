@@ -119,17 +119,10 @@ function M.available()
   return M.bin() ~= nil
 end
 
---- The language data tesseract has installed, as passed to `-l`.
----
---- Synchronous on purpose: the only callers are `:checkhealth` and the error
---- path below, both of which are already reporting rather than working, and
---- both of which want the answer in the message they are about to print.
----@return string[] langs  empty when tesseract is missing or the call fails
-function M.languages()
-  local bin = M.bin()
-  if not bin then return {} end
-
-  local result = require("images.proc").sync({ bin, "--list-langs" }, { text = true })
+--- The codes in the answer of `tesseract --list-langs`.
+---@param result vim.SystemCompleted
+---@return string[] langs
+local function read_languages(result)
   if result.code ~= 0 then return {} end
 
   local langs = {}
@@ -142,6 +135,35 @@ function M.languages()
   end
   table.sort(langs)
   return langs
+end
+
+--- The language data tesseract has installed, as passed to `-l`.
+---
+--- Holds the editor until tesseract has answered: for `:checkhealth`, which
+--- prints as it goes. Whoever can wait asks `M.languages_async`.
+---@return string[] langs  empty when tesseract is missing or the call fails
+function M.languages()
+  local bin = M.bin()
+  if not bin then return {} end
+  return read_languages(require("images.proc").sync({ bin, "--list-langs" }, { text = true }))
+end
+
+--- `M.languages` without holding the editor.
+---@param on_done fun(langs: string[]) runs on the main loop, once, never before this returns
+---@return nil
+function M.languages_async(on_done)
+  local bin = M.bin()
+  if not bin then
+    vim.schedule(function()
+      on_done({})
+    end)
+    return
+  end
+  require("images.proc").async({ bin, "--list-langs" }, { text = true }, function(result)
+    vim.schedule(function()
+      on_done(read_languages(result))
+    end)
+  end)
 end
 
 --- The largest factor `ocr.upscale` accepts. Beyond 4x tesseract gains
@@ -230,9 +252,10 @@ local function finish(result, lang, done)
     -- installed" is a routine state rather than a typo, and the list of
     -- what IS installed answers the question the error raises.
     if stderr:find("Failed loading language") or stderr:find("Could not initialize tesseract") then
-      local have = M.languages()
-      local available = #have > 0 and table.concat(have, ", ") or "none"
-      return done(nil, ("OCR language '%s' is not installed (available: %s)"):format(lang, available))
+      return M.languages_async(function(have)
+        local available = #have > 0 and table.concat(have, ", ") or "none"
+        done(nil, ("OCR language '%s' is not installed (available: %s)"):format(lang, available))
+      end)
     end
     return done(nil, "OCR failed: " .. (stderr ~= "" and stderr or ("exit code " .. tostring(result.code))))
   end
@@ -271,16 +294,6 @@ function M.run(path, opts, on_done)
   local stat = vim.uv.fs_stat(path)
   if not stat then return done(nil, "file not found: " .. path) end
 
-  -- SVG cannot be read by tesseract; the PNG conversion is cached, so a
-  -- repeated `:Image ocr` on the same SVG pays for it once.
-  local input = path
-  local convert = require("images.convert")
-  if convert.is_svg(input) then
-    local png, err = convert.to_png(input)
-    if not png then return done(nil, err or "SVG could not be converted for OCR") end
-    input = png
-  end
-
   local ocr_cfg = cfg().ocr or {}
   local lang = opts.lang or ocr_cfg.lang or "eng"
   local upscale_opt = opts.upscale
@@ -305,13 +318,25 @@ function M.run(path, opts, on_done)
     end)
   end
 
-  if not factor then
-    if problem then notice = problem .. "; the image was read at its original size" end
-    return recognize(input, function() end)
+  ---@param input string a raster image
+  local function read(input)
+    if not factor then
+      if problem then notice = problem .. "; the image was read at its original size" end
+      return recognize(input, function() end)
+    end
+    upscale(input, factor, function(image, cleanup, why)
+      notice = why
+      recognize(image, cleanup)
+    end)
   end
-  upscale(input, factor, function(image, cleanup, why)
-    notice = why
-    recognize(image, cleanup)
+
+  -- SVG cannot be read by tesseract; the PNG conversion is cached, so a
+  -- repeated `:Image ocr` on the same SVG pays for it once.
+  local convert = require("images.convert")
+  if not convert.is_svg(path) then return read(path) end
+  convert.to_png_async(path, function(png, err)
+    if not png then return done(nil, err or "SVG could not be converted for OCR") end
+    read(png)
   end)
 end
 

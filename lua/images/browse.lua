@@ -101,21 +101,25 @@ end
 -- Exposed for tests: a pure function, no terminal required.
 M.walk = walk
 
---- How long `scan` waits for the file helper's listing before it walks itself (ms).
+--- How long the file helper's listing is waited for before `walk` answers instead (ms).
 M.HELPER_WAIT_MS = 5000
 
---- The same images through the file helper (`lib.nvim.fs.fast`), when one is installed: one listing in
---- another process (tasks vault, 6 300 entries: 18 ms instead of 210 ms). Nil without a helper, or
---- when its listing did not finish; `walk` answers then. Same rules: the excluded folder names and
+---@return boolean
+local function has_helper()
+  local ok, helper = pcall(require, "lib.nvim.fs.helper")
+  return ok and type(helper.available) == "function" and helper.available() and true or false
+end
+
+--- The images through the file helper (`lib.nvim.fs.fast`): one listing in another process (tasks
+--- vault, 6 300 entries: 18 ms instead of 210 ms). Same rules as `walk`: the excluded folder names and
 --- `.git` are not entered, hidden entries are, `.gitignore` is not read; at most `max_entries()`
 --- files are looked at.
 ---@param root string
 ---@param exclude string[]
 ---@param extensions string[]
----@return string[]|nil
-local function via_helper(root, exclude, extensions)
-  local ok, helper = pcall(require, "lib.nvim.fs.helper")
-  if not ok or type(helper.available) ~= "function" or not helper.available() then return nil end
+---@param on_done fun(found: string[]|nil) nil when the listing did not finish
+---@return fun() cancel
+local function list_with_helper(root, exclude, extensions, on_done)
   local fast = require("lib.nvim.fs.fast")
   local ext_set = {}
   for _, e in ipairs(extensions) do
@@ -124,38 +128,54 @@ local function via_helper(root, exclude, extensions)
   local names = vim.deepcopy(exclude)
   names[#names + 1] = ".git"
   local limit = max_entries()
-  local found, seen, done, cancel = {}, 0, nil, nil
+  local found, seen, ended, cancel = {}, 0, false, nil
+  ---@param success boolean
+  local function finish(success)
+    if ended then return end
+    ended = true
+    if success then table.sort(found) end
+    on_done(success and found or nil)
+  end
   cancel = fast.list(root, { tier = "helper", ignore = "names", names = names }, function(paths)
+    if ended then return end
     for _, path in ipairs(paths) do
       seen = seen + 1
       if seen > limit then
         if cancel then cancel() end
-        done = true
-        return
+        return finish(true)
       end
       local ext = path:match("%.([%w]+)$")
       if ext and ext_set[ext:lower()] then found[#found + 1] = path end
     end
-  end, function(success)
-    done = success
+  end, finish)
+  return function()
+    ended = true
+    cancel()
+  end
+end
+
+--- `list_with_helper`, waited for. Nil without a helper, or when its listing did not finish; `walk`
+--- answers then.
+---@param root string
+---@param exclude string[]
+---@param extensions string[]
+---@return string[]|nil
+local function via_helper(root, exclude, extensions)
+  if not has_helper() then return nil end
+  local done, found = false, nil
+  local cancel = list_with_helper(root, exclude, extensions, function(listed)
+    done, found = true, listed
   end)
   vim.wait(M.HELPER_WAIT_MS, function()
-    return done ~= nil
+    return done
   end, 2)
-  if not done then
-    cancel()
-    return nil
-  end
-  table.sort(found)
+  if not done then cancel() end
   return found
 end
 M.via_helper = via_helper
 
---- Collect image files below `root`, using the configured exclusion list and
---- the configured extensions.
----@param root string absolute directory path
----@return string[] absolute paths, sorted
-function M.scan(root)
+---@return string[] exclude, string[] extensions
+local function configured()
   local c = cfg()
   -- `walk` expects a real list for both and does `ipairs` on each without a
   -- guard of its own (its contract, like `images.scale.fit_cells`'s
@@ -166,7 +186,53 @@ function M.scan(root)
   -- default (ERR-22). The extension list mirrors `config.DEFAULTS.extensions`.
   local exclude = type(c.display.browse_exclude) == "table" and c.display.browse_exclude or {}
   local extensions = type(c.extensions) == "table" and c.extensions or { "png", "jpg", "jpeg", "gif", "webp", "bmp", "svg" }
+  return exclude, extensions
+end
+
+--- Collect image files below `root`, using the configured exclusion list and
+--- the configured extensions. Holds the editor until the list is complete, see
+--- `M.scan_async`.
+---@param root string absolute directory path
+---@return string[] absolute paths, sorted
+function M.scan(root)
+  local exclude, extensions = configured()
   return via_helper(root, exclude, extensions) or walk(root, exclude, extensions)
+end
+
+--- `M.scan` that does not hold the editor while the file helper lists. Without
+--- a helper, and when its listing does not finish, `walk` runs as in `M.scan`,
+--- inside this editor.
+---@param root string absolute directory path
+---@param on_done fun(paths: string[]) runs on the main loop, once, never before this returns
+---@return nil
+function M.scan_async(root, on_done)
+  local exclude, extensions = configured()
+  local answered = false
+  ---@param found string[]|nil
+  local function answer(found)
+    if answered then return end
+    answered = true
+    vim.schedule(function()
+      on_done(found or walk(root, exclude, extensions))
+    end)
+  end
+  if not has_helper() then return answer(nil) end
+  local timer ---@type uv.uv_timer_t|nil
+  local function stop_timer()
+    if timer and not timer:is_closing() then
+      timer:stop()
+      timer:close()
+    end
+  end
+  local cancel = list_with_helper(root, exclude, extensions, function(found)
+    stop_timer()
+    answer(found)
+  end)
+  if answered then return end
+  timer = vim.defer_fn(function()
+    cancel()
+    answer(nil)
+  end, M.HELPER_WAIT_MS)
 end
 
 --- Resolve the scope argument to a single root directory.
@@ -244,13 +310,20 @@ M.draw_in_window = draw_in_window
 ---@param root string
 ---@return string[] files and addresses
 function M.candidates(scope, root)
-  local found = M.scan(root)
-  if scope == "path" then return found end
+  return vim.list_extend(M.scan(root), M.linked(scope))
+end
+
+--- The pictures from the net the current buffer links to, as the scope offers them.
+---@param scope string|nil
+---@return string[] addresses
+function M.linked(scope)
+  local out = {}
+  if scope == "path" then return out end
   local remote = require("images.remote")
   for _, picture in ipairs(require("images.scan").pictures(0)) do
-    if remote.is_remote(picture) then found[#found + 1] = picture end
+    if remote.is_remote(picture) then out[#out + 1] = picture end
   end
-  return found
+  return out
 end
 
 --- An entry of such a list as it is shown.
@@ -374,19 +447,11 @@ local function open_select(root, files)
   vim.ui.select(files, { prompt = "Show image", format_item = format_item }, on_pick)
 end
 
---- Search for images below a scope and pick one to display; the pictures from
---- the net the current buffer links to are offered too (`M.candidates`).
----@param scope string|nil "cfile"|"cwd"|"path"; nil = "cwd"
----@param arg string|nil for scope="path": the target directory
+--- The picker over what a search found.
+---@param root string
+---@param files string[] files and addresses
 ---@return nil
-function M.open(scope, arg)
-  local root, err = M.roots(scope, arg)
-  if not root then
-    notify().warn(err or "no root found")
-    return
-  end
-
-  local files = M.candidates(scope, root)
+local function present(root, files)
   if #files == 0 then
     notify().info("no images found below: " .. root)
     return
@@ -399,6 +464,40 @@ function M.open(scope, arg)
   else
     open_select(root, files)
   end
+end
+
+--- Counts `M.open` calls: a listing that ends for an older one is dropped.
+---@type integer
+local request = 0
+
+--- Search for images below a scope and pick one to display; the pictures from
+--- the net the current buffer links to are offered too (`M.candidates`).
+---
+--- With the file helper the listing runs while the editor goes on, and the
+--- picker opens only when the user is still where they asked from
+--- (`images.late`); else a message says what was found.
+---@param scope string|nil "cfile"|"cwd"|"path"; nil = "cwd"
+---@param arg string|nil for scope="path": the target directory
+---@return nil
+function M.open(scope, arg)
+  local root, err = M.roots(scope, arg)
+  if not root then
+    notify().warn(err or "no root found")
+    return
+  end
+
+  request = request + 1
+  if not has_helper() then return present(root, M.candidates(scope, root)) end
+
+  local mine = request
+  local may_open = require("images.late").watch()
+  local linked = M.linked(scope) -- of the buffer asked from
+  M.scan_async(root, function(found)
+    if mine ~= request then return end
+    local files = vim.list_extend(found, linked)
+    if may_open() then return present(root, files) end
+    notify().info(("%d image(s) below %s; run `:Image pickers` again to pick one"):format(#files, root))
+  end)
 end
 
 return M

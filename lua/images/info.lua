@@ -18,10 +18,10 @@ local M = {}
 ---@internal
 --- Result cache, keyed by path plus modification time plus size.
 ---
---- `magick identify` runs through `vim.system(...):wait()` and therefore
---- blocks the UI thread. The two callers of `collect` (`init`, `redact`) need
---- the dimensions at once; whoever shows a picture asks with `collect_async`.
---- What is possible for both: not asking about
+--- `magick identify` runs through `vim.system(...):wait()` in `collect` and
+--- therefore blocks the UI thread. Only `redact` still calls it, for a file
+--- whose header states no size; whoever else shows or reports a picture asks
+--- with `collect_async`. What is possible for both: not asking about
 --- the same file over and over. Format and dimensions only change when the
 --- file changes — and that is exactly what the key captures. `:Image compare`
 --- saves half its calls that way, and any repeated display of the same image

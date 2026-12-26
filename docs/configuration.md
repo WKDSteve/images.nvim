@@ -427,7 +427,7 @@ External programs (`magick`, `tesseract`) are started through `images.proc`.
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `timeout_ms` | `60000` | A call that has to answer synchronously (block-graphics sampling, `identify` for `:Image info`, `tesseract --list-langs`) and every async one is killed after this long and reported, instead of freezing Neovim or hanging unseen |
+| `timeout_ms` | `60000` | Every call, in the background or waited for (`:checkhealth`, the synchronous Lua functions such as `images.convert.to_png`), is killed after this long and reported, instead of freezing Neovim or hanging unseen |
 | `magick_memory` | `"512MiB"` | `-limit memory` and `-limit map` for every `magick` run, so a hostile or huge image cannot take the machine's memory. `false` = no limit |
 | `magick_time_s` | `60` | `-limit time` in seconds for every `magick` run. `false` = no limit |
 

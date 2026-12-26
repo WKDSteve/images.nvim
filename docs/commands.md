@@ -371,6 +371,9 @@ including why a Windows install is often present but not on PATH.
 
 Format, pixel dimensions and file size. The format name needs ImageMagick;
 without it, size and dimensions (read from the file's header) are still shown.
+ImageMagick is asked in the background. If you have gone to another window or
+buffer, or started typing, by the time it answers, the lines are shown as a
+message instead of opening a window.
 
 ## Browsing and comparing
 
@@ -382,6 +385,10 @@ installed, each entry gets a live image preview; without it, a plain list.
 `<Tab>` multi-selects in the snacks picker, and confirming more than one shows
 them as a gallery instead of opening the first. Pictures from the net the
 current document links to are listed by address; `<CR>` loads one.
+
+While the file helper lists (see **Speed**), Neovim goes on. If you have gone to
+another window or buffer, or started typing, by the time the list is there, a
+message says how many images were found instead of opening the picker.
 
 - **Config:** `display.browse_exclude`, `display.browse_max_entries`.
 - **Speed:** with the file helper of filetree.nvim installed (`lib.nvim.fs.fast`) the folder is listed in
