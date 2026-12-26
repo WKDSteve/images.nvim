@@ -152,6 +152,7 @@ return {
       map = {
         run = { "nvim", "-n", "-i", "NONE", "--headless", "-l", "scripts/gen_map.lua" },
         env = { LIB_NVIM_DIR = "${deps.lib.nvim}", DOCMAP_NVIM_DIR = "${deps.docmap.nvim}" },
+        before_land = true,
       },
     },
   },
