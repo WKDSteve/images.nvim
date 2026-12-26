@@ -124,7 +124,7 @@ Everything else with real branching logic has an assertion-based spec.
 | `debug.lua` | — | Diagnostic/measurement tool; every function draws into a real window on purpose |
 | `gallery.lua` | `gallery_spec.lua` | Grid layout arithmetic |
 | `guard.lua` | `guard_spec.lua` | The shared capability guard's warn-once/reset state machine |
-| `health.lua` | `health_output_spec.lua` (the first check; the rest manually) | Every "dependency missing" branch returns before calling further into that dependency — see below |
+| `health.lua` | `health_output_spec.lua` (the first check), `health_names_spec.lua` (the commands it names; the rest manually) | Every "dependency missing" branch returns before calling further into that dependency — see below |
 | `hover_float.lua` | `hover_float_spec.lua` | State/lifecycle only |
 | `info.lua` | `info_spec.lua` | Metadata formatting |
 | `init.lua` | (exercised via `keymaps_spec.lua`/`usrcmds_spec.lua`/`blocks_spec.lua`) | The command surface itself is thin wiring over already-tested modules |

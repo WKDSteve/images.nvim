@@ -127,20 +127,21 @@ function M.check_imagemagick()
   if bin then
     vim.health.ok(
       (bin == "magick" and "`magick`" or "`convert` and `identify` (ImageMagick 6)")
-        .. " found — `:Image info` dimensions, `:Image compare`'s relative scaling, SVG display, `:Image export`, `:Image redact`, `:Image scale`, `:Image optimise` and `:Image convert` available"
+        .. " found — SVG display, the format name in `:Image info`, `:Image export`, `:Image redact`, `:Image scale`, `:Image optimise` and `:Image convert` available"
     )
   else
     -- Not `vim.health.warn`: ImageMagick improves info/compare/SVG but is not a
     -- prerequisite for them (a deliberate guardrail) --
-    -- `info` merely lacks the dimensions, `compare` shows both images at the
-    -- same size, and SVGs report a clear error when drawn rather than failing
-    -- silently. `:Image export`/`redact` and the three file operations
+    -- `info` merely lacks the format name (dimensions come from the file header,
+    -- see `images.pixels`; not for SVG), `compare` shows a pair with such a
+    -- file at the same size, and SVGs report a clear error when drawn rather
+    -- than failing silently. `:Image redact` and the three file operations
     -- (`scale`/`optimise`/`convert`) are the explicit exception to that
     -- guardrail: all of them run exclusively through `magick`, with no
     -- fallback -- an image operation without an image library is not a
     -- degraded feature, it is no feature.
     vim.health.info(
-      "`magick` not found — `:Image info` dimensions, `:Image compare`'s relative scaling and SVG display stay off; everything else works (except `:Image export`/`redact`/`scale`/`optimise`/`convert`, which require `magick`)"
+      "`magick` not found — SVG display stays off, and with it the dimensions of SVG files; `:Image info` shows no format name; `:Image redact`/`scale`/`optimise`/`convert` require `magick`, `:Image export` needs `magick` or pdfport.nvim; everything else works"
     )
   end
 end
@@ -320,9 +321,9 @@ end
 ---@return nil
 local function check_picker()
   if require("images.browse").snacks_available() then
-    vim.health.ok("`snacks.picker` found — `:Image browse` previews the pictures in it")
+    vim.health.ok("`snacks.picker` found — `:Image pickers` previews the pictures in it")
   else
-    vim.health.info("`snacks.nvim` not present — `:Image browse` lists the files without a live preview")
+    vim.health.info("`snacks.nvim` not present — `:Image pickers` lists the files without a live preview")
   end
 end
 
