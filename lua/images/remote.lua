@@ -164,6 +164,15 @@ function M.load_all(nets, on_change)
 
   local pump
 
+  --- Raise on its own: the list goes on, and nothing is swallowed. The words may name an address.
+  ---@param why any
+  local function raise_later(why)
+    local text = M.scrub(tostring(why))
+    vim.schedule(function()
+      error(text, 0)
+    end)
+  end
+
   --- Give `net` up: no answer, no request.
   ---@param net Images.Remote.Net
   ---@param handle Images.Remote.Handle|nil its running download
@@ -208,9 +217,19 @@ function M.load_all(nets, on_change)
       if open[net] then
         -- A picture from the cache is answered from in here: a receiver that raises must not leave the list standing.
         local ok, err = pcall(start, net)
-        if not ok then vim.schedule(function()
-          error(err, 0)
-        end) end
+        if not ok then
+          raise_later(err)
+          -- Still open: the download never got going. Its slot is free again and it counts as failed. Else the receiver
+          -- of an answer from the cache raised, and that picture is settled already.
+          if open[net] then
+            open[net] = nil
+            active, settled = active - 1, settled + 1
+            net.state, net.err, net.handle = "failed", M.scrub(tostring(err)), nil
+            report()
+            local told, again = pcall(on_change, net, nil)
+            if not told then raise_later(again) end
+          end
+        end
       end
     end
     pumping = false

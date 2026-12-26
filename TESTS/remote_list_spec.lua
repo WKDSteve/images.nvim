@@ -160,6 +160,32 @@ return function(H)
     H.eq(heard, 6, "... and every picture is answered")
     H.eq(#later, 1, "... the error is raised on its own")
     H.falsy(pcall(later[1]), "... and not swallowed")
+
+    -- ── a download that cannot be started ──────────────────────────────────
+    local stand_in = remote.fetch
+    remote.fetch = function(url, on_done)
+      if url:find("broken", 1, true) then error("cannot start " .. url, 0) end
+      return stand_in(url, on_done)
+    end
+    later = {}
+    vim.schedule = function(fn)
+      later[#later + 1] = fn
+    end
+    local started = pcall(load, { "broken1?key=secret", "broken2", "broken3", "broken4", "e", "f" })
+    vim.schedule = schedule
+    remote.fetch = stand_in
+    H.ok(started, "the list is handed back")
+    H.eq(#asked, 2, "their slots are free for the rest")
+    H.eq(states(), "failed failed failed failed loading loading", "each of them counts as failed")
+    H.contains(nets[1].err, "cannot start", "... with the reason")
+    H.falsy(nets[1].err:find("secret", 1, true), "... without what the address hides")
+    H.eq(nets[1].handle, nil, "... and nothing left to stop")
+    H.eq(table.concat(answers, ", "), "broken1?key=secret none, broken2 none, broken3 none, broken4 none", "answered")
+    H.eq(#later, 4, "each error is raised on its own")
+    H.falsy(pcall(later[1]), "... and not swallowed")
+    asked[1].answer("/x")
+    asked[2].answer("/x")
+    H.eq(log[#log], "2 of 6 pictures loaded", "the progress ends")
   end)
   remote.fetch, progress.create = real.fetch, real.create
   if not passed then error(failure, 0) end
