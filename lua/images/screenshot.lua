@@ -249,14 +249,15 @@ local function capture_windows(out, callback)
     end
   end
 
-  local ok, obj = pcall(vim.system, {
+  local argv = {
     "powershell",
     "-NoProfile",
     "-NonInteractive",
     "-STA",
     "-Command",
     watch_script(out, timeout_ms, interval_ms),
-  }, {
+  }
+  local ok, obj = pcall(vim.system, require("images.start_argv")(argv), {
     text = true,
     stdout = function(err, data)
       if err or not data then return end

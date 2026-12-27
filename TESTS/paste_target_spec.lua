@@ -651,7 +651,7 @@ return function(H)
     require("images.config").setup({}) -- restore the plain default for any spec running after this one
 
     H.eq(
-      spawned_cmd and spawned_cmd[1],
+      spawned_cmd and spawned_cmd[1]:match("[^/\\]*$"),
       "powershell.exe",
       "windows_persistent_helper=false: spawns the one-shot command directly"
     )

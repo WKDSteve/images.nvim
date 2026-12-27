@@ -33,7 +33,7 @@ return function(H)
 
     ---@diagnostic disable-next-line: duplicate-set-field
     vim.system = function(cmd, opts, on_exit)
-      H.eq(cmd[1], "powershell.exe", "spawns the PowerShell helper")
+      H.eq((cmd[1]:match("[^/\\]*$")), "powershell.exe", "spawns the PowerShell helper")
       spawn_count = spawn_count + 1
       local proc = { writes = {}, killed = nil, closed = false, stdout_cb = opts.stdout, on_exit = on_exit }
       function proc:write(data)

@@ -46,7 +46,7 @@ return function(H)
     await(function()
       return #calls == 1
     end, "magick converts the SVG")
-    H.eq(calls[1].argv[1], "magick", "the conversion")
+    H.contains(calls[1].argv[1], "magick", "the conversion")
     H.write(calls[1].argv[#calls[1].argv], "png")
     calls[1].on_exit({ code = 0, signal = 0, stdout = "", stderr = "" })
 

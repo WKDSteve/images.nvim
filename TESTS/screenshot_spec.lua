@@ -71,7 +71,7 @@ return function(H)
     -- wait for the snip) answers "no image". Only the watcher stays open for
     -- the spec to answer -- so a per-tick design gets to tick, and is counted.
     local script = tostring(argv[#argv])
-    if argv[1]:match("^explorer") or not script:find("ms-screenclip:", 1, true) then
+    if argv[1]:match("[^/\\]*$"):match("^explorer") or not script:find("ms-screenclip:", 1, true) then
       vim.schedule(function()
         on_exit({ code = 0, stdout = "", stderr = "" })
       end)
@@ -106,12 +106,19 @@ return function(H)
     end, 5)
   end
 
+  ---The program of an argv by its bare name: on Windows it is started by its full path (`images.start_argv`).
+  ---@param argv string[]|nil
+  ---@return string|nil
+  local function name_of(argv)
+    return argv and (argv[1]:match("[^/\\]*$"):gsub("%.%a+$", "")) or nil
+  end
+
   ---@param program string
   ---@return integer
   local function count(program)
     local n = 0
     for _, call in ipairs(starts) do
-      if call.argv[1] == program or call.argv[1] == program .. ".exe" then n = n + 1 end
+      if name_of(call.argv) == program then n = n + 1 end
     end
     return n
   end
@@ -126,7 +133,7 @@ return function(H)
     H.falsy(r.done, "one process: still waiting while the watcher polls")
     H.eq(count("powershell"), 1, "one process: one PowerShell for 20 poll intervals")
     H.eq(count("explorer"), 0, "one process: the watcher opens the snip UI itself, no explorer start")
-    H.eq(last.argv[1], "powershell", "one process: started by its bare name (a stand-in can take it)")
+    H.eq(name_of(last.argv), "powershell", "one process: Windows PowerShell")
     local script = last.argv[#last.argv]
     H.contains(script, "ms-screenclip:", "one process: the script opens the snip UI")
     H.falsy(script:find('["|&<>%%^]'), "one process: no character a .cmd stand-in would read as cmd syntax")
