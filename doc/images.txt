@@ -937,6 +937,8 @@ images.paste({name}, {force_ask}, {path_mode})                *images.paste()*
                 Save the clipboard image and insert the link. With {name},
                 that filename is used directly instead of asking or falling
                 back to `paste.name_template` — see `:Image paste {name}`.
+                {force_ask} true prompts for the name even with
+                `paste.ask_filename` off.
                 {path_mode} is "relative"|"absolute"|"repos"|a custom prefix
                 (see `:Image paste`'s `path=...` argument); nil follows
                 `paste.default_path_mode`, asking interactively when that is
@@ -968,10 +970,10 @@ images.ocr({path}, {opts})                                    *images.ocr()*
                 for this call. Returns true when OCR was started; the
                 result arrives asynchronously. See |images-ocr|.
 
-images.screenshot()                                      *images.screenshot()*
+images.screenshot({force_ask})                           *images.screenshot()*
                 Take a screenshot interactively and insert the link, like
                 |images.paste()| but skipping the clipboard as an
-                intermediate step. Returns immediately; the result arrives
+                intermediate step. {force_ask} as there. Returns immediately; the result arrives
                 asynchronously. See |images-screenshot-config|.
 
 images.replace({path})                                      *images.replace()*
@@ -979,12 +981,26 @@ images.replace({path})                                      *images.replace()*
                 with the clipboard content, converted to the format of the
                 file. The link is left unchanged.
 
-images.export({path})                                        *images.export()*
+images.export({path}, {out}, {opts})                         *images.export()*
                 Export {path} — or the image under the cursor when nil — as a
                 PDF next to the source file. Returns `true` when the export
                 was started; the result (success or failure, including a
                 missing ImageMagick/pdfport.nvim) arrives asynchronously via
-                notify. `false` only when no image was found at all.
+                notify. `false` when nothing was started.
+                A directory or glob as {path} goes to
+                `images.export_set({path}, {out}, {opts})`: all its images as
+                one multi-page PDF at {out} (nil: next to the first image).
+                Above `export.confirm_over` files it asks first, unless
+                `opts.yes` is true.
+
+images.export_range({first}, {last}, {out})
+                The local images linked between lines {first} and {last} as
+                one multi-page PDF, see `:'<,'>Image export`. Returns true when
+                started.
+
+images.selftest()
+                |images.recheck()|, then draw the test card, see
+                `:Image selftest`. Returns true when the card was drawn.
 
 images.redact({path})                                        *images.redact()*
                 Open {path} — or the image under the cursor when nil — in
