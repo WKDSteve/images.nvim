@@ -284,7 +284,7 @@ function M.start(env)
 
   if type(env.TMUX) == "string" and env.TMUX ~= "" then
     -- tmux would answer for itself: ask tmux what the outer terminal said.
-    local ok = pcall(vim.system, M.tmux_argv(env), { text = true }, function(res)
+    local ok = pcall(vim.system, require("images.start_argv")(M.tmux_argv(env)), { text = true }, function(res)
       vim.schedule(function()
         if my_generation == generation then M.on_tmux(res.code, res.stdout) end
       end)

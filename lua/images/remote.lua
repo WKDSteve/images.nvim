@@ -670,11 +670,16 @@ local function run(cmd, out, max_bytes, timeout_s, on_exit)
     end
   end
 
-  local ok, proc = pcall(vim.system, cmd, { text = true, timeout = (timeout_s + 2) * 1000 }, function(result)
-    finished = true
-    stop_timer()
-    on_exit(settle(result), over_limit)
-  end)
+  local ok, proc = pcall(
+    vim.system,
+    require("images.start_argv")(cmd),
+    { text = true, timeout = (timeout_s + 2) * 1000 },
+    function(result)
+      finished = true
+      stop_timer()
+      on_exit(settle(result), over_limit)
+    end
+  )
   if not ok then
     on_exit({ code = -1, signal = 0, stdout = "", stderr = tostring(proc) }, false)
     return nil

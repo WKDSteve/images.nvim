@@ -139,6 +139,7 @@ return function(H)
     finds("docs/assets/plot.png", nil, "several")
     H.eq(#calls, 1, "one question for all")
     local call = calls[1]
+    call.argv[1] = call.argv[1]:match("[^/\\]*$"):gsub("%.exe$", "") -- started by its full path on Windows
     local switches = "git|-c|core.fsmonitor=false|-c|core.hooksPath=/dev/null|-C|"
     H.eq(table.concat(call.argv, "|"), switches .. root .. "|check-ignore|--stdin|-z", "no program of the project")
     table.sort(call.names)

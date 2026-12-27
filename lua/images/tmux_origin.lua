@@ -88,13 +88,13 @@ function M.get()
   end
   if not kept then
     local ok, res = pcall(function()
-      return vim.system(M.argv(vim.env), { text = true }):wait(M.TIMEOUT_MS)
+      return vim.system(require("images.start_argv")(M.argv(vim.env)), { text = true }):wait(M.TIMEOUT_MS)
     end)
     return keep(ok and res or nil)
   end
   if not asking and vim.uv.now() - kept.at > M.MAX_AGE_MS then
     local mine = generation
-    asking = pcall(vim.system, M.argv(vim.env), { text = true }, function(res)
+    asking = pcall(vim.system, require("images.start_argv")(M.argv(vim.env)), { text = true }, function(res)
       vim.schedule(function()
         asking = false
         if mine == generation then keep(res) end

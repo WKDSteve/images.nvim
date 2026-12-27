@@ -149,7 +149,7 @@ local function clipboard_to_file(out, callback)
   -- bytes containing that sequence. The other branch never reads
   -- `result.stdout`, only `result.stderr` for an error message, where the
   -- normalisation is harmless.
-  vim.system(cmd, { text = not write_stdout }, function(result)
+  vim.system(require("images.start_argv")(cmd), { text = not write_stdout }, function(result)
     proc.settle(result) -- killed by a signal: a failure
     vim.schedule(function()
       if result.code == 3 then

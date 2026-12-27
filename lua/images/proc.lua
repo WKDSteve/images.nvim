@@ -12,6 +12,8 @@
 ---
 --- Neither is a prerequisite: `process = { magick_memory = false }` leaves that limit off.
 
+local start_argv = require("images.start_argv")
+
 local M = {}
 
 ---@return ImagesNvim.ProcessConfig
@@ -120,7 +122,7 @@ end
 ---@return vim.SystemCompleted result
 ---@return boolean timed_out
 function M.sync(argv, opts)
-  local ok, obj = pcall(vim.system, M.magick(argv), M.opts(opts))
+  local ok, obj = pcall(vim.system, start_argv(M.magick(argv)), M.opts(opts))
   if not ok then return { code = -1, signal = 0, stdout = "", stderr = tostring(obj) }, false end
   local res = M.settle(obj:wait())
   return res, res.code == 124
@@ -133,7 +135,7 @@ end
 ---@param on_exit fun(result: vim.SystemCompleted)
 ---@return vim.SystemObj|nil
 function M.async(argv, opts, on_exit)
-  local ok, obj = pcall(vim.system, M.magick(argv), M.opts(opts), function(res)
+  local ok, obj = pcall(vim.system, start_argv(M.magick(argv)), M.opts(opts), function(res)
     on_exit(M.settle(res))
   end)
   if ok then return obj end

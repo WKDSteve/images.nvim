@@ -109,7 +109,10 @@ return function(H)
     ---@diagnostic disable-next-line: duplicate-set-field
     vim.system = function(argv, _, on_exit)
       if system_fails then error("ENOENT: no such file or directory (cmd): 'tmux'") end
-      calls[#calls + 1] = { argv = argv, on_exit = on_exit }
+      calls[#calls + 1] = {
+        argv = vim.list_extend({ (argv[1]:match("[^/\\]*$"):gsub("%.exe$", "")) }, argv, 2),
+        on_exit = on_exit,
+      }
       return {}
     end
     local TMUX_ENV = { TMUX = "/tmp/tmux-1/default,1,0", TMUX_PANE = "%3" }
