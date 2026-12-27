@@ -167,11 +167,22 @@ end
 --- its own behind); an hour leaves another running instance's fresh ones alone.
 local STALE_S = 60 * 60
 
+--- `vim.fs.dir` that reads `$NAME` and `~` in `path` as ordinary characters (lib.nvim);
+--- an older lib.nvim has no such function, then it is `vim.fs.dir` itself.
+---@param path string
+---@param opts? table
+---@return fun(): string?, string?
+local function dir_entries(path, opts)
+  local ok, literal = pcall(require, "lib.nvim.fs.literal")
+  if ok and type(literal) == "table" and type(literal.dir) == "function" then return literal.dir(path, opts) end
+  return vim.fs.dir(path, opts)
+end
+
 --- Delete leftovers older than `STALE_S` from the crop directory.
 local function sweep_stale()
   local dir = crop_dir()
   local now = os.time()
-  for name, kind in vim.fs.dir(dir) do
+  for name, kind in dir_entries(dir) do
     if kind == "file" and name:match("%.png$") then
       local path = dir .. "/" .. name
       local st = vim.uv.fs_stat(path)
