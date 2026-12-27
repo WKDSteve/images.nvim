@@ -336,6 +336,8 @@ available. Without it, the ImageMagick-only path, also asynchronous.
 
 ### `:'<,'>Image export [--out=<pdf>]`
 
+`--out` has to end in `.pdf`: the target is overwritten, so any other name is refused.
+
 With a range, every local image linked in those lines becomes **one multi-page
 PDF**, the pages in the order of the links. The target is `--out`, or
 `<first stem>-<N>pages.pdf` next to the first image; an existing file is
