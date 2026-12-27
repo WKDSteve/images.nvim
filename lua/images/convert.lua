@@ -819,6 +819,19 @@ function M.target_formats()
   return out
 end
 
+--- Where a copy of `path` goes: "photo.png" -> "photo.<kind>.png", or with `format` "photo.<format>".
+---@param path string
+---@param kind string|nil "scaled" or "optimised"; nil with a `format`
+---@param format string|nil target extension without the dot
+---@return string
+function M.copy_path(path, kind, format)
+  local stem = vim.fn.fnamemodify(path, ":r")
+  if format then return stem .. "." .. (format:lower():gsub("^%.", "")) end
+  local ext = vim.fn.fnamemodify(path, ":e")
+  if kind == "optimised" then ext = ext:lower() end
+  return ("%s.%s.%s"):format(stem, kind, ext ~= "" and ext or "png")
+end
+
 --- Write a resized copy next to the source ("photo.png" -> "photo.scaled.png").
 ---
 --- `spec` is an ImageMagick geometry, validated by `M.valid_geometry` first.
@@ -841,7 +854,7 @@ function M.resize(path, spec, on_done)
   if not input then return done(nil, err) end
 
   local ext = vim.fn.fnamemodify(path, ":e")
-  local out = vim.fn.fnamemodify(path, ":r") .. ".scaled." .. (ext ~= "" and ext or "png")
+  local out = M.copy_path(path, "scaled")
 
   local args = { "magick", input, "-resize", spec, out }
   if ext:lower() == "gif" or ext:lower() == "webp" then
@@ -894,7 +907,7 @@ function M.optimise(path, opts, on_done)
   local before = stat and stat.size or 0
 
   local ext = vim.fn.fnamemodify(path, ":e"):lower()
-  local out = vim.fn.fnamemodify(path, ":r") .. ".optimised." .. (ext ~= "" and ext or "png")
+  local out = M.copy_path(path, "optimised")
 
   -- `-auto-orient` first: `-strip` also removes the EXIF tag that says how a
   -- phone photo is to be turned, and the copy would lie on its side.
@@ -985,7 +998,7 @@ function M.to_format(path, format, on_done)
   local input, err = precheck(path)
   if not input then return done(nil, err) end
 
-  local out = vim.fn.fnamemodify(path, ":r") .. "." .. format
+  local out = M.copy_path(path, nil, format)
   -- Same file, spelled two ways ("photo.PNG" asked to become "png"): magick
   -- would happily read and rewrite it, which is an in-place edit of the
   -- source — the one thing none of these operations does.

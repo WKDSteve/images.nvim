@@ -701,6 +701,25 @@ function M.export_set(spec, out, opts)
   return export_paths(files, out, opts and opts.yes)
 end
 
+--- Whether the copy of `source` may be written to `out`: a file that is there is replaced only after a yes, and not
+--- at all where nobody can answer. `overwrite` (the command's `!`) replaces it unasked.
+---@param source string
+---@param out string
+---@param overwrite boolean|nil
+---@return boolean
+local function may_write(source, out, overwrite)
+  -- the source under another spelling is `convert`'s own refusal ("is already png"), nothing to ask about
+  local resolve = require("images.resolve")
+  if overwrite or not vim.uv.fs_lstat(out) then return true end
+  if resolve.normalize_path(out):lower() == resolve.normalize_path(source):lower() then return true end
+  if #vim.api.nvim_list_uis() > 0 then
+    require("images.question").drop_typed()
+    if require("images.export_set").confirm_overwrite(out) then return true end
+  end
+  notify().info("exists, not overwritten: " .. out)
+  return false
+end
+
 --- Write a resized copy of an image next to the source
 --- ("photo.png" -> "photo.scaled.png"); the original stays untouched.
 ---
@@ -711,9 +730,9 @@ end
 --- thing.
 ---@param spec string geometry: "50%", "800x600", "800x", "x600", "800x600!" or "800"
 ---@param path string|nil nil = the image under the cursor
----@param opts { typed?: boolean }|nil as for `M.export`
+---@param opts { typed?: boolean, overwrite?: boolean }|nil `typed` as for `M.export`; `overwrite`: replace an existing copy unasked
 ---@return boolean ok  true = the resize was started (the result arrives
----asynchronously); false = never started at all (no image found)
+---asynchronously); false = never started (no image found, or an existing copy is kept)
 function M.scale(spec, path, opts)
   local file, why, away = require("images.resolve").path_or_cursor(path)
   if away then
@@ -727,6 +746,11 @@ function M.scale(spec, path, opts)
   end
 
   return require("images.svg").admit_write({ file }, opts and opts.typed, function()
+    local convert = require("images.convert")
+    -- a size that is refused further down is not asked about
+    if convert.valid_geometry(spec) and not may_write(file, convert.copy_path(file, "scaled"), opts and opts.overwrite) then
+      return false
+    end
     require("images.convert").resize(file, spec, function(out_path, err)
       if not out_path then
         notify().error(err or "resize failed")
@@ -746,8 +770,8 @@ end
 --- was none — a copy that did not get smaller is deleted rather than left
 --- lying next to the original, see `images.convert.optimise`.
 ---@param path string|nil nil = the image under the cursor
----@param opts { quality?: integer, typed?: boolean }|nil  quality 1-100 for lossy formats; omitted = keep the source's; `typed` as for `M.export`
----@return boolean ok  true = the optimisation was started; false = no image found
+---@param opts { quality?: integer, typed?: boolean, overwrite?: boolean }|nil  quality 1-100 for lossy formats; omitted = keep the source's; `typed` as for `M.export`; `overwrite`: replace an existing copy unasked
+---@return boolean ok  true = the optimisation was started; false = no image found, or an existing copy is kept
 function M.optimise(path, opts)
   local file, why, away = require("images.resolve").path_or_cursor(path)
   if away then
@@ -763,6 +787,8 @@ function M.optimise(path, opts)
   local human = require("images.info").human_size
 
   return require("images.svg").admit_write({ file }, opts and opts.typed, function()
+    local out = require("images.convert").copy_path(file, "optimised")
+    if not may_write(file, out, opts and opts.overwrite) then return false end
     require("images.convert").optimise(file, opts, function(out_path, err, before, after)
       if err then
         notify().error(err)
@@ -803,8 +829,8 @@ end
 --- included — see `images.convert.to_format`.
 ---@param format string target extension without the dot, see `images.convert.target_formats`
 ---@param path string|nil nil = the image under the cursor
----@param opts { typed?: boolean }|nil as for `M.export`
----@return boolean ok  true = the conversion was started; false = no image found
+---@param opts { typed?: boolean, overwrite?: boolean }|nil `typed` as for `M.export`; `overwrite`: replace an existing file unasked
+---@return boolean ok  true = the conversion was started; false = no image found, or an existing file is kept
 function M.convert(format, path, opts)
   local file, why, away = require("images.resolve").path_or_cursor(path)
   if away then
@@ -818,6 +844,8 @@ function M.convert(format, path, opts)
   end
 
   return require("images.svg").admit_write({ file }, opts and opts.typed, function()
+    local out = require("images.convert").copy_path(file, nil, format)
+    if not may_write(file, out, opts and opts.overwrite) then return false end
     require("images.convert").to_format(file, format, function(out_path, err)
       if not out_path then
         notify().error(err or "conversion failed")

@@ -319,6 +319,7 @@ function M.register(cfg)
 
       {
         path = { "scale" },
+        bang = true,
         args = {
           {
             name = "size",
@@ -335,12 +336,17 @@ function M.register(cfg)
         },
         desc = "Write a resized copy next to the source (photo.png -> photo.scaled.png); needs ImageMagick",
         run = function(ctx)
-          require("images").scale(ctx.args.size, expanded_once(ctx.args.path), { typed = ctx.args.path ~= nil })
+          require("images").scale(
+            ctx.args.size,
+            expanded_once(ctx.args.path),
+            { typed = ctx.args.path ~= nil, overwrite = ctx.bang == true }
+          )
         end,
       },
 
       {
         path = { "optimise" },
+        bang = true,
         args = { { name = "path", type = "IMAGE_FILE", optional = true, greedy = true } },
         flags = {
           {
@@ -352,12 +358,16 @@ function M.register(cfg)
         },
         desc = "Write a smaller copy next to the source: metadata stripped, best compression (photo.png -> photo.optimised.png); needs ImageMagick",
         run = function(ctx)
-          require("images").optimise(expanded_once(ctx.args.path), { quality = ctx.flags.quality, typed = ctx.args.path ~= nil })
+          require("images").optimise(
+            expanded_once(ctx.args.path),
+            { quality = ctx.flags.quality, typed = ctx.args.path ~= nil, overwrite = ctx.bang == true }
+          )
         end,
       },
 
       {
         path = { "convert" },
+        bang = true,
         args = {
           -- The enum is computed at registration time from the configured
           -- extensions, the same way `:Image draw` takes its positions from
@@ -372,7 +382,11 @@ function M.register(cfg)
         },
         desc = "Write a copy in another format, same stem (photo.jpg -> photo.png); `pdf` takes the same route as :Image export",
         run = function(ctx)
-          require("images").convert(ctx.args.format, expanded_once(ctx.args.path), { typed = ctx.args.path ~= nil })
+          require("images").convert(
+            ctx.args.format,
+            expanded_once(ctx.args.path),
+            { typed = ctx.args.path ~= nil, overwrite = ctx.bang == true }
+          )
         end,
       },
 

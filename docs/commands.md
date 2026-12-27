@@ -307,6 +307,10 @@ place. The reasoning, and why a geometry is validated before ImageMagick sees
 it, is in
 [FEATURES/CAPTURE.md](FEATURES/CAPTURE.md#scale-optimise-convert--image-operations-as-file-operations).
 
+Where the new file is there already, `scale`, `optimise` and `convert` ask before they replace it (default: No);
+without a UI nothing is written. `:Image! scale …` (and likewise for the other two) replaces it unasked; in Lua that is
+`overwrite = true` in the options.
+
 ### `:Image scale <size> [path]`
 
 Resized copy, `photo.png` → `photo.scaled.png`. `size` is `50%`, `800x600`,

@@ -256,6 +256,12 @@ Calling |images.setup()| is optional when using `opts`.
                         over-redacting is the safe failure mode. Requires
                         ImageMagick, with no fallback (see |images-magick|).
 
+                                                        *images-overwrite*
+`:Image scale`, `optimise` and `convert` ask before they replace a file that
+is there already (default: No); without a UI nothing is written. With `!`
+(`:Image! scale …`), or `overwrite = true` in the Lua options, the file is
+replaced unasked.
+
 :Image scale {size} [{path}]                            *images-fileops*
                         Write a resized copy of {path} — or of the image
                         under the cursor — next to the source
