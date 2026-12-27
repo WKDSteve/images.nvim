@@ -56,6 +56,13 @@ return function(H)
       local got = run(cmd)
       if got ~= "" and got ~= expected then failures[#failures + 1] = (":%s pasted as name|mode = %s"):format(cmd, got) end
     end
+
+    -- The name is the rest of the line, as typed; a leading mode word is the mode.
+    H.eq(run("Image paste my shot"), "my shot|nil", "the whole line is the name")
+    H.eq(run("Image paste my  old shot"), "my  old shot|nil", "blanks as typed")
+    H.eq(run("Image paste rel my old shot"), "my old shot|rel", "mode, then the rest is the name")
+    H.eq(run("Image paste my shot path=abs"), "my shot|abs", "path= is not part of the name")
+    H.eq(run("Image paste my rel"), "my rel|nil", "a mode word is one only as the first word")
   end)
 
   package.loaded["images"] = real_images

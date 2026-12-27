@@ -225,6 +225,8 @@ function M.register(cfg)
             name = "name",
             type = "STRING",
             optional = true,
+            -- a file name may hold blanks: `my shot` must not become `my`
+            greedy = true,
             desc = "File name for the image, saved as .png (skips the name prompt)",
           },
         },
@@ -255,11 +257,9 @@ function M.register(cfg)
             mode = mode or first
             name = second
           elseif second then
-            -- `paste my shot` must not save "my" and so replace an existing my.png
-            require("lib.nvim.notify")
-              .create("[images]")
-              .error(("unexpected argument: '%s' (write a blank in a file name as \\ )"):format(second))
-            return
+            -- no mode word, so the whole line is the name, with the blanks as typed
+            local gap = (ctx.raw.args or ""):match(vim.pesc(first) .. "([ \t]+)") or " "
+            name = first .. gap .. second
           end
           -- `:'<,'>Image paste`: the selected text becomes the alt text and is replaced by the link.
           local paste = require("images.paste")

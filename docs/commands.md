@@ -149,7 +149,8 @@ before it is created (`paste.confirm_create_dir`, see
 [configuration.md](configuration.md#paste)).
 
 `:Image paste {name}` uses `{name}` as the filename directly, skipping any
-prompt. A count on `<leader>iv` forces the prompt instead — see
+prompt. The name is the rest of the line, so `:Image paste my shot` saves
+`my shot.png`; like every name you give, it means that file. A count on `<leader>iv` forces the prompt instead — see
 [configuration.md](configuration.md#paste).
 
 The mode can be given as a bare first word — `:Image paste env`, `:Image paste abs`,
