@@ -19,7 +19,7 @@ completion come from the same spec.
 | `:Image paste [env\|abs\|rel\|repos] [name] [path=<mode>\|<prefix>]` | yes | Save the clipboard image next to the document and insert the link, then put the cursor into the link's empty alt text in insert mode; with `name`, use that filename directly; the mode word (or `path=`) picks how the link spells out the location (`env` = rooted at `$NVIM_CONFIG_DIR`/`$REPOS_DIR`/your own variables; default `paste.default_path_mode`, `"relative"`); with a selection, its text becomes the alt text |
 | `:Image screenshot` | — | Take a screenshot interactively and insert the link — skips the clipboard step |
 | `:Image replace [path]` | — | Overwrite an image with the clipboard (converted to its format), keep the link |
-| `:Image export [path]` | yes | Export an image as PDF next to the source file (via `pdfport.nvim` if installed, else needs ImageMagick) |
+| `:Image export [path]` | yes | Export an image as PDF next to the source file (via `pdfport.nvim` if installed, else needs ImageMagick); asks before replacing a PDF (`:Image! export` does not) |
 | `:'<,'>Image export [--out=<pdf>] [--yes]` | yes | All local images in the range as one multi-page PDF, pages in link order |
 | `:Image export <dir\|glob> [--out=<pdf>] [--yes]` | — | All images of a folder or glob as one multi-page PDF (see [commands.md](commands.md#converting)) |
 | `:Image redact [path]` | — | Censor mode in a zen window: mark boxes (left-button drag, or `v` + hjkl + `<CR>`), `u` removes the last, `w` blacks them out into a new file (needs ImageMagick) |

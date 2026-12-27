@@ -289,6 +289,7 @@ function M.register(cfg)
 
       {
         path = { "export" },
+        bang = true,
         -- not FILE: a glob is not a readable file, the handler decides what the token names
         args = { { name = "path", type = "IMAGE_EXPORT", optional = true, greedy = true } },
         flags = {
@@ -300,19 +301,24 @@ function M.register(cfg)
           {
             name = "yes",
             bool = true,
-            desc = "Do not ask before exporting a large set (export.confirm_over) or replacing an existing --out",
+            desc = "Do not ask before exporting a large set (export.confirm_over) or replacing an existing PDF (`!` replaces unasked too)",
           },
         },
         desc = "Export an image as a PDF next to the source file; with a range (:'<,'>Image export [--out=<pdf>]) or a directory/glob (:Image export shots/*.png) all those images become one multi-page PDF",
         run = function(ctx)
           if has_range(ctx) then
-            require("images").export_range(ctx.range.line1, ctx.range.line2, ctx.flags.out, { yes = ctx.flags.yes })
+            require("images").export_range(
+              ctx.range.line1,
+              ctx.range.line2,
+              ctx.flags.out,
+              { yes = ctx.flags.yes, overwrite = ctx.bang == true }
+            )
             return
           end
           require("images").export(
             expanded_once(ctx.args.path),
             ctx.flags.out,
-            { yes = ctx.flags.yes, typed = ctx.args.path ~= nil }
+            { yes = ctx.flags.yes, typed = ctx.args.path ~= nil, overwrite = ctx.bang == true }
           )
         end,
       },

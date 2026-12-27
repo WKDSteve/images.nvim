@@ -583,6 +583,25 @@ function M.replace(path)
   require("images.paste").replace(path)
 end
 
+--- Whether the file made from `source` (a copy, the PDF of an export) may be written to `out`: a file that is there is replaced only after a yes, and not
+--- at all where nobody can answer. `overwrite` (the command's `!`, `--yes` of an export) replaces it unasked.
+---@param source string
+---@param out string
+---@param overwrite boolean|nil
+---@return boolean
+local function may_write(source, out, overwrite)
+  -- the source under another spelling is `convert`'s own refusal ("is already png"), nothing to ask about
+  local resolve = require("images.resolve")
+  if overwrite or not vim.uv.fs_lstat(out) then return true end
+  if resolve.normalize_path(out):lower() == resolve.normalize_path(source):lower() then return true end
+  if #vim.api.nvim_list_uis() > 0 then
+    require("images.question").drop_typed()
+    if require("images.export_set").confirm_overwrite(out) then return true end
+  end
+  notify().info("exists, not overwritten: " .. out)
+  return false
+end
+
 --- Export an image as a PDF next to the source file — the opposite direction of
 --- pdfport.nvim's "PDF page as an image" (still open there). Runs through pdfport.nvim (losslessly via img2pdf) when
 --- installed and available; otherwise through `magick` — both paths
@@ -592,7 +611,7 @@ end
 --- in natural order, as one multi-page PDF.
 ---@param path string|nil nil = the image under the cursor
 ---@param out string|nil target PDF for a directory/glob export
----@param opts? { yes?: boolean, typed?: boolean } `yes` skips the question for a large set; `typed`: the user gave this very name, so a file that is not read unasked (`images.svg.admit_write`) is not asked about either
+---@param opts? { yes?: boolean, typed?: boolean, overwrite?: boolean } `yes` skips the question for a large set and, like `overwrite` (the command's `!`), the one before an existing PDF is replaced; `typed`: the user gave this very name, so a file that is not read unasked (`images.svg.admit_write`) is not asked about either
 ---@return boolean ok  true = the export was started (the result arrives
 ---asynchronously via notify on both paths); false = never started at all (no
 ---image found)
@@ -612,6 +631,8 @@ function M.export(path, out, opts)
   end
 
   return require("images.svg").admit_write({ file }, opts and opts.typed, function()
+    local target = require("images.convert").copy_path(file, nil, "pdf")
+    if not may_write(file, target, opts and (opts.yes or opts.overwrite)) then return false end
     require("images.convert").to_pdf(file, function(ok, out_path_or_err)
       if ok then
         notify().info("exported: " .. vim.fn.fnamemodify(out_path_or_err, ":~"))
@@ -656,7 +677,7 @@ end
 ---@param first integer 1-based first line
 ---@param last integer 1-based last line
 ---@param out string|nil target PDF; nil = next to the first image
----@param opts? { yes?: boolean } `yes`: replace an existing `out` without asking
+---@param opts? { yes?: boolean, overwrite?: boolean } either one: replace an existing `out` without asking
 ---@return boolean ok  true = the export was started
 function M.export_range(first, last, out, opts)
   local found, missing, away = require("images.scan").buffer(0, first, last)
@@ -672,14 +693,14 @@ function M.export_range(first, last, out, opts)
     notify().info("no local images in this range")
     return false
   end
-  return export_paths(paths, out, opts and opts.yes)
+  return export_paths(paths, out, opts and (opts.yes or opts.overwrite))
 end
 
 --- Every image a directory or glob names as one multi-page PDF, in natural order (`page2` before `page10`). Nothing
 --- matching is a message, not an empty PDF; above `export.confirm_over` files it asks first (`opts.yes` skips that).
 ---@param spec string a directory or a glob
 ---@param out string|nil target PDF; nil = next to the first image
----@param opts? { yes?: boolean }
+---@param opts? { yes?: boolean, overwrite?: boolean } `overwrite`: replace an existing `out` without asking
 ---@return boolean ok  true = the export was started
 function M.export_set(spec, out, opts)
   local set = require("images.export_set")
@@ -698,26 +719,7 @@ function M.export_set(spec, out, opts)
     notify().info("export cancelled")
     return false
   end
-  return export_paths(files, out, opts and opts.yes)
-end
-
---- Whether the copy of `source` may be written to `out`: a file that is there is replaced only after a yes, and not
---- at all where nobody can answer. `overwrite` (the command's `!`) replaces it unasked.
----@param source string
----@param out string
----@param overwrite boolean|nil
----@return boolean
-local function may_write(source, out, overwrite)
-  -- the source under another spelling is `convert`'s own refusal ("is already png"), nothing to ask about
-  local resolve = require("images.resolve")
-  if overwrite or not vim.uv.fs_lstat(out) then return true end
-  if resolve.normalize_path(out):lower() == resolve.normalize_path(source):lower() then return true end
-  if #vim.api.nvim_list_uis() > 0 then
-    require("images.question").drop_typed()
-    if require("images.export_set").confirm_overwrite(out) then return true end
-  end
-  notify().info("exists, not overwritten: " .. out)
-  return false
+  return export_paths(files, out, opts and (opts.yes or opts.overwrite))
 end
 
 --- Write a resized copy of an image next to the source

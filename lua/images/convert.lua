@@ -433,7 +433,7 @@ function M.pdfport()
 end
 
 --- Several images into ONE multi-page PDF, in the order given. The target is `out`, or `<first stem>-<N>pages.pdf` next
---- to the first image; an existing file is overwritten, like the single-image export. Through pdfport.nvim when it
+--- to the first image; an existing file is overwritten, the question before that is the caller's. Through pdfport.nvim when it
 --- can create from images (it takes the list as it is), otherwise `magick a.png b.png out.pdf`. Asynchronous on both
 --- paths: `on_done` is the only way to the result.
 ---@param paths string[] image files, in page order (at least one)
@@ -491,10 +491,8 @@ function M.to_pdf_multi(paths, out, on_done)
 end
 
 --- Export an image as a PDF next to the source file, on the same stem
---- ("image.png" -> "image.pdf"). An existing target file is overwritten — the
---- same stance as `:Image paste`/`replace`, which also write target files
---- without asking; images.nvim does not prompt on file operations as a rule,
---- it reports the outcome.
+--- ("image.png" -> "image.pdf"). This function overwrites an existing target;
+--- the question before that is the caller's (`images.export`, `images.convert`).
 ---
 --- `on_done` is the only way to learn the result: both paths — pdfport and
 --- magick alike — call it asynchronously once the conversion finishes. The

@@ -209,8 +209,9 @@ Calling |images.setup()| is optional when using `opts`.
 
 :Image export [{path}]  Export {path} — or the image under the cursor — as a
                         PDF next to the source file (`photo.png` ->
-                        `photo.pdf`), overwriting an existing PDF of the same
-                        name without asking. With pdfport.nvim installed it
+                        `photo.pdf`). If that PDF exists, it asks before
+                        replacing it, see |images-overwrite|; `:Image! export`
+                        or --yes replaces it unasked. With pdfport.nvim installed it
                         routes through that instead — asynchronous, and
                         lossless via `img2pdf` when available. Without it,
                         ImageMagick is required (see |images-magick|).
@@ -257,9 +258,9 @@ Calling |images.setup()| is optional when using `opts`.
                         ImageMagick, with no fallback (see |images-magick|).
 
                                                         *images-overwrite*
-`:Image scale`, `optimise` and `convert` ask before they replace a file that
-is there already (default: No); without a UI nothing is written. With `!`
-(`:Image! scale …`), or `overwrite = true` in the Lua options, the file is
+`:Image scale`, `optimise`, `convert` and the export of one image ask before
+they replace a file that is there already (default: No); without a UI nothing
+is written. With `!` (`:Image! scale …`), or `overwrite = true` in the Lua options, the file is
 replaced unasked.
 
 :Image scale {size} [{path}]                            *images-fileops*
