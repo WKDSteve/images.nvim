@@ -248,7 +248,8 @@ function M.register(cfg)
             },
           },
         },
-        desc = "Save an image from the clipboard and link it: :Image paste [env|abs|rel|repos] [name]; with {name} named directly instead of the configured name prompt; the mode word (or path=relative|absolute|repos|env|<prefix>) picks the link path (default: paste.default_path_mode, asked interactively when that is false)",
+        bang = true,
+        desc = "Save an image from the clipboard and link it: :Image paste [env|abs|rel|repos] [name]; with {name} named directly instead of the configured name prompt (an existing file of that name is asked about, `!` replaces it); the mode word (or path=relative|absolute|repos|env|<prefix>) picks the link path (default: paste.default_path_mode, asked interactively when that is false)",
         run = function(ctx)
           local first, second = ctx.args.mode, ctx.args.name
           local mode = (ctx.kv or {}).path
@@ -265,7 +266,7 @@ function M.register(cfg)
           local paste = require("images.paste")
           local sel = has_range(ctx) and paste.range_is_selection(ctx.range.line1, ctx.range.line2) and paste.visual_selection()
             or nil
-          require("images").paste(name, nil, mode, sel)
+          require("images").paste(name, nil, mode, sel, ctx.bang == true)
         end,
       },
 

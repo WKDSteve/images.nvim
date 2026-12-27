@@ -126,7 +126,7 @@ window or a hover float if one is open.
 
 ## Capturing
 
-### `:Image paste [env|abs|rel|repos] [name] [path=<mode>|<prefix>]`
+### `:Image[!] paste [env|abs|rel|repos] [name] [path=<mode>|<prefix>]`
 
 The everyday case for documentation: take a screenshot, run it, and the PNG is
 written to `assets/<document>-<timestamp>.png` with `![](assets/…)` inserted at
@@ -150,7 +150,9 @@ before it is created (`paste.confirm_create_dir`, see
 
 `:Image paste {name}` uses `{name}` as the filename directly, skipping any
 prompt. The name is the rest of the line, so `:Image paste my shot` saves
-`my shot.png`; like every name you give, it means that file. A count on `<leader>iv` forces the prompt instead — see
+`my shot.png`; like every name you give, it means that file. When that file is there already, you are asked before it
+is replaced (default: No, nothing is written and no link is inserted), also for a name typed into the prompt;
+`:Image! paste {name}` replaces it without asking. A count on `<leader>iv` forces the prompt instead — see
 [configuration.md](configuration.md#paste).
 
 The mode can be given as a bare first word — `:Image paste env`, `:Image paste abs`,

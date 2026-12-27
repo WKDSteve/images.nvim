@@ -154,7 +154,7 @@ Calling |images.setup()| is optional when using `opts`.
                         it on the next cursor movement. `:Image clear` or a
                         second `:Image pin` releases it.
 
-:Image paste [env|abs|rel|repos] [{name}] [path={mode}]
+:Image[!] paste [env|abs|rel|repos] [{name}] [path={mode}]
                         Save the clipboard image next to the document and
                         insert a markdown link at the cursor. The target
                         directory and the filename follow `paste.dir` and
@@ -166,7 +166,9 @@ Calling |images.setup()| is optional when using `opts`.
                         either way. With {name}, that filename is used
                         directly (`.png` forced, same rules as
                         `paste.ask_filename`) instead of asking or falling
-                        back to `paste.name_template`.
+                        back to `paste.name_template`. A file that has
+                        that name already is only replaced after a yes
+                        (default: No), or without asking with `:Image!`.
 
                         `path={mode}` picks how the inserted LINK spells out
                         the image's location (never where the file itself is

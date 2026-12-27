@@ -704,8 +704,9 @@ end
 ---@param path_mode string|nil see `resolve_link_path`; nil = "relative"
 ---@param sel ImagesNvim.PasteSelection|nil visual selection to replace by the link (its text becomes the alt text)
 ---@param target ImagesNvim.PasteTarget|nil where the link goes, from before a prompt; nil = the cursor (or `sel`) now
+---@param ask boolean|nil the name is the user's: a file that has it already is only replaced after a yes
 ---@return nil
-local function paste_with_name(buf, filename_override, capture, path_mode, sel, target)
+local function paste_with_name(buf, filename_override, capture, path_mode, sel, target, ask)
   target = target or target_here(sel)
   sel = target.sel
   if not vim.api.nvim_buf_is_loaded(buf) then
@@ -742,6 +743,16 @@ local function paste_with_name(buf, filename_override, capture, path_mode, sel, 
       pcall(vim.uv.fs_unlink, tmp)
       notify().error(err or "cannot determine the target path")
       return
+    end
+
+    if ask and vim.uv.fs_lstat(abs) then
+      -- the capture took its time: keys typed meanwhile do not answer
+      require("images.question").drop_typed()
+      if not require("images.export_set").confirm_overwrite(abs) then
+        pcall(vim.uv.fs_unlink, tmp)
+        notify().info("exists, not overwritten: " .. abs)
+        return
+      end
     end
 
     local dir_ok, why = ensure_dir(dir)
@@ -794,7 +805,8 @@ end
 ---@return nil
 ---@param sel ImagesNvim.PasteSelection|nil
 ---@param target ImagesNvim.PasteTarget|nil see `paste_with_name`
-local function capture_with_optional_name(capture, direct_name, force_ask, path_mode, sel, target)
+---@param overwrite boolean|nil replace a file of the given name without asking (`:Image! paste`)
+local function capture_with_optional_name(capture, direct_name, force_ask, path_mode, sel, target, overwrite)
   target = target or target_here(sel)
   local buf = target.buf
 
@@ -805,7 +817,7 @@ local function capture_with_optional_name(capture, direct_name, force_ask, path_
       notify().error("invalid file name: " .. direct_name)
       return
     end
-    paste_with_name(buf, sanitized, capture, path_mode, sel, target)
+    paste_with_name(buf, sanitized, capture, path_mode, sel, target, not overwrite)
     return
   end
 
@@ -827,7 +839,7 @@ local function capture_with_optional_name(capture, direct_name, force_ask, path_
       notify().info("cancelled")
       return
     end
-    paste_with_name(buf, sanitize_filename(name), capture, path_mode, sel, target)
+    paste_with_name(buf, sanitize_filename(name), capture, path_mode, sel, target, not overwrite)
   end)
 end
 
@@ -983,12 +995,14 @@ function M.range_is_selection(line1, line2, buf)
 end
 
 --- Save the clipboard image and insert the link at the cursor (or in place of a visual selection).
+--- A file that already has the name the user gave is only replaced after a yes (or with `overwrite`).
 ---@param name string|nil a file name already given (`:Image paste {name}`) — skips any name prompt
 ---@param force_ask boolean|nil  # prompt for a name even when `ask_filename` is off
 ---@param path_mode string|nil already given via `path=...` (see `resolve_path_mode`); nil = `paste.default_path_mode`, asked interactively when that is `false`
 ---@return nil
 ---@param sel ImagesNvim.PasteSelection|nil a visual selection (see `M.visual_selection`) the link replaces; its text becomes the alt text
-function M.run(name, force_ask, path_mode, sel)
+---@param overwrite boolean|nil replace a file of the given name without asking
+function M.run(name, force_ask, path_mode, sel, overwrite)
   local target = target_here(sel)
   resolve_path_mode(path_mode, function(mode)
     if not mode then
@@ -996,7 +1010,7 @@ function M.run(name, force_ask, path_mode, sel)
       notify().info("cancelled")
       return
     end
-    capture_with_optional_name(M.clipboard_to_file, name, force_ask, mode, sel, target)
+    capture_with_optional_name(M.clipboard_to_file, name, force_ask, mode, sel, target, overwrite)
   end)
 end
 
