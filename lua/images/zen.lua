@@ -2253,6 +2253,18 @@ local function save_cfg()
   return type(s) == "table" and s or {}
 end
 
+--- A typed name with the extension of what `gs` writes, a PNG: another image extension is replaced, anything else
+--- (`api.v2`) is part of the name.
+---@param path string
+---@return string
+local function png_name(path)
+  local before, ext = path:match("^(.*[^/])%.(%w+)$")
+  ext = ext and ext:lower()
+  if ext == "png" then return path end
+  local image = ext and (" jpg jpeg gif webp bmp svg tif tiff avif heic "):find(" " .. ext .. " ", 1, true)
+  return (image and before or path) .. ".png"
+end
+
 --- Cut `rect` of `original` into `out`; `done(path)` on success, `done(nil)`
 --- after reporting a failure (so a caller can release what it held).
 ---@param original string
@@ -2348,7 +2360,7 @@ function M.save()
 
   if s.ask then
     vim.ui.input({ prompt = "save the part as: ", default = target }, function(answer)
-      if answer and answer ~= "" then write(M.resolve_name(answer, original), true) end
+      if answer and answer ~= "" then write(png_name(M.resolve_name(answer, original)), true) end
     end)
   else
     write(target, false)
