@@ -160,6 +160,54 @@ require("images").setup({
 | `gopath_fallback` | `true` | Ask [gopath.nvim](https://github.com/WKDSteve/gopath.nvim)'s cursor resolver about a bare filesystem path before falling back to Vim's `<cfile>`. A no-op without gopath.nvim; `false` disables it even with it installed |
 | `show_on_open` | `false` | Opening a raster image file shows the picture instead of its bytes, see [Opening an image file](#opening-an-image-file-show_on_open) |
 
+### `display.zen.keys` and `display.zen.save`
+
+The keys are bound in the zen window's own buffer only. Name just the ones you change, the others keep their default;
+a value is one key, a list of keys, or `false` to leave the action unbound. How they behave is described in
+[BINDINGS](BINDINGS.md#zen-window).
+
+```lua
+display = {
+  zen = {
+    keys = {
+      grow = "<S-Up>",                  -- the window: next size of `zen.sizes`
+      shrink = "<S-Down>",              -- the window: previous size
+      zoom_in = "+",                    -- zoom in one step (a count: that many)
+      zoom_out = "-",
+      zoom_reset = { "0", "=" },        -- back to the whole picture
+      pan_left = { "h", "<Left>" },     -- move the visible part a quarter
+      pan_right = { "l", "<Right>" },
+      pan_up = { "k", "<Up>" },
+      pan_down = { "j", "<Down>" },
+      edge_left = "H",                  -- move it to that edge
+      edge_right = "L",
+      edge_up = "K",
+      edge_down = "J",
+      help = "?",                       -- list the bound keys; also what the footer names
+      wheel_in = "<M-ScrollWheelUp>",   -- zoom at the pointer
+      wheel_out = "<M-ScrollWheelDown>",
+      drag = "<MiddleMouse>",           -- hold and drag: move the picture (drag/release derived)
+      select_drag = "<LeftMouse>",      -- hold and drag: select a part (drag/release derived)
+      select = "v",                     -- select a part by keyboard
+      back = "<BS>",                    -- back to the window the part was cut from
+      next = "n",                       -- next picture of the document or gallery
+      prev = "p",                       -- previous picture
+      load = "<CR>",                    -- load a picture from the net, else take the selection
+      save = "gs",                      -- save what is shown as a PNG
+      yank = "gy",                      -- copy what is shown to the clipboard as an image
+    },
+    save = {
+      dir = nil,   -- nil: next to the original; else this folder (`~` and variables are expanded,
+                   -- a relative one is relative to the original's folder)
+      ask = false, -- true: `gs` asks for the file name first
+    },
+  },
+},
+```
+
+`q` and `<Esc>` close the window and `<CR>` opens a selection even without an entry here, unless you gave that key to
+one of the actions above.
+
 ### Opening an image file: `show_on_open`
 
 With `true`, `:edit picture.png` (and `jpg`, `jpeg`, `gif`, `webp`, `bmp`: whatever `extensions` lists, never
