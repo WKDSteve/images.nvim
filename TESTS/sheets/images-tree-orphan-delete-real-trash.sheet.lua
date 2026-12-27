@@ -1,7 +1,8 @@
 -- The real trash behind the delete of an unreferenced image: no stand-in program, the backend of filetree.nvim
 -- starts what the platform has (Windows PowerShell, macOS `trash`; Linux is left out, `gio trash` refuses a temp folder on another filesystem). The file is a throw-away
 -- 1x1 PNG the sheet wrote into its own temp folder, never a real image. It moves a file into the real trash of the
--- machine, so it runs only on a machine that has one (`requires`) and never on CI; a skip is reported, not green.
+-- machine and leaves it there, so it runs only when asked for (`IMAGES_REAL_TRASH=1`) and never on CI; a skip is
+-- reported, not green.
 -- Not a feature sheet (no `feature`): a skip under CI would otherwise be red.
 return {
   id = "images.tree-orphan-delete-real-trash",
@@ -10,6 +11,10 @@ return {
   engine = "rpc",
   sizes = { { rows = 24, cols = 100 } },
   requires = {
+    {
+      lua = [[vim.env.IMAGES_REAL_TRASH == "1"]],
+      reason = "moves a file into the real trash: set IMAGES_REAL_TRASH=1 to run it",
+    },
     {
       lua = [[(vim.env.CI == nil or vim.env.CI == "" or vim.env.CI == "0" or vim.env.CI == "false")]],
       reason = "moves a file into the real trash of the machine: local runs only, not on CI",
