@@ -446,6 +446,8 @@ function M.to_pdf_multi(paths, out, on_done)
     return err
   end
   if type(paths) ~= "table" or #paths == 0 then return fail("no images to export") end
+  -- the target is overwritten: a picture or a document named by mistake must not become the PDF
+  if out and not out:lower():match("%.pdf$") then return fail("the target of an export must end in .pdf: " .. out) end
   for _, p in ipairs(paths) do
     if not vim.uv.fs_stat(p) then return fail("file not found: " .. p) end
   end
