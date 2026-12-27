@@ -87,7 +87,8 @@ Inside it, `+`/`-` zoom into the picture, `hjkl` move the visible part, `0`
 shows the whole picture again, `<S-Up>`/`<S-Down>` resize the window — see
 [BINDINGS → Zen window](BINDINGS.md#zen-window). Zoom needs ImageMagick.
 `n`/`p` turn to the document's next/previous picture; `path` may be an
-`http(s)` URL, as for `show`.
+`http(s)` URL, as for `show`. Where block graphics stand in for the picture,
+they are drawn into this window and its keys work as usual.
 
 - **Config:** `display.zen.width` / `display.zen.height`, `display.zen.sizes`,
   `display.zen.keys`.
@@ -142,6 +143,10 @@ instead. `paste.link_cursor` tunes or disables this.
 Image and link go to the document and the place the paste was asked for, also
 when another window was entered while a prompt was open or the image was read.
 When that line is gone by then, the image is saved, and a message says where.
+
+When more than one level of the target directory is missing, you are asked
+before it is created (`paste.confirm_create_dir`, see
+[configuration.md](configuration.md#paste)).
 
 `:Image paste {name}` uses `{name}` as the filename directly, skipping any
 prompt. A count on `<leader>iv` forces the prompt instead — see
@@ -399,10 +404,11 @@ message says how many images were found instead of opening the picker.
 ### `:Image compare [cfile|cwd|path] [dir]`
 
 Pick two images from the same kind of scan and view them side by side (needs
-ui.nvim). With
-ImageMagick they are scaled to their **true relative size**, which is the
-point: shown at equal size, two exports would hide that one came out at twice
-the pixel dimensions of the other.
+ui.nvim). Pictures from the net that the current document links are offered too
+(not for an explicit path) and loaded once both are chosen. The two are scaled
+to their **true relative size** (read from the file headers, else by
+ImageMagick), which is the point: shown at equal size, two exports would hide
+that one came out at twice the pixel dimensions of the other.
 
 A picture from the net that could not be loaded says why in its pane; `<CR>`
 tries again — see [BINDINGS → Compare window](BINDINGS.md#compare-window).

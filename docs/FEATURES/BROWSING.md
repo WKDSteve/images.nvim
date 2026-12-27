@@ -63,8 +63,8 @@ follow the files, by address (not for an explicit path).
 Picks two images from a directory scan and shows them side by side (needs
 ui.nvim). They're scaled proportionally to their true relative size, so a
 small icon and a large photo don't render at the same size. The sizes come
-from the file headers, else from ImageMagick. A picture from the
-net is loaded once both are chosen.
+from the file headers, else from ImageMagick. The document's pictures from the
+net are offered as in the pickers; one is loaded once both are chosen.
 
 - **Module:** `images/compare.lua` (`M.open`)
 - **Usercmds:** `:Image compare [cfile|cwd|path] [dir]` ([usercmds](../BINDINGS.md#user-commands))

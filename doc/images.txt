@@ -44,9 +44,9 @@ than an improvement, alongside |:Image| redact, the file operations
 (|images-fileops|), the ASCII fallback below, and |:Image| export unless
 pdfport.nvim is installed — see |images-magick|.
 
-When the terminal check fails, |:Image| show/hover draw a colored
-block-character grid instead of a silently ineffective OSC 1337 sequence —
-see |images-ascii-config|.
+When the terminal check fails, |:Image| show/hover, `zen`, `gallery` and the
+preview of `pickers` draw a colored block-character grid instead of a
+silently ineffective OSC 1337 sequence — see |images-ascii-config|.
 
 Remote images (http://…, https://…) are supported by |:Image| show and by
 hovering a markdown link, but off by default — see |images-remote-config|.
@@ -376,6 +376,11 @@ Calling |images.setup()| is optional when using `opts`.
                         the folder, Neovim goes on; if you have gone elsewhere
                         by then, a message says how many images were found
                         instead of opening the picker.
+                        Pictures from the net that the current document
+                        links follow the files, by address (not for
+                        "path"); <CR> on one loads it. Where block graphics
+                        stand in (|images-ascii-config|), the preview of
+                        snacks.picker draws the files as such.
 
 :Image compare [{scope}] [{dir}]
                         Same scan as `:Image pickers`, but picks two images:
@@ -387,6 +392,10 @@ Calling |images.setup()| is optional when using `opts`.
                         rather than stretched to fill it — so an icon next to
                         a large photo still looks like an icon. The sizes come
                         from the file headers, else from ImageMagick.
+                        The list offers the document's pictures from the
+                        net as `:Image pickers` does. They are loaded once
+                        both are chosen; <CR> in a pane tries a failed one
+                        again.
 
 :Image zen [{path}]     Show {path} — or the image under the cursor — large
                         (90% x 85% of the editor by default), in a real
@@ -613,8 +622,12 @@ under the same key).
 <
 `display.max_file_mb` (0 = no limit): a larger file is shrunk to
 `display.shrink_px` with ImageMagick (`display.shrink_oversized`), else refused.
-`cache` limits the age and size of the disk caches, `process` the run time
-and memory of `magick` and `tesseract` (false = no `magick` limit).
+`cache` limits the age and size of the disk caches (`svg`, `pdf`, `remote`,
+`shrunk` under `stdpath("cache")/images.nvim`): once per session, after one
+of them is used, files older than `max_age_days` go, then the oldest of a
+cache until it is under `max_size_mb`. `:checkhealth images` shows their
+sizes. `process` limits the run time and memory of `magick` and `tesseract`
+(false = no `magick` limit).
 `paste.windows_persistent_helper` keeps one PowerShell process for pasting
 on Windows; `paste.windows_clipboard_timeout_ms` limits one read of it.
 All further zen keys (zoom, pan, select, save, ...) are listed in
@@ -790,11 +803,15 @@ A request needs an explicit call for that picture: `:Image show`,
 hover or `:Image zen` on it, choosing it in `:Image list` or `pickers`,
 choosing the second picture in `compare`, or <CR> on its address in the
 gallery and the zen window; `a` in the gallery is the call for all of its
-pictures, four at a time. An SVG that refers to other files is asked about
-after the download; where several are loaded together it only says so, and
-<CR> on it asks. Listing, moving through a list, previews and
-paging (`n`/`p` in the zen window) ask nobody and show the address, without
-user, password, query and fragment. Commands that need a file (`info`,
+pictures, four at a time. Closing the window, turning the page or `x` in the
+gallery stops a running download, unless another view waits for the same
+picture: they share one request. The message about a failed download names the
+address without user, password, query and fragment. An SVG that refers to
+other files is asked about after the download; where several are loaded
+together it only says so, and <CR> on it asks. Listing, moving through a list,
+previews and paging (`n`/`p` in the zen window) ask nobody and show the
+address, without user, password, query and fragment. Commands that need a file
+(`info`,
 `export`, `redact`, `replace`, `scale`, `convert`, `optimise`, `ocr`, `draw`)
 refuse a remote picture.
 
@@ -1074,6 +1091,18 @@ pdfport.nvim    Both directions. `:Image export` makes a PDF through its
                 `stdpath("cache")/images.nvim/pdf`, keyed by path, mtime, page
                 and dpi.
 
+context menu    `images.integrations.menu` (needs ui.nvim) supplies entries
+                in the shape of `ui.contextmenu`; a host composes them into
+                its menu. `items({bufnr})` and `submenu({label}, {bufnr})`
+                are for buffers of `keymaps.filetypes`: show, gallery,
+                next/previous, paste, screenshot, info and the actions on
+                the image under the cursor. `items_for_path({path})` is for
+                a host that knows the file, in any filetype: show, info and
+                the actions on it. The actions are OCR, redact, export,
+                scale, optimise, convert, zen, replace and compare; one
+                that needs `tesseract` or ImageMagick is left out without
+                it. `menu.enable = false` leaves no entries.
+
 filetree.nvim   Can use images.nvim as the backend of its preview feature.
 open.nvim       Can route image targets here.
 
@@ -1098,8 +1127,9 @@ Nothing is drawn ~
     A terminal that ships its own tool works as well: `imgcat picture.png`
     (iTerm2) or `wezterm imgcat picture.png` (WezTerm).
     If that shows nothing, the terminal does not do OSC 1337 — with
-    ImageMagick installed, `:Image show`/hover already fall back to a
-    block-character rendering instead (|images-ascii-config|); without it,
+    ImageMagick installed, `:Image show`/hover, `zen`, `gallery` and the
+    preview of `pickers` already fall back to a block-character rendering
+    instead (|images-ascii-config|); without it,
     this plugin cannot help. If OSC 1337 works but Neovim does not, run
     `:checkhealth images`.
 

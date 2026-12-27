@@ -176,8 +176,9 @@ return {
     -- an unrecognised terminal): coloured block graphics via extmarks instead
     -- of the OSC sequence, see images.ascii. Requires ImageMagick -- one of the
     -- deliberate exceptions to "ImageMagick improves, never enables", listed in
-    -- docs/architecture.md. Single-image path only (`:Image show`/hover), same
-    -- scope boundary as remote images.
+    -- docs/architecture.md. Used by `:Image show`/hover, the zen window, the
+    -- gallery and the preview of `:Image pickers`; redact and compare need the
+    -- real picture.
     ascii_fallback = {
       enabled = true,
       -- Steps per colour channel. Not a quality knob: every distinct colour

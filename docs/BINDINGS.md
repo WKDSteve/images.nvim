@@ -115,7 +115,7 @@ bound then (filetree.nvim's `preview.image.float.viewport = false`).
 | `<BS>` | From a selection back to the window it was cut from | `back` |
 | `n` / `p` | Next / previous picture of the document, or of the gallery the window was opened from; `3n` three on, round the ends. A picture from the net is its address there | `next` / `prev` |
 | `<CR>` | Load the picture from the net whose address is shown; otherwise take the selection | `load` |
-| `gs` | Save what is shown as a PNG next to the original: `shot.crop-<x>-<y>-<w>x<h>.png` (pixels of the original), `-2`, `-3` … rather than overwriting; nothing for the whole original | `save` |
+| `gs` | Save what is shown as a PNG next to the original: `shot.crop-<x>-<y>-<w>x<h>.png` (pixels of the original), `-2`, `-3` … rather than overwriting; nothing for the whole original, and refused for a picture from the net (`gy` copies that) | `save` |
 | `gy` | Copy what is shown to the clipboard as an image (Windows drops transparency) | `yank` |
 | `?` | List the keys bound in this window; `?`, `q` or `<Esc>` close the list | `help` |
 | `<Esc>` | Drop a selection in progress; otherwise close | — |

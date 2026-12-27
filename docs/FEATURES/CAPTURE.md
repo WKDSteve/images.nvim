@@ -25,7 +25,9 @@ either way.
 - **Keymaps:** `<leader>iv` ([keymaps](../BINDINGS.md#keymaps))
 - **Config:** `opts.paste.dir` (default `"assets"`),
   `opts.paste.existing_dir_names` (default `{"Resources", "Ressourcen"}`),
-  `opts.paste.name_template`, `opts.paste.link_template`
+  `opts.paste.name_template`, `opts.paste.link_template`,
+  `opts.paste.confirm_create_dir` (default `true`: ask before creating more
+  than one missing directory level)
 
 ### With a filename argument or prompt
 

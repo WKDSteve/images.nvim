@@ -125,8 +125,9 @@ rule: [configuration.md](configuration.md#displayremote).
 
 If `:Image check` reports the terminal isn't recognized (SSH session,
 tmux without passthrough, a genuinely unsupported terminal), `:Image
-show`/hover, the zen window and the gallery don't just fail silently — they
-draw a block-character approximation instead, sampled from the real pixel colors via
+show`/hover, the zen window, the gallery and the preview of `:Image pickers`
+don't just fail silently — they draw a block-character approximation instead,
+sampled from the real pixel colors via
 ImageMagick. This needs `display.ascii_fallback.enabled = true` (the
 default) and ImageMagick present; with neither, you get the old
 silent-no-op-with-a-warning. If a known-good terminal (one whose OSC 1337

@@ -217,7 +217,7 @@ is written beside the cache entry and moved into place only when complete.
 
 A picture from the net is loaded only by an explicit call for that picture, or
 for all pictures of a gallery. Everywhere else it is a placeholder with its address (without user,
-password, query and fragment), also when it is in the cache:
+password, query, fragment and `;` path parameters), also when it is in the cache:
 
 | View | Shows the address, asks nobody | Loads it |
 | --- | --- | --- |
@@ -235,9 +235,11 @@ progress. An SVG that refers to other files is asked about after the download;
 where several are loaded together it only says so, and `<CR>` on it asks.
 
 Closing the window, turning the page or `x` in the gallery stops a running
-download. Commands that work on a file (`info`, `export`, `redact`, `replace`,
-`scale`, `convert`, `optimise`, `ocr`, `draw`, and `gs` in the zen window)
-refuse: the copy in the cache is not your original.
+download, unless another view still waits for the same picture: they share one
+request. The message about a failed download names no more of the address than
+the placeholder does. Commands that work on a file (`info`, `export`, `redact`,
+`replace`, `scale`, `convert`, `optimise`, `ocr`, `draw`, and `gs` in the zen
+window) refuse: the copy in the cache is not your original.
 
 ### display.screenshot
 
@@ -458,7 +460,7 @@ unasked only when it refers to nothing but itself: see [troubleshooting](trouble
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `enable` | `true` | Whether `images.integrations.menu` returns any entries at all. It contributes right-click entries in the context-menu entry shape |
+| `enable` | `true` | Whether `images.integrations.menu` returns any entries at all (`items()`, `items_for_path(path)`, `submenu()`). It contributes right-click entries in the context-menu entry shape, see [FEATURES/INTEGRATIONS.md](FEATURES/INTEGRATIONS.md#right-click-context-menu) |
 
 ## integrations
 
