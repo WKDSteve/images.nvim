@@ -12,6 +12,8 @@ return function(H)
   local images = require("images")
 
   local base = vim.fs.normalize(vim.fn.tempname()) .. "_export_set"
+  vim.fn.mkdir(base, "p")
+  base = vim.fs.normalize(assert(vim.uv.fs_realpath(base))) -- the temp folder is below a link on macOS, a cwd has the real one
   local function touch(rel)
     local p = base .. "/" .. rel
     vim.fn.mkdir(vim.fs.dirname(p), "p")
