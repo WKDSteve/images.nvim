@@ -139,7 +139,10 @@ local function read_bytes(buf, path)
   local undolevels = vim.bo[buf].undolevels
   vim.bo[buf].undolevels = -1
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, {})
-  vim.cmd(("silent noautocmd keepalt read ++edit %s %s"):format(vim.v.cmdarg, vim.fn.fnameescape(path)))
+  -- Windows does not read a name that begins with ` & ( ) ; ^ behind a backslash separator: `/` there.
+  local arg = path
+  if require("lib.nvim.cross.platform.is_windows")() then arg = path:gsub("\\", "/") end
+  vim.cmd(("silent noautocmd keepalt read ++edit %s %s"):format(vim.v.cmdarg, vim.fn.fnameescape(arg)))
   -- `:read` adds below the empty line a fresh buffer starts with.
   vim.api.nvim_buf_set_lines(buf, 0, 1, false, {})
   vim.bo[buf].undolevels = undolevels

@@ -277,6 +277,40 @@ return function(H)
     H.eq(text(), "", "empty")
     H.eq(vim.bo.buftype, "", "writable")
 
+    -- ── ++bin: names that begin with ` & ( ) ; ^ ─────────────────────────
+    -- Windows reads none of them behind a backslash separator, so this is where Windows was red.
+    local open_literal = require("lib.nvim.buffer.open_literal")
+    for i, c in ipairs({ "`", "&", "(", ")", ";", "^" }) do
+      local folder = dir .. "/" .. c .. "dir" .. i
+      vim.fn.mkdir(folder, "p")
+      local odd = folder .. "/" .. c .. "name.png"
+      write(odd, PNG)
+      vim.cmd("enew!")
+      open_literal(odd)
+      vim.cmd("edit ++bin")
+      H.contains(text(), "IHDR", "++bin reads " .. c .. "name.png in " .. c .. "dir")
+      vim.cmd("bwipeout!")
+    end
+    -- Elsewhere a backslash is part of a name. A pretended Windows shows what the command is given: it has to
+    -- read "slash/`name.png", and not the file whose name holds the backslash itself.
+    if vim.fn.has("win32") == 0 then
+      local platform = "lib.nvim.cross.platform.is_windows"
+      local real_platform = package.loaded[platform]
+      vim.fn.mkdir(dir .. "/slash", "p")
+      write(dir .. "/slash/`name.png", "with slashes")
+      write(dir .. "/slash\\`name.png", "with a backslash")
+      vim.cmd("enew!")
+      open_literal(dir .. "/slash\\`name.png")
+      package.loaded[platform] = function()
+        return true
+      end
+      local read_ok, read_err = pcall(vim.cmd, "edit ++bin")
+      package.loaded[platform] = real_platform
+      H.ok(read_ok, tostring(read_err))
+      H.contains(text(), "with slashes", "on Windows the separator of the command is /")
+      vim.cmd("bwipeout!")
+    end
+
     -- ── turning it off again removes the autocmds ──────────────────────────
     setup(false)
     H.eq(#vim.api.nvim_get_autocmds({ group = "images.buffer_view" }), 0, "no autocmds left")
