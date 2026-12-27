@@ -33,6 +33,7 @@ return function(H)
     config.setup({ paste = { dir = "", ask_alt_text = true, link_cursor = { startinsert = false } } })
     H.eq(pasted("see [1]"), "![see [1]](shot.png)", "a pair of brackets stays")
     H.eq(pasted("a](b"), "![a\\](b](shot.png)", "a lone `]` is escaped")
+    H.eq(pasted("a\\](b"), "![a\\](b](shot.png)", "one already escaped is left as it is")
   end)
   dialog.input = real_input
 end

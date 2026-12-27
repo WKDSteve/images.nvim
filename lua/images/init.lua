@@ -626,10 +626,18 @@ end
 ---One multi-page PDF of `paths`, reported through notify.
 ---@param paths string[]
 ---@param out string|nil
+---@param yes? boolean replace an existing `out` without asking
 ---@return boolean started
-local function export_paths(paths, out)
+local function export_paths(paths, out, yes)
   -- Not `vim.fn.expand`: it reads `[…]`, `%`, `#` and 'wildignore' into a name that is only a name.
   local target = out and require("lib.nvim.cross.fs.expand_path")(out) or nil
+  -- a name the user typed may be a PDF that is kept; a wrong ending is refused further down, not asked about
+  if target and not yes and target:lower():match("%.pdf$") and vim.uv.fs_stat(target) then
+    if not require("images.export_set").confirm_overwrite(target) then
+      notify().info("exists, not overwritten: " .. target)
+      return false
+    end
+  end
   return require("images.svg").admit_write(paths, false, function()
     local err = require("images.convert").to_pdf_multi(paths, target, function(ok, result)
       if ok then
@@ -647,8 +655,9 @@ end
 ---@param first integer 1-based first line
 ---@param last integer 1-based last line
 ---@param out string|nil target PDF; nil = next to the first image
+---@param opts? { yes?: boolean } `yes`: replace an existing `out` without asking
 ---@return boolean ok  true = the export was started
-function M.export_range(first, last, out)
+function M.export_range(first, last, out, opts)
   local found, missing, away = require("images.scan").buffer(0, first, last)
   missing = require("images.scan").tell_away(away, missing)
   if #missing > 0 then
@@ -662,7 +671,7 @@ function M.export_range(first, last, out)
     notify().info("no local images in this range")
     return false
   end
-  return export_paths(paths, out)
+  return export_paths(paths, out, opts and opts.yes)
 end
 
 --- Every image a directory or glob names as one multi-page PDF, in natural order (`page2` before `page10`). Nothing
@@ -688,7 +697,7 @@ function M.export_set(spec, out, opts)
     notify().info("export cancelled")
     return false
   end
-  return export_paths(files, out)
+  return export_paths(files, out, opts and opts.yes)
 end
 
 --- Write a resized copy of an image next to the source

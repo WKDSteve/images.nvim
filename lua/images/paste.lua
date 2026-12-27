@@ -623,8 +623,11 @@ local function insert_link(target, rel, alt, url)
   local template = has_alt and c.alt_link_template or c.link_template
   local forward = ((takes_url(template) and url or rel):gsub("\\", "/"))
   -- a `]` without its `[` would end the alt text early and take the path with it; a selection comes escaped
-  if has_alt and not sel and template:find("[%s]", 1, true) and not balanced(alt, "[", "]") then
-    alt = alt:gsub("([%[%]])", "\\%1")
+  -- a bracket typed with its backslash is already literal: it neither counts nor gets a second one
+  if has_alt and not sel and template:find("[%s]", 1, true) and not balanced((alt:gsub("\\.", "")), "[", "]") then
+    alt = alt:gsub("\\?.", function(part)
+      if part == "[" or part == "]" then return "\\" .. part end
+    end)
   end
   local link = has_alt and template:format(alt, forward) or template:format(forward)
 

@@ -334,14 +334,15 @@ Export as PDF next to the source. Routes through
 when that plugin is installed — asynchronous, lossless via `img2pdf` if
 available. Without it, the ImageMagick-only path, also asynchronous.
 
-### `:'<,'>Image export [--out=<pdf>]`
+### `:'<,'>Image export [--out=<pdf>] [--yes]`
 
-`--out` has to end in `.pdf`: the target is overwritten, so any other name is refused.
+`--out` has to end in `.pdf`, any other name is refused. An `--out` that exists is only replaced after a yes (`--yes`
+skips the question).
 
 With a range, every local image linked in those lines becomes **one multi-page
 PDF**, the pages in the order of the links. The target is `--out`, or
-`<first stem>-<N>pages.pdf` next to the first image; an existing file is
-overwritten, like the single export. Same routes as above (`pdfport.create` with
+`<first stem>-<N>pages.pdf` next to the first image; that generated name
+is overwritten, like the single export. Same routes as above (`pdfport.create` with
 the whole list, else `magick a.png b.png out.pdf`). Links that do not resolve are
 reported and skipped; remote URLs are not exported (download them first).
 

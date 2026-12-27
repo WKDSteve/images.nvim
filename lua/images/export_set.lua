@@ -236,6 +236,13 @@ function M.collect(spec, extensions)
   return out
 end
 
+---Ask whether an existing file may be replaced by an export. Replaceable, like `confirm`.
+---@param path string
+---@return boolean
+function M.confirm_overwrite(path)
+  return vim.fn.confirm(("Overwrite %s?"):format(path), "&Yes\n&No", 2) == 1
+end
+
 ---Ask whether a large set should really become one PDF. Replaceable (`require("images.export_set").confirm = ...`).
 ---@param n integer
 ---@return boolean

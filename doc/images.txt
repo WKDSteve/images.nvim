@@ -213,11 +213,13 @@ Calling |images.setup()| is optional when using `opts`.
                         lossless via `img2pdf` when available. Without it,
                         ImageMagick is required (see |images-magick|).
 
-:'<,'>Image export [--out={pdf}]
+:'<,'>Image export [--out={pdf}] [--yes]
                         With a range: every local image linked in those
                         lines as ONE multi-page PDF, pages in link order.
                         Target {pdf}, or `<first stem>-<N>pages.pdf` next to
-                        the first image.
+                        the first image. {pdf} has to end in `.pdf`; if it
+                        exists, it asks before replacing it (--yes: no
+                        question).
 
 :Image export {dir|glob} [--out={pdf}] [--yes]
                         A directory or a glob (`shots/*.png`): every image

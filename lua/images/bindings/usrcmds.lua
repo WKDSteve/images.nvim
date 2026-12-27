@@ -287,12 +287,16 @@ function M.register(cfg)
             type = "STRING",
             desc = "Target PDF for a multi-page export (default: next to the first image)",
           },
-          { name = "yes", bool = true, desc = "Do not ask before exporting a large set (export.confirm_over)" },
+          {
+            name = "yes",
+            bool = true,
+            desc = "Do not ask before exporting a large set (export.confirm_over) or replacing an existing --out",
+          },
         },
         desc = "Export an image as a PDF next to the source file; with a range (:'<,'>Image export [--out=<pdf>]) or a directory/glob (:Image export shots/*.png) all those images become one multi-page PDF",
         run = function(ctx)
           if has_range(ctx) then
-            require("images").export_range(ctx.range.line1, ctx.range.line2, ctx.flags.out)
+            require("images").export_range(ctx.range.line1, ctx.range.line2, ctx.flags.out, { yes = ctx.flags.yes })
             return
           end
           require("images").export(

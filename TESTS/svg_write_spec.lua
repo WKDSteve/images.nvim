@@ -281,7 +281,8 @@ return function(H)
         "folder: ... of all pictures, in order"
       )
       reset(false)
-      vim.cmd(("Image export %s --out=%s/out.pdf"):format(set, dir))
+      -- out.pdf is there now: --yes answers the question about replacing it
+      vim.cmd(("Image export %s --yes --out=%s/out.pdf"):format(set, dir))
       starts(1)
       H.eq(#asked, 0, "folder: the yes holds for these versions of the files")
     end
