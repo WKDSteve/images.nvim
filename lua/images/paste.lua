@@ -203,6 +203,13 @@ local function default_filename(buf)
   return cfg().paste.name_template:format(doc_stem, os.time())
 end
 
+--- What may be replaced by `.png` at the end of a typed name. Anything else behind a dot belongs to the name:
+--- `api.v2` is not `api`, whose picture it would overwrite.
+local REPLACED_EXTENSIONS = {}
+for ext in ("png apng jpg jpeg jpe jfif gif webp bmp svg tif tiff avif heic heif ico pdf gz"):gmatch("%S+") do
+  REPLACED_EXTENSIONS[ext] = true
+end
+
 --- Turn user input into a safe file name.
 ---
 --- Only the file name itself counts: any path component entered (directories,
@@ -219,9 +226,9 @@ local function sanitize_filename(input)
   -- first makes the split platform-independent.
   local normalized = vim.trim(input or ""):gsub("\\", "/")
   local base = vim.fn.fnamemodify(normalized, ":t")
-  -- Only what looks like an extension is one (`.jpg`, `.gz`): the end of "Kapitel 1.2" or of
-  -- "Dr. Huber" belongs to the name.
-  local stem = vim.trim(base:match("^(.+)%.%a%w?%w?%w?%w?$") or base:match("^(.+)%.$") or base)
+  -- Only a known extension is one: the end of "Kapitel 1.2" or of "api.v2" belongs to the name.
+  local before, ext = base:match("^(.+)%.(%w+)$")
+  local stem = vim.trim(ext and REPLACED_EXTENSIONS[ext:lower()] and before or base:match("^(.+)%.$") or base)
   if stem == "" or stem == "." or stem == ".." then return nil end
   return stem .. ".png"
 end
