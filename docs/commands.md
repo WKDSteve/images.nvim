@@ -307,7 +307,7 @@ place. The reasoning, and why a geometry is validated before ImageMagick sees
 it, is in
 [FEATURES/CAPTURE.md](FEATURES/CAPTURE.md#scale-optimise-convert--image-operations-as-file-operations).
 
-Where the new file is there already, `scale`, `optimise`, `convert` and the export of one image ask before they replace
+Where the new file is there already, `scale`, `optimise`, `convert` and `export` ask before they replace
 it (default: No); without a UI nothing is written. `:Image! scale …` (and likewise for the others) replaces it unasked;
 in Lua that is `overwrite = true` in the options.
 
@@ -351,8 +351,8 @@ skips the question).
 
 With a range, every local image linked in those lines becomes **one multi-page
 PDF**, the pages in the order of the links. The target is `--out`, or
-`<first stem>-<N>pages.pdf` next to the first image; that generated name
-is overwritten without a question. Same routes as above (`pdfport.create` with
+`<first stem>-<N>pages.pdf` next to the first image; if that file is there, it is
+asked about like `--out` (nothing without a UI; `!` or `--yes` replaces it unasked). Same routes as above (`pdfport.create` with
 the whole list, else `magick a.png b.png out.pdf`). Links that do not resolve are
 reported and skipped; remote URLs are not exported (download them first).
 

@@ -432,8 +432,15 @@ function M.pdfport()
   return ok and type(pdfport.can_create) == "function" and pdfport.can_create("image") and pdfport or nil
 end
 
---- Several images into ONE multi-page PDF, in the order given. The target is `out`, or `<first stem>-<N>pages.pdf` next
---- to the first image; an existing file is overwritten, the question before that is the caller's. Through pdfport.nvim when it
+--- The target of a multi-page export without `out`: `<first stem>-<N>pages.pdf` next to the first image.
+---@param paths string[] at least one
+---@return string
+function M.multi_path(paths)
+  return vim.fn.fnamemodify(paths[1], ":r") .. ("-%dpages.pdf"):format(#paths)
+end
+
+--- Several images into ONE multi-page PDF, in the order given. The target is `out`, or `multi_path(paths)`;
+--- an existing file is overwritten, the question before that is the caller's. Through pdfport.nvim when it
 --- can create from images (it takes the list as it is), otherwise `magick a.png b.png out.pdf`. Asynchronous on both
 --- paths: `on_done` is the only way to the result.
 ---@param paths string[] image files, in page order (at least one)
@@ -451,7 +458,7 @@ function M.to_pdf_multi(paths, out, on_done)
   for _, p in ipairs(paths) do
     if not vim.uv.fs_stat(p) then return fail("file not found: " .. p) end
   end
-  out = out or (vim.fn.fnamemodify(paths[1], ":r") .. ("-%dpages.pdf"):format(#paths))
+  out = out or M.multi_path(paths)
 
   local inputs = {}
   for i, p in ipairs(paths) do

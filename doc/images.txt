@@ -220,9 +220,10 @@ Calling |images.setup()| is optional when using `opts`.
                         With a range: every local image linked in those
                         lines as ONE multi-page PDF, pages in link order.
                         Target {pdf}, or `<first stem>-<N>pages.pdf` next to
-                        the first image. {pdf} has to end in `.pdf`; if it
-                        exists, it asks before replacing it (--yes: no
-                        question).
+                        the first image. {pdf} has to end in `.pdf`. If the
+                        target exists, typed or not, it asks before replacing
+                        it (`!` or --yes: no question); the same holds for a
+                        {dir|glob}.
 
 :Image export {dir|glob} [--out={pdf}] [--yes]
                         A directory or a glob (`shots/*.png`): every image
@@ -258,8 +259,8 @@ Calling |images.setup()| is optional when using `opts`.
                         ImageMagick, with no fallback (see |images-magick|).
 
                                                         *images-overwrite*
-`:Image scale`, `optimise`, `convert` and the export of one image ask before
-they replace a file that is there already (default: No); without a UI nothing
+`:Image scale`, `optimise`, `convert` and `export` ask before they replace
+a file that is there already (default: No); without a UI nothing
 is written. With `!` (`:Image! scale …`), or `overwrite = true` in the Lua options, the file is
 replaced unasked.
 

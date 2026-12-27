@@ -661,6 +661,8 @@ local function export_paths(paths, out, yes)
     end
   end
   return require("images.svg").admit_write(paths, false, function()
+    -- the name nobody typed is as likely to be there as that of one image
+    if not target and not may_write(paths[1], require("images.convert").multi_path(paths), yes) then return false end
     local err = require("images.convert").to_pdf_multi(paths, target, function(ok, result)
       if ok then
         notify().info(("exported %d image(s): %s"):format(#paths, vim.fn.fnamemodify(result, ":~")))
