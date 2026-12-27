@@ -26,8 +26,22 @@ return function(H)
     return table.concat(calls, " ; ")
   end
 
+  for _, name in ipairs({ "clear", "pin", "list", "gallery", "export", "browse" }) do
+    package.loaded["images"][name] = function(first)
+      calls[#calls + 1] = name .. "|" .. tostring(first)
+    end
+  end
+
   local failures = {}
   local ok, err = pcall(function()
+    -- Surplus words where no argument takes them: refused, nothing runs.
+    H.eq(run("Image clear"), "clear|nil", "control: clear")
+    for _, cmd in ipairs({ "Image clear all", "Image pin now", "Image list all", "Image gallery 2 3" }) do
+      H.eq(run(cmd), "", "surplus: nothing runs for " .. cmd)
+    end
+    -- A path is the rest of the line.
+    H.eq(run("Image export my shots/a.png"), "export|my shots/a.png", "path with a blank")
+
     -- Controls: one word, and an escaped space, arrive whole.
     H.eq(run("Image paste shot"), "shot|nil", "control: one word")
     H.eq(run("Image paste my\\ shot"), "my shot|nil", "control: escaped space")

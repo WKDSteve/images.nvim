@@ -104,6 +104,9 @@ function M.register(cfg)
   composer.verb(cfg.command, {
     desc = ":Image — show, compare and insert images in the terminal",
     range = true,
+    -- A word no argument takes is refused instead of dropped: `clear all` must not clear.
+    -- Paths are `greedy`, so their blanks are no surplus.
+    strict = true,
 
     -- Bare `:Image` shows the image under the cursor -- the most common case
     -- needs no subcommand. Given a range (`:'<,'>Image`) it becomes a gallery
@@ -120,7 +123,7 @@ function M.register(cfg)
     routes = {
       {
         path = { "show" },
-        args = { { name = "path", type = "IMAGE_TARGET", optional = true } },
+        args = { { name = "path", type = "IMAGE_TARGET", optional = true, greedy = true } },
         desc = "Show an image (without a path: the one under the cursor); an http(s) URL too with display.remote.enabled",
         run = function(ctx)
           local images = require("images")
@@ -190,7 +193,7 @@ function M.register(cfg)
 
       {
         path = { "info" },
-        args = { { name = "path", type = "IMAGE_FILE", optional = true } },
+        args = { { name = "path", type = "IMAGE_FILE", optional = true, greedy = true } },
         desc = "An image's format, dimensions and size",
         run = function(ctx)
           require("images").info(expanded_once(ctx.args.path))
@@ -251,6 +254,12 @@ function M.register(cfg)
           if first and require("images.paste").MODE_WORDS[first] then
             mode = mode or first
             name = second
+          elseif second then
+            -- `paste my shot` must not save "my" and so replace an existing my.png
+            require("lib.nvim.notify")
+              .create("[images]")
+              .error(("unexpected argument: '%s' (write a blank in a file name as \\ )"):format(second))
+            return
           end
           -- `:'<,'>Image paste`: the selected text becomes the alt text and is replaced by the link.
           local paste = require("images.paste")
@@ -270,7 +279,7 @@ function M.register(cfg)
 
       {
         path = { "replace" },
-        args = { { name = "path", type = "IMAGE_FILE", optional = true } },
+        args = { { name = "path", type = "IMAGE_FILE", optional = true, greedy = true } },
         desc = "Replace an existing image with the clipboard contents",
         run = function(ctx)
           require("images").replace(expanded_once(ctx.args.path))
@@ -280,7 +289,7 @@ function M.register(cfg)
       {
         path = { "export" },
         -- not FILE: a glob is not a readable file, the handler decides what the token names
-        args = { { name = "path", type = "IMAGE_EXPORT", optional = true } },
+        args = { { name = "path", type = "IMAGE_EXPORT", optional = true, greedy = true } },
         flags = {
           {
             name = "out",
@@ -321,7 +330,7 @@ function M.register(cfg)
               ["x720"] = "720 px high, the width follows",
             },
           },
-          { name = "path", type = "IMAGE_FILE", optional = true },
+          { name = "path", type = "IMAGE_FILE", optional = true, greedy = true },
         },
         desc = "Write a resized copy next to the source (photo.png -> photo.scaled.png); needs ImageMagick",
         run = function(ctx)
@@ -331,7 +340,7 @@ function M.register(cfg)
 
       {
         path = { "optimise" },
-        args = { { name = "path", type = "IMAGE_FILE", optional = true } },
+        args = { { name = "path", type = "IMAGE_FILE", optional = true, greedy = true } },
         flags = {
           {
             name = "quality",
@@ -358,7 +367,7 @@ function M.register(cfg)
             enum = require("images.convert").target_formats(),
             desc = "Target format: pdf or one of the configured image types",
           },
-          { name = "path", type = "IMAGE_FILE", optional = true },
+          { name = "path", type = "IMAGE_FILE", optional = true, greedy = true },
         },
         desc = "Write a copy in another format, same stem (photo.jpg -> photo.png); `pdf` takes the same route as :Image export",
         run = function(ctx)
@@ -368,7 +377,7 @@ function M.register(cfg)
 
       {
         path = { "ocr" },
-        args = { { name = "path", type = "IMAGE_FILE", optional = true } },
+        args = { { name = "path", type = "IMAGE_FILE", optional = true, greedy = true } },
         flags = {
           -- A flag rather than a second positional: `:Image ocr deu` would
           -- otherwise be indistinguishable from a file called "deu", and the
@@ -407,7 +416,7 @@ function M.register(cfg)
 
       {
         path = { "redact" },
-        args = { { name = "path", type = "IMAGE_FILE", optional = true } },
+        args = { { name = "path", type = "IMAGE_FILE", optional = true, greedy = true } },
         desc = "Open an image in redaction mode: mark boxes and black them out, the original stays",
         run = function(ctx)
           require("images").redact(expanded_once(ctx.args.path))
@@ -429,6 +438,7 @@ function M.register(cfg)
             name = "dir",
             type = "DIR",
             optional = true,
+            greedy = true,
             desc = "Directory to search (only used with scope path)",
           },
         },
@@ -478,7 +488,7 @@ function M.register(cfg)
               disarm = "Undo report's instrumentation and drop its log",
             },
           },
-          { name = "path", type = "IMAGE_FILE", optional = true },
+          { name = "path", type = "IMAGE_FILE", optional = true, greedy = true },
         },
         desc = "Measure image placement: report (log draws), columns (constant vs. scaling offset), float (is a window where it says it is), disarm (undo report's instrumentation)",
         run = function(ctx)
@@ -511,6 +521,7 @@ function M.register(cfg)
             name = "dir",
             type = "DIR",
             optional = true,
+            greedy = true,
             desc = "Directory to search (only used with scope path)",
           },
         },
@@ -522,7 +533,7 @@ function M.register(cfg)
 
       {
         path = { "zen" },
-        args = { { name = "path", type = "IMAGE_TARGET", optional = true } },
+        args = { { name = "path", type = "IMAGE_TARGET", optional = true, greedy = true } },
         desc = "Show an image large, in a window with zoom, selection and paging; a URL too",
         run = function(ctx)
           require("images").zen(expanded_once(ctx.args.path), { typed = ctx.args.path ~= nil })
@@ -539,7 +550,7 @@ function M.register(cfg)
             desc = "Where in the current window the image goes",
             enum_desc = { full = "Fill the whole window" },
           },
-          { name = "path", type = "IMAGE_FILE", optional = true },
+          { name = "path", type = "IMAGE_FILE", optional = true, greedy = true },
         },
         desc = "Draw an image at a named position in the current window (without a path: the one under the cursor)",
         run = function(ctx)
