@@ -703,7 +703,8 @@ installed; false disables it even with it installed.
                                                  *images-show-on-open-config*
 `display.show_on_open` (default false) shows an opened raster image file (the
 `extensions`, never svg) as a picture instead of its bytes. The buffer is
-read-only and never written; `:edit ++bin` reads the bytes. The plugin must be
+read-only and never written; `:edit ++bin` reads the bytes (a file that cannot
+be read gives a buffer that refuses every write). The plugin must be
 set up before the file is read: with lazy.nvim use `lazy = false`, not an
 `event = "BufReadCmd ..."` (with the option off that would leave an empty
 buffer which `:w` writes over the file).

@@ -94,8 +94,9 @@ end
 --- `:w` to the buffer's own name; under another one the description would be written, over a picture with `!`.
 --- An Ex command, not a Lua callback, so that the message comes without a traceback.
 ---@param buf integer
+---@param why? string what the refusal says (default: the buffer shows the picture)
 ---@return nil
-local function refuse_writes(buf)
+local function refuse_writes(buf, why)
   local group = vim.api.nvim_create_augroup(WRITE_GROUP, { clear = false })
   vim.api.nvim_clear_autocmds({ group = group, buffer = buf })
   vim.api.nvim_create_autocmd("BufFilePre", {
@@ -121,9 +122,56 @@ local function refuse_writes(buf)
   vim.api.nvim_create_autocmd({ "BufWriteCmd", "FileWriteCmd", "FileAppendCmd" }, {
     group = group,
     buffer = buf,
-    command = "echoerr '[images] this buffer shows the picture, it does not hold it: copy the file, or :edit ++bin first'",
+    command = ("echoerr '[images] %s'"):format(
+      why or "this buffer shows the picture, it does not hold it: copy the file, or :edit ++bin first"
+    ),
     desc = "images: the description of a picture is not written to a file",
   })
+end
+
+--- `:read` the file into the current buffer under a name the command line leaves alone.
+---@param path string
+---@return nil
+local function read_command(path)
+  local copy
+  local on_windows = require("lib.nvim.cross.platform.is_windows")()
+  -- On Windows nothing keeps a `$HOME` inside a name from being replaced on the command line (and `:read ++edit`
+  -- cannot go through nvim_cmd()): such a file is read under a name without one.
+  if on_windows and path:find("$", 1, true) then
+    copy = vim.fn.tempname()
+    local copied, err = vim.uv.fs_copyfile(path, copy)
+    if not copied then error(err, 0) end
+  end
+  local arg = copy or path
+  -- Windows does not read a name that begins with ` & ( ) ; ^ behind a backslash separator: `/` there.
+  if on_windows then arg = arg:gsub("\\", "/") end
+  local ok, err = pcall(vim.cmd, ("silent noautocmd keepalt read ++edit %s %s"):format(vim.v.cmdarg, vim.fn.fnameescape(arg)))
+  if copy then vim.uv.fs_unlink(copy) end
+  if not ok then error(err, 0) end
+end
+
+--- A read that failed leaves no file in the buffer: nothing of it may be written over the file, with `!` neither.
+---@param buf integer
+---@param path string
+---@param err string
+---@return nil
+local function read_failed(buf, path, err)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
+    (path:gsub("\n", "?")),
+    "",
+    "The file could not be read: " .. err:gsub("\n", " "),
+    "Try again: :edit ++bin",
+  })
+  refuse_writes(buf, "this file could not be read, the buffer does not hold it: :edit ++bin to try again")
+  vim.bo[buf].buftype = "nofile"
+  vim.bo[buf].swapfile = false
+  vim.bo[buf].readonly = true
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].modified = false
+  -- on the next tick: an error message from inside the autocmd would fail the command that opened the file
+  vim.schedule(function()
+    notify().error(("could not read %s: %s"):format(path, err))
+  end)
 end
 
 --- The bytes after all (`++bin`, `-b`): what Neovim would have done without this module.
@@ -139,10 +187,13 @@ local function read_bytes(buf, path)
   local undolevels = vim.bo[buf].undolevels
   vim.bo[buf].undolevels = -1
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, {})
-  -- Windows does not read a name that begins with ` & ( ) ; ^ behind a backslash separator: `/` there.
-  local arg = path
-  if require("lib.nvim.cross.platform.is_windows")() then arg = path:gsub("\\", "/") end
-  vim.cmd(("silent noautocmd keepalt read ++edit %s %s"):format(vim.v.cmdarg, vim.fn.fnameescape(arg)))
+  -- a failed read of this buffer left it closed
+  vim.bo[buf].readonly = false
+  local ok, err = pcall(read_command, path)
+  if not ok then
+    vim.bo[buf].undolevels = undolevels
+    return read_failed(buf, path, tostring(err))
+  end
   -- `:read` adds below the empty line a fresh buffer starts with.
   vim.api.nvim_buf_set_lines(buf, 0, 1, false, {})
   vim.bo[buf].undolevels = undolevels

@@ -311,6 +311,58 @@ return function(H)
       vim.cmd("bwipeout!")
     end
 
+    -- ── ++bin: a `$NAME` in the path ───────────────────────────────────────
+    do
+      vim.env.IMAGES_SPEC_VAR = "val"
+      local folder = dir .. "/$IMAGES_SPEC_VAR"
+      vim.fn.mkdir(folder, "p")
+      local odd = folder .. "/$IMAGES_SPEC_VAR.png"
+      write(odd, PNG)
+      vim.cmd("enew!")
+      open_literal(odd)
+      local tmp = vim.fs.dirname(vim.fn.tempname())
+      local copies = #vim.fn.readdir(tmp)
+      vim.cmd("edit ++bin")
+      H.contains(text(), "IHDR", "++bin reads $NAME.png in $NAME")
+      H.eq(#vim.fn.readdir(tmp), copies, "no copy is left behind")
+      vim.cmd("bwipeout!")
+      vim.env.IMAGES_SPEC_VAR = nil
+    end
+
+    -- ── ++bin: a read that fails leaves nothing that could be written over the file ──
+    do
+      local path = dir .. "/unreadable.png"
+      write(path, PNG)
+      vim.cmd("enew!")
+      open_literal(path)
+      -- the command is given a name that is not there; the file itself stays
+      local escape = vim.fn.fnameescape
+      vim.fn.fnameescape = function(name)
+        return escape(name .. ".gone")
+      end
+      local said, real_notify = {}, vim.notify
+      vim.notify = function(message)
+        said[#said + 1] = tostring(message)
+      end
+      local read_ok, read_err = pcall(vim.cmd, "edit ++bin")
+      vim.fn.fnameescape = escape
+      settle()
+      vim.notify = real_notify
+      H.ok(read_ok, tostring(read_err))
+      H.contains(table.concat(said, "\n"), "could not read", "the failure is said")
+      H.contains(text(), "could not be read", "the buffer says so")
+      H.eq(vim.bo.modified, false, "not modified")
+      H.eq(vim.bo.modifiable, false, "not modifiable")
+      for _, command in ipairs({ "write", "write!" }) do
+        H.eq(pcall(vim.cmd, command), false, command .. " is refused")
+      end
+      H.eq(read(path), PNG, "the file still has its bytes")
+      vim.cmd("edit ++bin")
+      H.contains(text(), "IHDR", "a second try reads it")
+      H.eq(vim.bo.modifiable, true, "an ordinary buffer again")
+      vim.cmd("bwipeout!")
+    end
+
     -- ── turning it off again removes the autocmds ──────────────────────────
     setup(false)
     H.eq(#vim.api.nvim_get_autocmds({ group = "images.buffer_view" }), 0, "no autocmds left")
