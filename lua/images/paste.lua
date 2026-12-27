@@ -615,6 +615,10 @@ local function insert_link(target, rel, alt, url)
   local has_alt = alt and alt ~= ""
   local template = has_alt and c.alt_link_template or c.link_template
   local forward = ((takes_url(template) and url or rel):gsub("\\", "/"))
+  -- a `]` without its `[` would end the alt text early and take the path with it; a selection comes escaped
+  if has_alt and not sel and template:find("[%s]", 1, true) and not balanced(alt, "[", "]") then
+    alt = alt:gsub("([%[%]])", "\\%1")
+  end
   local link = has_alt and template:format(alt, forward) or template:format(forward)
 
   local pos
