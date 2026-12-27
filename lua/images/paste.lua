@@ -339,15 +339,37 @@ end
 -- Exposed for tests: writes nothing and needs no terminal.
 M.resolve_link_path = resolve_link_path
 
---- A path as the target of a link: a space ends the target in Markdown, so it is written `%20`, which
---- `images.resolve.to_path` reads back. A path without one stays as it is, `my%20shot.png` included: that is
---- the name of the file, and names are tried as they stand first. With a space every `%` of the name itself
---- is encoded as well, or reading the link would decode what belongs to the name.
+--- Whether every `open` in `text` has its `close` behind it, and the other way round.
+---@param text string
+---@param open string one of `(`, `[`
+---@param close string
+---@return boolean
+local function balanced(text, open, close)
+  local depth = 0
+  for char in text:gmatch(".") do
+    if char == open then
+      depth = depth + 1
+    elseif char == close then
+      depth = depth - 1
+      if depth < 0 then return false end
+    end
+  end
+  return depth == 0
+end
+
+--- A path as the target of a link: a space ends the target in Markdown, `#` and `?` cut it off in a URL and a
+--- parenthesis without its other half ends the link, so these are written `%XX`, which `images.resolve.to_path`
+--- reads back. A path without any stays as it is, `my%20shot.png` included: that is the name of the file, and
+--- names are tried as they stand first. Where something is encoded every `%` of the name itself is as well, or
+--- reading the link would decode what belongs to the name.
 ---@param path string a path as it is on disk
 ---@return string
 local function encode_link(path)
-  if not path:find(" ", 1, true) then return path end
-  return (path:gsub("%%", "%%25"):gsub(" ", "%%20"))
+  local parens = not balanced(path, "(", ")")
+  if not parens and not path:find("[ #?]") then return path end
+  local encoded = path:gsub("%%", "%%25"):gsub(" ", "%%20"):gsub("#", "%%23"):gsub("%?", "%%3F")
+  if parens then encoded = encoded:gsub("%(", "%%28"):gsub("%)", "%%29") end
+  return encoded
 end
 M.encode_link = encode_link
 
