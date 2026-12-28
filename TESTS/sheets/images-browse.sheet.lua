@@ -48,6 +48,7 @@ return {
       expect = [[_G.eq(_G.rows(), { "assets/hello.png", "assets/photo.png", "deep/er/inside.jpg" })]],
       note = "the three images, node_modules left out",
     },
+    { wait = [[vim.api.nvim_get_mode().mode == "i"]], timeout = 5000, note = "the prompt takes the words" },
     { input = "hello", note = "typed words" },
     { wait = [[#_G.rows() == 1]], timeout = 5000, note = "narrowed to one" },
     { input = "<CR>", note = "chosen" },

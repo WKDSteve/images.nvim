@@ -282,36 +282,35 @@ return function(H)
     -- the preview of a picker
     fresh()
     H.write(dir .. "/pair/a.svg", CLEAN:format(100111))
-    local snacks, asked_for, noted = package.loaded["snacks.picker"], nil, {}
-    package.loaded["snacks.picker"] = {
-      pick = function(opts)
+    local pick, asked_for = package.loaded["lib.nvim.pick"], nil
+    package.loaded["lib.nvim.pick"] = {
+      list = function(opts)
         asked_for = opts
       end,
     }
     require("images.browse").open("path", dir .. "/pair")
-    package.loaded["snacks.picker"] = snacks
-    local preview = {
-      reset = function() end,
-      notify = function(_, msg)
-        noted[#noted + 1] = msg
-      end,
-    }
+    package.loaded["lib.nvim.pick"] = pick
+    local buf = vim.api.nvim_create_buf(false, true)
+    local surface = { winid = vim.api.nvim_get_current_win(), bufnr = buf }
+    local function written()
+      return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), " ")
+    end
     local function move_to(name)
-      asked_for.preview({ item = { file = dir .. "/pair/" .. name }, win = vim.api.nvim_get_current_win(), preview = preview })
+      asked_for.preview({ file = dir .. "/pair/" .. name }, surface)
     end
     move_to("a.svg")
     settle()
-    H.eq(#noted, 0, "a preview that is being converted has nothing to say")
+    H.eq(written(), "", "a preview that is being converted has nothing to say")
     move_to("b.svg")
     H.eq(shown(), "b.svg", "the next entry")
     nothing_left("the entry before")
-    H.eq(shown() .. #noted, "0", "... whose picture does not come any more")
+    H.eq(shown() .. written(), "", "... whose picture does not come any more")
     runs = {}
     move_to("a.svg")
     settle()
     runs[1].wake(1)
     settle()
-    H.eq(#noted, 1, "one that cannot be converted is said once")
+    H.eq(written(), "the image cannot be drawn here", "one that cannot be converted is said")
 
     -- not one process for every SVG of a gallery
     fresh()
