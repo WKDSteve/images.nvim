@@ -83,6 +83,8 @@ return function(H)
       local buf = vim.fn.bufadd(dir .. "/doc.md")
       vim.fn.bufload(buf)
       vim.api.nvim_set_current_buf(buf)
+      -- The text below is never written. Neovim 0.13 watches the file and would reload the empty one over it.
+      vim.bo[buf].autoread = false
       local lines = {}
       for i, target in ipairs({ ... }) do
         lines[i] = ("![%d](%s)"):format(i, target)
