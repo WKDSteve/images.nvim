@@ -28,27 +28,27 @@ mode: n
 23|~                                   │~
 24|
 --- attrs
-01|aaaaaaabbbbbbbbbbbbbbbbbbbbbbbbaaaaacbddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-02|e fffff                           ggcffffff
-03|  e hhhhh                         ggceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-04|    e hhhhhhh                     ggceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-05|      e iiiiiiiiii                  ceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-06|jjjjjjkjjjjjjjjjjjjjjjjjjjjjjgggggggceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-07|    e iiiiiiii                      ceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-08|  e hhhh                            ceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-09|  e hhhhhhhhh                       ceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-10|eeeeeeeeeeeeeeeeeeeeeelllllllllllllllllllllllllllllllllllllllllllllllllllllllllleeeeeeeeeeeeeeeeeeee
-11|eeeeeeeeeeeeeeeeeeeeeelmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmleeeeeeeeeeeeeeeeeeee
-12|eeeeeeeeeeeeeeeeeeeeeelmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmleeeeeeeeeeeeeeeeeeee
-13|eeeeeeeeeeeeeeeeeeeeeelmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmleeeeeeeeeeeeeeeeeeee
-14|eeeeeeeeeeeeeeeeeeeeeelmmmmmmmmmmmnnonnnmmmmpmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmleeeeeeeeeeeeeeeeeeee
-15|eeeeeeeeeeeeeeeeeeeeeelllllllllllllllllllllllllllllllllllllllllllllllllllllllllleeeeeeeeeeeeeeeeeeee
-16|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-17|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-18|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-19|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-20|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-21|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-22|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-23|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeceeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-24|iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+01|aaaaaaabbbbbbbbbbbbbbbbbbbbbbbbcccccdbeeeeeeeeeecccccccccccccccccccccccccccccccccccccccccccccccccccc
+02|f ggggg                           hhdgggggg
+03|  f iiiii                         hhdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+04|    f iiiiiii                     hhdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+05|      f jjjjjjjjjj                  dfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+06|kkkkkklkkkkkkkkkkkkkkkkkkkkkkhhhhhhhdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+07|    f jjjjjjjj                      dfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+08|  f iiii                            dfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+09|  f iiiiiiiii                       dfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+10|ffffffffffffffffffffffmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmffffffffffffffffffff
+11|ffffffffffffffffffffffmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmffffffffffffffffffff
+12|ffffffffffffffffffffffmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmffffffffffffffffffff
+13|ffffffffffffffffffffffmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmffffffffffffffffffff
+14|ffffffffffffffffffffffmnnnnnnnnnnnoopooonnnnqnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmffffffffffffffffffff
+15|ffffffffffffffffffffffmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmffffffffffffffffffff
+16|ffffffffffffffffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+17|ffffffffffffffffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+18|ffffffffffffffffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+19|ffffffffffffffffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+20|ffffffffffffffffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+21|ffffffffffffffffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+22|ffffffffffffffffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+23|ffffffffffffffffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+24|jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
