@@ -21,7 +21,7 @@ running on:
 | **disk caches** | How many files and bytes the `svg`, `pdf`, `remote` and `shrunk` caches hold, and the limits they are swept to |
 | **config** | Any `setup()` option the last call had to reject — an unknown key (with a "did you mean" guess) or one given the wrong shape — so a typo does not just silently keep its default forever |
 | **calibration** | Whether the stored `stdpath("data")/images.nvim/calibration.json` failed to decode; a corrupt file behaves like no calibration at all, but unlike a missing one it is worth knowing about |
-| **dependencies** | `lib.nvim` (required, errors if missing) and `markdown.nvim` (optional, only changes which path resolver is used); `snacks.nvim` (optional, the live preview of `:Image pickers`); `gopath.nvim` (optional, `display.gopath_fallback` and env links on paste) |
+| **dependencies** | `lib.nvim` (required, errors if missing) and `markdown.nvim` (optional, only changes which path resolver is used); which engine opens `:Image pickers` with its live preview; `gopath.nvim` (optional, `display.gopath_fallback` and env links on paste) |
 | **declared tools** | A pointer into `:Lib deps show images.nvim`, generated from [install.json](install.json) — only shown when the installed `lib.nvim` supports it |
 
 ## Two probes `:checkhealth` cannot replace

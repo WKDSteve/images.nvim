@@ -26,7 +26,6 @@ return function(H)
     ready = drawable.ready,
     notify = vim.notify,
     kit = package.loaded["ui.kit"],
-    snacks = package.loaded["snacks.picker"],
     create = progress.create,
     lines = vim.o.lines,
     columns = vim.o.columns,
@@ -91,11 +90,8 @@ return function(H)
       handle = require("lib.nvim.ui.kit.compare").open(opts)
       return handle
     end,
-    select = function(opts)
-      opts.on_select(opts.items[2])
-    end,
   }
-  package.loaded["snacks.picker"] = false
+  local pick = require("lib.nvim.pick").testing.fake()
 
   ---@param remote table
   local function setup(remote)
@@ -199,6 +195,7 @@ return function(H)
       picker = {
         go = function()
           images.browse("cwd")
+          pick:pick(pick.calls[#pick.calls].opts.items[2])
         end,
       },
     }
@@ -313,7 +310,8 @@ return function(H)
   dialog.yesno, vim.api.nvim_list_uis, vim.notify = real.yesno, real.uis, real.notify
   terminal.draw, terminal.available = real.draw, real.can_draw
   proc.has_magick, info.collect_async, drawable.ready = real.has_magick, real.collect, real.ready
-  package.loaded["ui.kit"], package.loaded["snacks.picker"] = real.kit, real.snacks
+  package.loaded["ui.kit"] = real.kit
+  pick:restore()
   progress.create = real.create
   vim.o.lines, vim.o.columns = real.lines, real.columns
   require("images.guard").reset()

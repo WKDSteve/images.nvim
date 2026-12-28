@@ -52,9 +52,6 @@ up like a dependency (`$FILETREE_NVIM_DIR` / `$UI_NVIM_DIR`, `.deps/<name>`,
 without them a sheet is a reported skip (`n/a`), which is red on CI, where the
 workflow checks both out below `.deps/`.
 
-`images.browse-snacks` needs snacks.nvim (`$SNACKS_NVIM_DIR`, `.deps/snacks.nvim`
-or a sibling checkout) and is a skip without it, also on CI.
-
 ```sh
 bash scripts/test.sh --file sheets                 # all sheets (writes a missing snapshot)
 testing sheets step images.tree-orphan-delete --run --format=text   # one sheet, step by step
@@ -111,7 +108,8 @@ Everything else with real branching logic has an assertion-based spec.
 | `anchor.lua` | `anchor_spec.lua` | Positioning arithmetic across every `position` value |
 | `ascii.lua` | `ascii_spec.lua` | `is_open`/`close`/`available()` only — drawing needs ImageMagick + a real window |
 | `blocks.lua` | `blocks_spec.lua` | Geometry, sampling, painting, highlight-group budget |
-| `browse.lua` | `browse_spec.lua` | `walk`/`roots`/scope resolution — `open()`'s picker UI stays untested |
+| `browse.lua` | `browse_spec.lua` | `walk`/`roots`/scope resolution |
+| `browse.lua` | `browse_list_spec.lua` | `:Image pickers` in the real list of lib.nvim: the picture of the entry under the cursor, marks, nothing left after it; which engine is asked when the one that answers has no preview window |
 | `calibrate.lua` | — | Fully interactive (nudge loop + floating window); no pure remainder to test |
 | `calibration.lua` | `calibration_spec.lua` | Persistence, merge-not-discard, zero-is-a-value, config precedence, corrupt-file survival |
 | `cell.lua` | `cell_spec.lua` | Effective aspect ratio: assumption vs. configured vs. invalid, and where `apply()` writes it |

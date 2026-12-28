@@ -463,7 +463,7 @@ function M.register(cfg)
             desc = "Directory to search (only used with scope path)",
           },
         },
-        desc = "Browse images below cfile/cwd/path (live preview with snacks.picker)",
+        desc = "Browse images below cfile/cwd/path (live preview)",
         run = function(ctx)
           require("images").browse(ctx.args.scope, ctx.args.dir)
         end,

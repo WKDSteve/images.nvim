@@ -5,7 +5,7 @@
 --- The one canonical home for a pattern that was previously rebuilt four times
 --- independently — `images.zen`, `images.hover_float` and `images.redact` each
 --- open a window and draw against its geometry, and `images.browse`'s picker
---- preview draws against the geometry of a foreign (snacks) window. Every copy
+--- preview draws against the geometry of a foreign (picker) window. Every copy
 --- had its own level of care: only zen/hover_float/redact carried the
 --- `vim.schedule` fix for a window opened in the same tick (see below), browse
 --- did not, because its target window had been standing for a while by then.

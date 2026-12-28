@@ -6,18 +6,14 @@
 --- scopes resolve that root — `cfile` (the current file's directory), `cwd`,
 --- and `path <dir>` (explicit).
 ---
---- No dependency on pickers.nvim, though the reason has changed shape since
---- this was written. It used to be that no engine-neutral abstraction could
---- carry a plugin's own live preview across telescope/fzf-lua/snacks; that is
---- no longer true — pickers.nvim draws image entries in its own pickers by
---- consuming `images.integrations.picker` (snacks and telescope; see
---- docs/FEATURES/INTEGRATIONS.md). What it does not carry is this module's own
---- extra: `<Tab>` multi-select whose confirm turns several images into a
---- gallery instead of one display, which lives in the snacks `confirm` handler
---- below. So the direct binding to `snacks.picker` stays (a soft dependency,
---- the same pattern as the guarded which-key probe elsewhere here), falling
---- back to a plain selection without preview when snacks is absent — and the
---- two features sit side by side rather than one replacing the other:
+--- The list is opened through `lib.nvim.pick`, so the engine set in pickers.nvim
+--- answers (telescope, snacks, its own), and without pickers.nvim the picker of
+--- lib.nvim, which needs no other plugin. The picture is drawn into the preview
+--- window of that list. fzf-lua has none -- it draws its preview outside the
+--- editor --, so there another engine is asked (`ENGINES`).
+---
+--- pickers.nvim in turn draws the pictures its own pickers come across, by
+--- consuming `images.integrations.picker` (docs/FEATURES/INTEGRATIONS.md):
 --- `:Image pickers` is the image browser, pickers.nvim previews images on the
 --- way past.
 
@@ -269,16 +265,25 @@ local function notify()
   return require("lib.nvim.notify").create("[images]")
 end
 
----@return table|nil # snacks.picker, if installed
-local function snacks_picker()
-  local ok, picker = pcall(require, "snacks.picker")
-  return (ok and type(picker) == "table") and picker or nil
+--- The engines asked in this order when the one that answers has no preview window. The last one is always there.
+---@type Lib.Pick.Engine[]
+local ENGINES = { "snacks", "telescope", "kit" }
+
+---@return table|nil # `lib.nvim.pick`; nil with a lib.nvim whose lists do not say whether they have a preview window
+local function picker()
+  local ok, pick = pcall(require, "lib.nvim.pick")
+  return ok and type(pick.preview_window) == "function" and pick or nil
 end
 
---- Whether `snacks.picker` is available — for `:checkhealth images`.
----@return boolean
-function M.snacks_available()
-  return snacks_picker() ~= nil
+--- What the list of `:Image pickers` is opened with, for `:checkhealth images`.
+---@return string|nil name nil: a plain selection without a preview
+function M.engine()
+  local pick = picker()
+  if not pick then return nil end
+  if pick.preview_window() then return pick.available() end
+  for _, name in ipairs(ENGINES) do
+    if pick.serves(name) then return name end
+  end
 end
 
 --- Draw an image against a window's geometry rather than the cursor position
@@ -336,96 +341,137 @@ function M.entry(root, picture)
   return picture:sub(#root + 2)
 end
 
---- What the picker shows for the entry the cursor is on: never a request. A picture from the net is its address; in a
+--- Put `lines` into the preview's buffer, in place of what is there.
+---@param buf integer|nil
+---@param lines string[]
+---@return nil
+local function write(buf, lines)
+  if not (buf and vim.api.nvim_buf_is_valid(buf)) then return end
+  local modifiable = vim.bo[buf].modifiable
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = modifiable
+end
+
+--- A picture and the place it is drawn in, as one text to compare.
+---@param picture string
+---@param surface table
+---@return string|nil nil without a window
+local function where(picture, surface)
+  local win = surface.winid
+  if not (win and vim.api.nvim_win_is_valid(win)) then return nil end
+  local pos = vim.api.nvim_win_get_position(win)
+  local size = { vim.api.nvim_win_get_width(win), vim.api.nvim_win_get_height(win) }
+  return table.concat({ picture, win, tostring(surface.bufnr), pos[1], pos[2], size[1], size[2] }, "\0")
+end
+
+--- What the list shows for the entry the cursor is on: never a request. A picture from the net is its address; in a
 --- terminal without pictures a file is drawn as block graphics, as `images.show` does.
----@return fun(ctx: table) preview
-local function previewer()
+---@param root string
+---@return fun(picture: string, surface: table): table|nil preview the lines to show, nil when it has drawn
+---@return fun() leave the list is gone: nothing of it may stay, or come later
+local function previewer(root)
   local canvas ---@type Images.Canvas|nil the block graphics of the entry before
-  return function(ctx)
-    ctx.preview:reset()
-    -- `reset` has emptied the buffer. A picture still on its way is for the entry before.
+  local shown = 0 -- counts the entries shown: what was asked for an older one is not wanted any more
+  local drawn ---@type string|nil the picture the terminal shows, and where
+
+  local function preview(picture, surface)
+    -- A list asks again for the same entry while the user types: the picture is not sent once more for that.
+    local place = where(picture, surface)
+    if place and drawn == place and require("images.terminal").is_showing() then return nil end
+    shown, drawn = shown + 1, nil
+    local mine = shown
+    -- A picture still on its way is for the entry before.
     if canvas then canvas:clear() end
-    local url = ctx.item.url
-    if url then
+    local win, buf = surface.winid, surface.bufnr
+    if not (win and vim.api.nvim_win_is_valid(win)) then return { lines = { M.entry(root, picture) } } end
+    if require("images.remote").is_remote(picture) then
       require("images.terminal").clear()
-      local lines = require("images.remote").placeholder(url, "<CR> loads and shows it")
-      ctx.preview:set_lines(require("images.canvas").wrap(lines, vim.api.nvim_win_get_width(ctx.win)))
-      return
+      local lines = require("images.remote").placeholder(picture, "<CR> loads and shows it")
+      return { lines = require("images.canvas").wrap(lines, vim.api.nvim_win_get_width(win)) }
+    end
+
+    write(buf, {})
+    local function failed(err)
+      if mine == shown then write(buf, vim.split(err, "%s*[\r\n]+")) end
     end
     if require("images.ascii").wanted() then
-      local buf = vim.api.nvim_win_get_buf(ctx.win)
-      if not canvas or canvas.buf ~= buf then canvas = require("images.canvas").new(buf, "browse") end
+      buf = vim.api.nvim_win_get_buf(win)
+      if not canvas or canvas.buf ~= buf then
+        canvas = require("images.canvas").new(buf, "browse")
+        -- an engine with a buffer per entry comes back to one that was painted before
+        canvas:clear()
+      end
       local area = {
-        cols = vim.api.nvim_win_get_width(ctx.win),
-        rows = vim.api.nvim_win_get_height(ctx.win),
+        cols = vim.api.nvim_win_get_width(win),
+        rows = vim.api.nvim_win_get_height(win),
         row_off = 0,
         col_off = 0,
       }
-      canvas:paint(ctx.item.file, require("images.canvas").fit_box(ctx.item.file, area), function(ok, err)
-        if not ok then ctx.preview:notify(err or "the image cannot be drawn here", "warn", { item = false }) end
+      canvas:paint(picture, require("images.canvas").fit_box(picture, area), function(ok, err)
+        if not ok then failed(err or "the image cannot be drawn here") end
       end)
-      return
+      return nil
     end
-    draw_in_window(ctx.item.file, ctx.win, nil, function(ok)
-      if not ok then ctx.preview:notify("the image cannot be drawn here", "warn") end
-    end)
+    -- Deferred: an engine may have opened its window in this very tick, and Neovim would paint it over the picture.
+    require("images.anchor").draw(win, "full", picture, {
+      defer = true,
+      skip_if = function()
+        return mine ~= shown
+      end,
+      on_done = function(ok, _, given_up)
+        if not ok then return failed("the image cannot be drawn here") end
+        if mine == shown and not given_up then drawn = place end
+      end,
+    })
+    return nil
   end
+
+  local function leave()
+    shown, drawn = shown + 1, nil
+    if canvas then canvas:clear() end
+    -- The overlay belongs to the terminal, not to the preview window: it would stay until the next full repaint.
+    require("images.terminal").clear()
+  end
+
+  return preview, leave
 end
 
---- Open a picker with a live image preview via `snacks.picker`.
+--- Open the list with a live preview.
+---@param pick table `lib.nvim.pick`
 ---@param root string
 ---@param files string[] files and addresses
-local function open_snacks(root, files)
-  local Picker = snacks_picker()
-  if not Picker then
-    notify().error("snacks.picker is not available")
-    return
-  end
-
-  local items = {}
-  for i, path in ipairs(files) do
-    -- An address is no `file`: the picker would open it like one, and Neovim's netrw would download it.
-    local url = require("images.remote").is_remote(path)
-    items[i] = url and { text = M.entry(root, path), url = path } or { text = path, file = path }
-  end
-
-  Picker.pick({
-    source = "images_browse",
+---@return boolean opened
+local function open_list(pick, root, files)
+  local preview, leave = previewer(root)
+  local handle = pick.list({
+    engine = not pick.preview_window() and ENGINES or nil,
     title = "Images: " .. root,
-    items = items,
-    format = function(item, picker)
-      if item.url then return { { item.text } } end
-      return require("snacks.picker.format").file(item, picker)
+    items = files,
+    format = function(picture)
+      return M.entry(root, picture)
     end,
-    preview = previewer(),
-    -- `<Tab>` is snacks' own multi-select key (not wired up by images.nvim).
-    -- `picker:selected({fallback=true})` returns the marked results, or — with
-    -- nothing marked — the single highlighted one: several images make a
-    -- gallery, one makes the ordinary single display.
-    confirm = function(picker, item)
-      local selected = picker:selected({ fallback = true })
-      picker:close()
-      if #selected > 1 then
-        local paths = {}
-        for i, sel in ipairs(selected) do
-          paths[i] = sel.url or sel.file
-        end
-        require("images").gallery(paths)
-      elseif item then
-        require("images").show(item.url or item.file)
+    preview = preview,
+    -- For the engine's own keys for a split, a tab and the quickfix list. An address is no file: the engine would
+    -- open it like one, and Neovim's netrw would download it.
+    location = function(picture)
+      return not require("images.remote").is_remote(picture) and { file = picture } or nil
+    end,
+    on_close = leave,
+    -- `<Tab>` marks: several images make a gallery, one makes the ordinary single display.
+    on_select = function(_, selection)
+      local chosen = selection.items
+      if #chosen > 1 then
+        require("images").gallery(vim.list_slice(chosen))
+      else
+        require("images").show(chosen[1])
       end
     end,
-    -- The overlay belongs to the terminal, not to the picker window — on close
-    -- (whether by selection or Esc) it would otherwise linger until the next
-    -- full repaint.
-    on_close = function()
-      require("images.terminal").clear()
-    end,
   })
+  return handle ~= nil
 end
 
---- Fallback without snacks: a plain selection with no live preview, the same
---- pattern as `images.list`.
+--- Without such a list (an older lib.nvim): a plain selection with no live preview, the same pattern as `images.list`.
 ---@param root string
 ---@param files string[] files and addresses
 local function open_select(root, files)
@@ -459,11 +505,8 @@ local function present(root, files)
 
   if not require("images.ascii").wanted() then require("images.guard").check() end
 
-  if M.snacks_available() then
-    open_snacks(root, files)
-  else
-    open_select(root, files)
-  end
+  local pick = picker()
+  if not (pick and open_list(pick, root, files)) then open_select(root, files) end
 end
 
 --- Counts `M.open` calls: a listing that ends for an older one is dropped.

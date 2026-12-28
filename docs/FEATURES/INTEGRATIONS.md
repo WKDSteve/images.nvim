@@ -8,7 +8,7 @@ tools.
   - [markdown.nvim link resolution](#markdownnvim-link-resolution)
   - [gopath.nvim plain-path resolution](#gopathnvim-plain-path-resolution)
   - [lib.nvim command grammar and picker](#libnvim-command-grammar-and-picker)
-  - [snacks.picker previews](#snackspicker-previews)
+  - [The list of `:Image pickers`](#the-list-of-image-pickers)
   - [pickers.nvim image and PDF previews](#pickersnvim-image-and-pdf-previews)
     - [A PDF is one of ours too](#a-pdf-is-one-of-ours-too)
   - [filetree.nvim and open.nvim](#filetreenvim-and-opennvim)
@@ -111,23 +111,26 @@ compare`. Without ui.nvim's UI kit, pickers fall back to `vim.ui.select`.
 
 ---
 
-## snacks.picker previews
+## The list of `:Image pickers`
 
-A soft dependency for `:Image pickers`: with snacks.nvim installed,
-browsing shows a live image thumbnail per entry using a custom preview
-function; without it, `:Image pickers` falls back to a plain list with no
-preview.
+Opened through `lib.nvim.pick`, so it runs on the engine you set in
+[pickers.nvim](https://github.com/WKDSteve/pickers.nvim) and, without
+pickers.nvim, on the picker of lib.nvim. Every one of them has a preview
+window, and images.nvim draws the picture into it. Only fzf-lua has none: when
+it is the engine you set, snacks, telescope or the picker of lib.nvim opens, the
+first that is there. `:checkhealth images` names the one that answers.
 
-- **Module:** `images/browse.lua` (`draw_in_window`)
+- **Module:** `images/browse.lua`
 - **Usercmds:** `:Image pickers`
-- **Dependency:** snacks.nvim, soft — the list still works without it
+- **Dependency:** pickers.nvim, soft. snacks.nvim alone is not used: its picker
+  is reached through pickers.nvim
 
 ---
 
 ## pickers.nvim image and PDF previews
 
-The inverse direction of `:Image pickers`. There, images.nvim owns the
-picker and every item in it is an image. Here,
+The inverse direction of `:Image pickers`. There, images.nvim fills the
+list and every item in it is an image. Here,
 [pickers.nvim](https://github.com/WKDSteve/pickers.nvim) owns the picker
 and lists whatever it lists — and for the entries that happen to be images,
 it asks images.nvim to draw the picture into its own preview window instead

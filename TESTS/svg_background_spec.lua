@@ -282,36 +282,33 @@ return function(H)
     -- the preview of a picker
     fresh()
     H.write(dir .. "/pair/a.svg", CLEAN:format(100111))
-    local snacks, asked_for, noted = package.loaded["snacks.picker"], nil, {}
-    package.loaded["snacks.picker"] = {
-      pick = function(opts)
-        asked_for = opts
-      end,
-    }
+    local pick = require("lib.nvim.pick").testing.fake()
     require("images.browse").open("path", dir .. "/pair")
-    package.loaded["snacks.picker"] = snacks
-    local preview = {
-      reset = function() end,
-      notify = function(_, msg)
-        noted[#noted + 1] = msg
-      end,
-    }
+    local asked_for = pick.calls[1].opts
+    pick:restore()
+    local pane = vim.api.nvim_create_buf(false, true)
+    local pane_win = vim.api.nvim_open_win(pane, false, { relative = "editor", row = 1, col = 1, width = 40, height = 10 })
+    local function noted()
+      return table.concat(vim.api.nvim_buf_get_lines(pane, 0, -1, false), " ")
+    end
     local function move_to(name)
-      asked_for.preview({ item = { file = dir .. "/pair/" .. name }, win = vim.api.nvim_get_current_win(), preview = preview })
+      asked_for.preview(dir .. "/pair/" .. name, { winid = pane_win, bufnr = pane })
     end
     move_to("a.svg")
     settle()
-    H.eq(#noted, 0, "a preview that is being converted has nothing to say")
+    H.eq(noted(), "", "a preview that is being converted has nothing to say")
     move_to("b.svg")
+    settle()
     H.eq(shown(), "b.svg", "the next entry")
     nothing_left("the entry before")
-    H.eq(shown() .. #noted, "0", "... whose picture does not come any more")
+    H.eq(shown() .. noted(), "", "... whose picture does not come any more")
     runs = {}
     move_to("a.svg")
     settle()
     runs[1].wake(1)
     settle()
-    H.eq(#noted, 1, "one that cannot be converted is said once")
+    H.eq(noted(), "the image cannot be drawn here", "one that cannot be converted is said where it would be")
+    vim.api.nvim_win_close(pane_win, true)
 
     -- not one process for every SVG of a gallery
     fresh()

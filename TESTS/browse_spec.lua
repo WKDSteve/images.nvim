@@ -1,9 +1,8 @@
 -- TESTS/browse_spec.lua — filesystem image scanning and scope resolution.
 --
 -- `M.walk` is a pure function (a real filesystem, but no terminal), just like
--- `orphans.find` — so this tests without drawing. `open()` itself (which opens
--- snacks.picker or falls back to a plain selection) stays unchecked, like every
--- draw path in this suite.
+-- `orphans.find` — so this tests without drawing. `open()` itself: browse_list_spec.lua
+-- and browse_remote_spec.lua.
 
 ---@param H table harness from TESTS/harness.lua
 return function(H)
@@ -146,6 +145,6 @@ return function(H)
   local _, unknown_err = browse.roots("nonsense", nil)
   H.ok(unknown_err ~= nil, "an unknown scope yields an error")
 
-  -- ── snacks_available: returns a boolean without drawing ──────────────────
-  H.ok(type(browse.snacks_available()) == "boolean", "snacks_available is a boolean")
+  -- ── engine: what `:Image pickers` opens, without opening it ─────────────
+  H.eq(browse.engine(), "kit", "without pickers.nvim: the list of lib.nvim")
 end

@@ -1062,8 +1062,7 @@ function M.orphans(opts)
   end)
 end
 
---- Browse images below a scope and pick one, with a live preview when
---- snacks.picker is installed.
+--- Browse images below a scope and pick one, with a live preview.
 ---@param scope string|nil "cfile"|"cwd"|"path"; nil = "cwd"
 ---@param arg string|nil for scope="path": the target directory
 ---@return nil

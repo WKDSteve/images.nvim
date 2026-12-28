@@ -1,7 +1,7 @@
 -- TESTS/browse_remote_spec.lua — `:Image pickers`: pictures from the net in the list, and what the preview shows.
 --
--- snacks.nvim is not here; its picker is replaced by one that hands out the options, and the preview is called as
--- snacks does. That none of it sends a request: remote_no_request_spec.lua.
+-- The list is the stand-in of lib.nvim.pick: it hands out the options, and the preview is called as an engine does.
+-- With the real list of lib.nvim: browse_list_spec.lua. That none of it sends a request: remote_no_request_spec.lua.
 
 ---@diagnostic disable: duplicate-set-field
 
@@ -14,16 +14,19 @@ return function(H)
     clear = terminal.clear,
     capability = terminal.capability,
     can_draw = terminal.available,
+    is_showing = terminal.is_showing,
     available = blocks.available,
     sample = blocks.sample_file,
     show = images.show,
     gallery = images.gallery,
-    snacks = package.loaded["snacks.picker"],
     notify = vim.notify,
   }
   local log, said, opts = {}, {}, nil
   terminal.available = function() -- nothing is really sent, so Neovim 0.11, which cannot, checks all of this too
     return true
+  end
+  terminal.is_showing = function()
+    return log[#log] ~= nil and log[#log] ~= "clear"
   end
   terminal.draw = function(path)
     log[#log + 1] = "draw " .. vim.fs.basename(path)
@@ -32,11 +35,12 @@ return function(H)
   terminal.clear = function()
     log[#log + 1] = "clear"
   end
-  package.loaded["snacks.picker"] = {
-    pick = function(given)
-      opts = given
-    end,
-  }
+  local pick = require("lib.nvim.pick").testing.fake()
+  ---@param ... string
+  local function open(...)
+    browse.open(...)
+    opts = pick.calls[#pick.calls].opts
+  end
   vim.notify = function(msg)
     said[#said + 1] = tostring(msg)
   end
@@ -53,47 +57,70 @@ return function(H)
     vim.api.nvim_set_current_buf(vim.fn.bufadd(dir .. "/doc.md"))
     vim.fn.bufload(0)
 
-    browse.open("cwd")
+    open("cwd")
     H.eq(#opts.items, 3, "two files and the address, once")
     local file, net = opts.items[1], opts.items[3]
-    H.eq(net.file, nil, "an address is no file: the picker's edit keys would hand it to netrw")
-    H.falsy(net.text:find("s3cret", 1, true) or net.text:find("pw", 1, true), "it is listed without its secrets")
-    H.eq(opts.format(net, {})[1][1], net.text, "... and shown like that")
-    browse.open("cfile")
+    H.eq(opts.location(net), nil, "an address is no file: the engine's edit keys would hand it to netrw")
+    H.eq(opts.location(file).file, dir .. "/a.png", "a file is where it is")
+    H.eq(opts.format(file), "a.png", "... and listed below the root")
+    local shown = opts.format(net)
+    H.contains(shown, "h.example", "the address is listed")
+    H.falsy(shown:find("s3cret", 1, true) or shown:find("pw", 1, true), "... without its secrets")
+    open("cfile")
     H.eq(#opts.items, 3, "the scope of the file: its links too")
-    browse.open("path", dir)
+    open("path", dir)
     H.eq(#opts.items, 2, "a directory asked for by name: what is in it")
-    browse.open("cwd")
+    open("cwd")
 
     -- ── the preview ────────────────────────────────────────────────────────
     local buf = vim.api.nvim_create_buf(false, true)
     local win = vim.api.nvim_open_win(buf, false, { relative = "editor", row = 1, col = 1, width = 40, height = 12 })
-    local preview = {
-      reset = function()
-        vim.api.nvim_buf_clear_namespace(buf, -1, 0, -1)
-        vim.api.nvim_buf_set_lines(buf, 0, -1, false, {})
-      end,
-      set_lines = function(_, lines)
-        vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-      end,
-      notify = function(_, msg, _, more)
-        said[#said + 1] = msg .. ((more or {}).item == false and "" or vim.inspect(net))
-      end,
-    }
+    vim.bo[buf].modifiable = false -- as in the list of pickers.nvim
     local function show(item)
       log = {}
-      opts.preview({ item = item, win = win, buf = buf, preview = preview })
+      local got = opts.preview(item, { winid = win, bufnr = buf })
+      if got then
+        vim.bo[buf].modifiable = true
+        vim.api.nvim_buf_set_lines(buf, 0, -1, false, got.lines)
+        vim.bo[buf].modifiable = false
+      end
+    end
+    --- What is deferred has run.
+    local function settle()
+      vim.wait(20)
     end
     local function text()
       return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), " ")
     end
     show(file)
+    H.eq(#log, 0, "not in the tick that may have opened the window: Neovim would paint it over the picture")
+    settle()
     H.eq(log[#log], "draw a.png", "a file is drawn")
+    show(file)
+    settle()
+    vim.api.nvim_win_set_height(win, 8)
+    opts.preview(file, { winid = win, bufnr = buf })
+    settle()
+    H.eq(#vim.tbl_filter(function(what)
+      return what == "draw a.png"
+    end, log), 2, "again when its window has another size")
+    vim.api.nvim_win_set_height(win, 12)
+    show(file)
     show(net)
-    H.eq(table.concat(log, " "), "clear", "an address: the picture before goes, nothing is drawn")
+    settle()
+    H.eq(table.concat(log, " "), "clear", "an address: the picture before goes, one on its way does not come")
     H.contains(text(), "https://h.example/x.png?…", "... the address stands there")
     H.contains(text(), "<CR> loads and shows it", "... and what loads it")
     H.falsy(text():find("s3cret", 1, true), "... without its secrets")
+    show(file)
+    H.eq(text(), "", "the address does not stay under the next picture")
+    pick:cancel()
+    settle()
+    H.eq(log[#log], "clear", "the list is gone: the picture goes")
+    H.falsy(vim.tbl_contains(log, "draw a.png"), "... and none comes after it")
+    H.eq(opts.preview(net, {}).lines[1], shown, "a list without a preview window shows the entry")
+    H.eq(opts.preview(file, {}).lines[1], "a.png", "... a file, too")
+    open("cwd")
 
     -- ── choosing ───────────────────────────────────────────────────────────
     local got
@@ -105,12 +132,8 @@ return function(H)
     end
     local function choose(...)
       local items = { ... }
-      opts.confirm({
-        selected = function()
-          return items
-        end,
-        close = function() end,
-      }, items[#items])
+      opts.on_select(items[#items], { current = items[#items], marked = items, items = items })
+      open("cwd")
     end
     choose(net)
     H.eq(got, X, "<CR> hands the whole address to :Image show")
@@ -131,7 +154,7 @@ return function(H)
     config.setup({ display = { terminal_probe = false, remote = { enabled = true } } })
     require("images.guard").reset()
     said = {}
-    browse.open("cwd")
+    open("cwd")
     H.eq(#said, 0, "no warning about the terminal: there is something to see")
     local ns = vim.api.nvim_create_namespace("images.canvas.browse")
     local function rows()
@@ -156,16 +179,22 @@ return function(H)
     H.eq(rows(), 0, "a late picture does not come over the address")
     H.contains(text(), "h.example", "... which still stands there")
     show(opts.items[1])
-    wishes[#wishes].done(nil, "no delegate")
+    wishes[#wishes].done(nil, "no\ndelegate")
     vim.wait(20)
-    H.eq(said[1], "no delegate", "a failure says why, and does not print the entry")
+    H.eq(text():match("^%s*(.-)%s*$"), "no delegate", "a failure says why, where the picture would be")
+    show(opts.items[2])
+    local late = wishes[#wishes]
+    pick:cancel()
+    answer(late)
+    H.eq(rows(), 0, "nothing is painted once the list is gone")
     vim.api.nvim_win_close(win, true)
   end)
   vim.cmd.cd(vim.fn.fnameescape(cwd))
+  terminal.is_showing = real.is_showing
   terminal.draw, terminal.clear, terminal.capability = real.draw, real.clear, real.capability
   blocks.available, blocks.sample_file, terminal.available = real.available, real.sample, real.can_draw
   images.show, images.gallery, vim.notify = real.show, real.gallery, real.notify
-  package.loaded["snacks.picker"] = real.snacks
+  pick:restore()
   require("images.guard").reset()
   config.setup(nil)
   if not passed then error(failure, 0) end

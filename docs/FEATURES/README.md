@@ -16,4 +16,4 @@ Features are grouped by what they're for, not by source file:
 - **[BROWSING.md](BROWSING.md)** — finding and comparing images across a buffer
   or a directory tree: list, gallery, next/prev, pickers, compare, clear.
 - **[INTEGRATIONS.md](INTEGRATIONS.md)** — how images.nvim fits with lib.nvim,
-  markdown.nvim, snacks.nvim, filetree.nvim, open.nvim, and pdfport.nvim.
+  markdown.nvim, pickers.nvim, filetree.nvim, open.nvim, and pdfport.nvim.

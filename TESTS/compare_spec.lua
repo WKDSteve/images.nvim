@@ -3,8 +3,8 @@
 -- `M.open()`'s success path opens a real `ui.kit.compare` SEARCH->MARKED->
 -- COMPARE flow and draws into it — that stays unchecked, like every draw path
 -- in this suite (see redact_spec.lua/zen_spec.lua). What is testable, and
--- what matters here, is the guard in front of it: unlike `images.browse`
--- (`:Image list`, snacks first, `ui.kit.select`/`vim.ui.select` after) there
+-- what matters here, is the guard in front of it: unlike `:Image list`
+-- (`ui.kit.select`, `vim.ui.select` after) there
 -- is no fallback UI for a two-image comparison, so a missing ui.nvim has to
 -- degrade to a clean message rather than the uncaught `module 'ui.kit' not
 -- found` error this used to raise (confirmed by reverting the fix locally:

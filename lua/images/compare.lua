@@ -75,8 +75,7 @@ function M.open(scope, arg)
     return
   end
 
-  -- Unlike `:Image list` (`images.browse`, snacks first, `ui.kit.select` or
-  -- `vim.ui.select` after) there is no fallback UI for a side-by-side
+  -- Unlike `:Image list` (`ui.kit.select`, `vim.ui.select` after) there is no fallback UI for a side-by-side
   -- SEARCH->MARKED->COMPARE flow -- `ui.kit.compare` is the only thing that
   -- draws it. docs/installation.md calls ui.nvim optional for this command
   -- too, so a missing install has to degrade to a clean message rather than
