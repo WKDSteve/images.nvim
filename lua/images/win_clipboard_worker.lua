@@ -207,7 +207,7 @@ local function ensure_worker()
 
   local spawn_ok, proc = pcall(
     vim.system,
-    { "powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command", "-" },
+    require("images.start_argv")({ "powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command", "-" }),
     {
       stdin = true,
       text = true,

@@ -135,7 +135,7 @@ return function(H)
     vim.system = function(argv, _, on_exit)
       calls[#calls + 1] = vim.deepcopy(argv)
       local result
-      if argv[1] == "magick" then
+      if argv[1]:find("magick", 1, true) then
         if magick_fails then
           -- magick may leave a half-written output behind and still fail.
           H.write(argv[#argv], "partial")
@@ -197,7 +197,7 @@ return function(H)
       reset(true)
       go(nil)
       H.eq(#calls, 2, "upscale: magick, then tesseract")
-      H.eq(calls[1][1], "magick", "upscale: magick runs first")
+      H.contains(calls[1][1], "magick", "upscale: magick runs first")
       H.eq(calls[1][2], "gif:" .. input .. "[0]", "…on the original's first frame only")
       H.eq(calls[1][3], "-resize", "…with -resize")
       H.eq(calls[1][4], "200%", "…by 200% for upscale = true")
