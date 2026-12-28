@@ -26,7 +26,10 @@ return {
           assert(require("images.terminal").draw(path, 3, 7, 10, 4))
         end
         vim.api.nvim_buf_set_lines(0, 0, -1, false, { "", "", "      # here", "", "", "last" })
-        vim.api.nvim_win_set_cursor(0, { 6, 0 })]],
+        vim.api.nvim_win_set_cursor(0, { 6, 0 })
+        -- Neovim 0.13 asks a terminal that attaches later for its colours, with a DCS that tmux 3.4 takes for a sixel
+        -- image (a line of its own text, the screen scrolls). Draw the screen again after it.
+        vim.cmd.mode()]],
       note = "a mark in the cell (3, 7), the cursor elsewhere",
     },
     { cell = "#", row = 3, col = 7, timeout = 5000, note = "one pane: the pane's cell (3, 7) is here" },
