@@ -100,13 +100,12 @@ WebP); ImageMagick is asked only where a header states none.
 ## When the picker needs to reach further than the current buffer
 
 `:Image pickers cwd` browses every image under the working directory with
-a live thumbnail per entry, if snacks.picker is installed — the tool for
+a live preview per entry — the tool for
 "I know roughly what I'm looking for but not which file it's in", as
 opposed to `:Image list`, which only ever looks at links already present
 in the current buffer. `:Image pickers cfile` narrows the scope to the
-folder of the current buffer's file. `<Tab>` multi-selects in the
-snacks picker specifically; confirming more than one selection shows them
-as a gallery rather than opening only the first.
+folder of the current buffer's file. `<Tab>` marks several; confirming them
+shows them as a gallery rather than opening only the first.
 
 ## Remote images: an explicit opt-in, not a silent default
 

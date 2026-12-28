@@ -2,8 +2,7 @@
 --
 -- `M.walk` is a pure function (a real filesystem, but no terminal), just like
 -- `orphans.find` — so this tests without drawing. `open()` itself (which opens
--- snacks.picker or falls back to a plain selection) stays unchecked, like every
--- draw path in this suite.
+-- the list of lib.nvim.pick) stays unchecked, like every draw path in this suite.
 
 ---@param H table harness from TESTS/harness.lua
 return function(H)
@@ -146,6 +145,6 @@ return function(H)
   local _, unknown_err = browse.roots("nonsense", nil)
   H.ok(unknown_err ~= nil, "an unknown scope yields an error")
 
-  -- ── snacks_available: returns a boolean without drawing ──────────────────
-  H.ok(type(browse.snacks_available()) == "boolean", "snacks_available is a boolean")
+  -- ── preview_available: returns a boolean without drawing ─────────────────
+  H.ok(type(browse.preview_available()) == "boolean", "preview_available is a boolean")
 end

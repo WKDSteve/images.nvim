@@ -11,8 +11,7 @@ return function(H)
   local real = {
     helper = package.loaded["lib.nvim.fs.helper"],
     fast = package.loaded["lib.nvim.fs.fast"],
-    kit = package.loaded["ui.kit"],
-    select = vim.ui.select,
+    pick = package.loaded["lib.nvim.pick"],
     notify = vim.notify,
   }
   local listings, offered, said = {}, {}, {}
@@ -27,10 +26,13 @@ return function(H)
       return function() end
     end,
   }
-  package.loaded["ui.kit"] = {}
-  vim.ui.select = function(items)
-    offered[#offered + 1] = items
-  end
+  package.loaded["lib.nvim.pick"] = {
+    list = function(opts)
+      offered[#offered + 1] = vim.tbl_map(function(item)
+        return item.file or item.url
+      end, opts.items)
+    end,
+  }
   vim.notify = function(msg)
     said[#said + 1] = tostring(msg)
   end
@@ -96,7 +98,7 @@ return function(H)
   end)
 
   package.loaded["lib.nvim.fs.helper"], package.loaded["lib.nvim.fs.fast"] = real.helper, real.fast
-  package.loaded["ui.kit"], vim.ui.select, vim.notify = real.kit, real.select, real.notify
+  package.loaded["lib.nvim.pick"], vim.notify = real.pick, real.notify
   config.setup(nil)
   if not passed then error(failure, 0) end
 end

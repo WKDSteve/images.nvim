@@ -31,7 +31,7 @@ completion come from the same spec.
 | `:Image orphans cancel` | — | Stop the search for unused images that is running; nothing is offered or moved then |
 | `:Image calibrate` | — | Measure this terminal's image placement, store the correction |
 | `:Image debug <mode> [path]` | — | Measure a misplaced draw: `report` logs the coordinates sent, `columns` tells a constant offset from a scaling one, `float` checks whether a window is where Neovim says it is, `disarm` undoes `report`'s instrumentation |
-| `:Image pickers [cfile\|cwd\|path] [dir]` | — | Browse images under a scope, live preview with snacks.picker if installed |
+| `:Image pickers [cfile\|cwd\|path] [dir]` | — | Browse images under a scope, live preview in the list of `lib.nvim.pick` |
 | `:Image compare [cfile\|cwd\|path] [dir]` | — | Pick two images from a scan, view at true relative size (needs ui.nvim; sizes come from the file headers, else from ImageMagick) |
 | `:Image zen [path]` | — | Show one image large in a real editable window; inside it, zoom, move and resize with the [zen window keys](#zen-window) |
 | `:Image draw <position> [path]` | — | Draw an image at a named position in the current window (`full`/9 anchors); the primitive zen/hover/redact/the picker preview build on, also `images.draw()` |

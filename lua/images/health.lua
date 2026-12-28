@@ -320,10 +320,10 @@ end
 
 ---@return nil
 local function check_picker()
-  if require("images.browse").snacks_available() then
-    vim.health.ok("`snacks.picker` found — `:Image pickers` previews the pictures in it")
+  if require("images.browse").preview_available() then
+    vim.health.ok("`:Image pickers` previews the pictures in its list")
   else
-    vim.health.info("`snacks.nvim` not present — `:Image pickers` lists the files without a live preview")
+    vim.health.info("`:Image pickers` lists the files without a preview (this picker has no preview window)")
   end
 end
 

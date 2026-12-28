@@ -9,7 +9,7 @@
 :Image next / prev         walk through the images of the buffer
 :Image orphans             images in paste.dir that no document links anymore
 :Image calibrate           measure this terminal's image placement, once, interactively
-:Image pickers cwd         browse every image under cwd, live preview with snacks.picker
+:Image pickers cwd         browse every image under cwd, with a live preview
 :Image zen                 the image under the cursor, large, in a real window
 :Image compare cwd         pick two images, view side by side at their true relative size
 :Image ocr                 read the text out of the image under the cursor, into a buffer

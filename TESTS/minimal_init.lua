@@ -153,8 +153,6 @@ vim.g.images_sheets_deps = { ["ui.nvim"] = found["ui.nvim"], ["filetree.nvim"] =
 -- gopath.nvim is not a sheet dependency but has the same shape (optional, off the runtimepath): resolve_spec.lua
 -- appends it in its own editor, so no other spec sees a real gopath.nvim.
 vim.g.images_gopath_dir = found["gopath.nvim"]
--- snacks.nvim likewise: only the sheet of its picker appends it (TESTS/sheets/images-browse-snacks.sheet.lua).
-vim.g.images_snacks_dir = found["snacks.nvim"]
 
 -- No spec may read (or write) the developer's real calibration state: `images.config.setup` merges
 -- whatever `:Image calibrate` stored under stdpath("data"), so the sandbox lives here.

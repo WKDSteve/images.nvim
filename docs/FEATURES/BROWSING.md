@@ -44,16 +44,15 @@ directions wrap around.
 
 ## Directory pickers
 
-Browses images under `cfile`, `cwd`, or an explicit path, with a live
-thumbnail preview when snacks.picker is installed (a custom preview
-function, not snacks.image's Kitty-only one), falling back to a plain
-list without preview otherwise. `<Tab>` multi-selects in the snacks
-picker; confirming a multi-selection shows the chosen images as a gallery
-instead of one image. The pictures from the net the current document links to
-follow the files, by address (not for an explicit path).
+Browses images under `cfile`, `cwd`, or an explicit path, in the list of
+`lib.nvim.pick` (the engine of pickers.nvim where it answers, else lib.nvim's
+own) with a live preview per entry; fzf-lua has no preview window for a
+picture. `<Tab>` marks several; confirming them shows the chosen images as a
+gallery instead of one image. The pictures from the net the current document
+links to follow the files, by address (not for an explicit path).
 
 - **Module:** `images/browse.lua` (`M.open`, `M.scan`, `M.scan_async`,
-  `M.roots`, `M.snacks_available`)
+  `M.roots`, `M.preview_available`)
 - **Usercmds:** `:Image pickers [cfile|cwd|path] [dir]` ([usercmds](../BINDINGS.md#user-commands))
 - **Config:** `opts.display.browse_exclude` (directories skipped besides
   the always-excluded `.git`, default `{".deps", "node_modules"}`)

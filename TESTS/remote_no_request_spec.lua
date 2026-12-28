@@ -156,46 +156,28 @@ return function(H)
     one("the gallery, the load key")
     press("q")
 
-    -- ── :Image pickers, without and with snacks ────────────────────────────
+    -- ── :Image pickers ─────────────────────────────────────────────────────
     vim.cmd.cd(vim.fn.fnameescape(dir))
-    local snacks = package.loaded["snacks.picker"]
-    package.loaded["ui.kit"] = {}
-    offered = nil
-    images.browse("cwd")
-    none(":Image pickers, the plain list")
-    H.eq(#offered.items, 4, "two files and two addresses are offered")
-    offered.choose(offered.items[3])
-    one(":Image pickers, choosing the address")
-
+    local pick = package.loaded["lib.nvim.pick"]
     local spec
-    package.loaded["snacks.picker"] = {
-      pick = function(opts)
+    package.loaded["lib.nvim.pick"] = {
+      list = function(opts)
         spec = opts
       end,
     }
     images.browse("cwd")
+    none(":Image pickers, opening the list")
+    H.eq(#spec.items, 4, "two files and two addresses are offered")
     local buf = vim.api.nvim_create_buf(false, true)
     local win = vim.api.nvim_open_win(buf, false, { relative = "editor", row = 1, col = 1, width = 40, height = 10 })
-    local preview = {
-      reset = function() end,
-      notify = function() end,
-      set_lines = function(_, lines)
-        vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-      end,
-    }
     for _ = 1, 3 do
       for _, item in ipairs(spec.items) do
-        spec.preview({ item = item, win = win, buf = buf, preview = preview })
+        spec.preview(item, { winid = win, bufnr = buf })
       end
     end
     local function choose(...)
       local items = { ... }
-      spec.confirm({
-        selected = function()
-          return items
-        end,
-        close = function() end,
-      }, items[1])
+      spec.on_select(items[1], { items = items })
     end
     choose(unpack(spec.items))
     H.ok(require("images.board").is_open(), "several marked: the gallery")
@@ -204,7 +186,7 @@ return function(H)
     choose(spec.items[4])
     one(":Image pickers, <CR> on an address")
     vim.api.nvim_win_close(win, true)
-    package.loaded["snacks.picker"] = snacks
+    package.loaded["lib.nvim.pick"] = pick
 
     -- ── :Image compare ─────────────────────────────────────────────────────
     local handle

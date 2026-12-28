@@ -383,21 +383,22 @@ replaced unasked.
                         Browse image files under {scope} ("cfile": the
                         current buffer's file's folder, "cwd": the working
                         directory, "path": {dir} explicitly) and show one.
-                        With snacks.picker installed, previews the
-                        highlighted file live; without it, falls back to a
-                        plain list with no preview. {scope} defaults to
-                        "cwd". With snacks, <Tab> multi-selects — confirming
-                        with more than one selected shows them all as a
-                        gallery (|images.gallery()|) instead of a single
-                        image. While the file helper of filetree.nvim lists
-                        the folder, Neovim goes on; if you have gone elsewhere
-                        by then, a message says how many images were found
-                        instead of opening the picker.
+                        The list is that of lib.nvim.pick: pickers.nvim's
+                        engine (telescope, snacks, fzf-lua, native) where it
+                        answers, else lib.nvim's own. The highlighted file is
+                        previewed in it; fzf-lua has no preview window for a
+                        picture. {scope} defaults to "cwd". <Tab> marks
+                        several — confirming them shows them all as a gallery
+                        (|images.gallery()|) instead of a single image. While
+                        the file helper of filetree.nvim lists the folder,
+                        Neovim goes on; if you have gone elsewhere by then, a
+                        message says how many images were found instead of
+                        opening the picker.
                         Pictures from the net that the current document
                         links follow the files, by address (not for
                         "path"); <CR> on one loads it. Where block graphics
-                        stand in (|images-ascii-config|), the preview of
-                        snacks.picker draws the files as such.
+                        stand in (|images-ascii-config|), the preview draws
+                        the files as such.
 
 :Image compare [{scope}] [{dir}]
                         Same scan as `:Image pickers`, but picks two images:
@@ -1090,10 +1091,10 @@ markdown.nvim   Used for link resolution when present, via a `pcall`. Falls
                 `images.anchor.draw` — a new consumer should call
                 |images.draw()| directly.
 
-snacks.nvim     Its picker is used by `:Image pickers`/`:Image compare` for a
-                live image thumbnail per entry, via a custom preview function
-                (not snacks.image's own, which is Kitty-only). Optional —
-                without it, both commands fall back to a plain list.
+snacks.nvim     Its picker is used by `:Image compare` for a live image
+                thumbnail per entry, via a custom preview function (not
+                snacks.image's own, which is Kitty-only). Optional — without
+                it, the command falls back to a plain list.
 
 lib.nvim        Provides the `:Image` command grammar and the picker behind
                 `:Image list`.

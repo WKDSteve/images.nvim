@@ -8,7 +8,7 @@ tools.
   - [markdown.nvim link resolution](#markdownnvim-link-resolution)
   - [gopath.nvim plain-path resolution](#gopathnvim-plain-path-resolution)
   - [lib.nvim command grammar and picker](#libnvim-command-grammar-and-picker)
-  - [snacks.picker previews](#snackspicker-previews)
+  - [The preview of :Image pickers](#the-preview-of-image-pickers)
   - [pickers.nvim image and PDF previews](#pickersnvim-image-and-pdf-previews)
     - [A PDF is one of ours too](#a-pdf-is-one-of-ours-too)
   - [filetree.nvim and open.nvim](#filetreenvim-and-opennvim)
@@ -29,7 +29,7 @@ required. The relationship runs the other way too: `markdown.nvim`'s `mi`
 prefers images.nvim as its in-Neovim preview provider over
 Kitty-only plugins, and its `:Markdown links show` reuses
 `images.browse.draw_in_window()` (a thin wrapper around `images.anchor.draw`)
-for a live per-item image preview when snacks.picker is also installed.
+for a live per-item image preview.
 
 - **Module:** `images/resolve.lua` (`M.to_path`), `images/browse.lua`
   (`draw_in_window`)
@@ -111,16 +111,14 @@ compare`. Without ui.nvim's UI kit, pickers fall back to `vim.ui.select`.
 
 ---
 
-## snacks.picker previews
+## The preview of `:Image pickers`
 
-A soft dependency for `:Image pickers`: with snacks.nvim installed,
-browsing shows a live image thumbnail per entry using a custom preview
-function; without it, `:Image pickers` falls back to a plain list with no
-preview.
+`:Image pickers` is a `lib.nvim.pick.list`: its preview draws the picture into
+the preview window of whatever engine shows the list. fzf-lua draws its preview
+outside the editor, so there is no picture there.
 
 - **Module:** `images/browse.lua` (`draw_in_window`)
 - **Usercmds:** `:Image pickers`
-- **Dependency:** snacks.nvim, soft — the list still works without it
 
 ---
 

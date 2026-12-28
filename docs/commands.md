@@ -403,11 +403,12 @@ message instead of opening a window.
 ### `:Image pickers [cfile|cwd|path] [dir]`
 
 Browse every image under `cfile` (the folder of the current buffer's file),
-`cwd`, or an explicit `dir`. With [snacks.nvim](https://github.com/folke/snacks.nvim)
-installed, each entry gets a live image preview; without it, a plain list.
-`<Tab>` multi-selects in the snacks picker, and confirming more than one shows
-them as a gallery instead of opening the first. Pictures from the net the
-current document links to are listed by address; `<CR>` loads one.
+`cwd`, or an explicit `dir`, in the list of `lib.nvim.pick` (the engine of
+[pickers.nvim](https://github.com/WKDSteve/pickers.nvim) where it answers, else
+lib.nvim's own), with a preview per entry (none on fzf-lua). `<Tab>` marks
+several, and confirming them shows a gallery instead of opening the first.
+Pictures from the net the current document links to are listed by address;
+`<CR>` loads one.
 
 While the file helper lists (see **Speed**), Neovim goes on. If you have gone to
 another window or buffer, or started typing, by the time the list is there, a
