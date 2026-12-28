@@ -42,7 +42,7 @@ return {
         end]],
       note = "a project with images in three folders (one excluded), the file helper where it is built",
     },
-    { keys = ":Image pickers cwd<CR>", note = ":Image pickers cwd" },
+    { input = ":Image pickers cwd<CR>", note = ":Image pickers cwd" },
     { wait = [[#_G.rows() == 3 or _G.loud() ~= ""]], timeout = 15000, note = "the list is there" },
     {
       expect = [[_G.eq(_G.rows(), { "assets/hello.png", "assets/photo.png", "deep/er/inside.jpg" })]],

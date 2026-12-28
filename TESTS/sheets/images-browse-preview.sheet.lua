@@ -37,7 +37,7 @@ return {
         end]],
       note = "five images below the working directory",
     },
-    { keys = ":Image pickers cwd<CR>", note = ":Image pickers cwd" },
+    { input = ":Image pickers cwd<CR>", note = ":Image pickers cwd" },
     { wait = [[_G.on_screen() == "a.png"]], timeout = 15000, note = "the first one is shown" },
     {
       expect = [[(function()
