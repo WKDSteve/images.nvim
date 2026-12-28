@@ -172,6 +172,9 @@ function M.register(cfg)
   -- session that never opens a markdown file. Nothing is bound by this call.
   keymap.register("images", spec, user, { bind = false })
 
+  -- An empty list means every filetype, as Neovim up to 0.12 read an empty pattern; 0.13 raises on it.
+  local filetypes = keys.filetypes or { "markdown" }
+
   ---@param ev { buf: integer }
   autocmd.create("FileType", function(ev)
     if not vim.api.nvim_buf_is_valid(ev.buf) then return end
@@ -179,7 +182,7 @@ function M.register(cfg)
     if keys.double_click then map_double_click(ev.buf) end
   end, {
     group = autocmd.group("images.keymaps", true),
-    pattern = keys.filetypes or { "markdown" },
+    pattern = #filetypes > 0 and filetypes or "*",
     desc = "images: install the buffer-local keymaps",
   })
 end
