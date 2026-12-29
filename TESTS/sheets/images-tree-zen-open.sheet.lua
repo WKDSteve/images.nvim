@@ -37,7 +37,9 @@ return {
         _G.cost = { magick = 0, sent = 0, shown = 0, floats_at_zen = nil }
         local system = vim.system
         vim.system = function(argv, ...)
-          if argv[1] == "magick" then _G.cost.magick = _G.cost.magick + 1 end
+          -- by its name: on Windows lib.nvim resolves the program to its full path
+          local program = (argv[1] or ""):match("[^/\\]*$"):match("^[^.]*"):lower()
+          if program == "magick" then _G.cost.magick = _G.cost.magick + 1 end
           return system(argv, ...)
         end
         require("lib.nvim.terminal.osc").send = function(seq)
