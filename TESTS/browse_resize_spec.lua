@@ -17,7 +17,9 @@ return function(H)
     list = pick.list,
     lines = vim.o.lines,
     columns = vim.o.columns,
+    wait = browse.RESIZE_WAIT_MS,
   }
+  browse.RESIZE_WAIT_MS = 200 -- wide enough for a slow machine
   local showing, sent, handle = false, {}, nil ---@type boolean, string[], table|nil
   terminal.available = function()
     return true
@@ -104,17 +106,17 @@ return function(H)
     )
     H.eq(
       sends(function()
-        for columns = 142, 146 do
+        for columns = 142, 149 do
           resize(columns)
-          vim.wait(1)
+          vim.wait(40)
         end
       end),
       "a.png",
-      "dragging the edge sends it once"
+      "dragging the edge, for longer than the wait, sends it once"
     )
     H.eq(
       sends(function()
-        resize(147)
+        resize(150)
         press("<Down>")
       end),
       "b.png",
@@ -127,7 +129,7 @@ return function(H)
     H.eq(assert(handle).current(), nil, "nothing matches")
     H.eq(
       sends(function()
-        resize(148)
+        resize(151)
       end),
       "",
       "no entry: nothing is drawn"
@@ -143,7 +145,7 @@ return function(H)
     -- ── every end of the list ──────────────────────────────────────────────
     H.eq(
       sends(function()
-        resize(149)
+        resize(152)
         assert(handle).close()
       end),
       "",
@@ -180,6 +182,7 @@ return function(H)
   pick.list = real.list
   terminal.draw, terminal.clear, terminal.available = real.draw, real.clear, real.available
   terminal.is_showing = real.is_showing
+  browse.RESIZE_WAIT_MS = real.wait
   vim.o.lines, vim.o.columns = real.lines, real.columns
   require("images.guard").reset()
   config.setup(nil)
