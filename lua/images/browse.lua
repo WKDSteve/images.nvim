@@ -338,13 +338,34 @@ local function show_lines(surface, lines)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
 end
 
+--- A picture and the place it is drawn in, as one text to compare.
+---@param picture string
+---@param surface table
+---@return string|nil nil without a window
+local function where(picture, surface)
+  local win = surface.winid
+  if not (win and vim.api.nvim_win_is_valid(win)) then return nil end
+  local pos = vim.api.nvim_win_get_position(win)
+  local width, height = vim.api.nvim_win_get_width(win), vim.api.nvim_win_get_height(win)
+  return table.concat({ picture, win, tostring(surface.bufnr), pos[1], pos[2], width, height }, "|")
+end
+
 --- What the list shows for the entry the cursor is on: never a request. A picture from the net is its address; in a
 --- terminal without pictures a file is drawn as block graphics, as `images.show` does.
 ---@return fun(item: table, surface: table): table|nil preview
+---@return fun() leave the list is gone: its picture goes, and one still on its way does not come
 local function previewer()
   local canvas ---@type Images.Canvas|nil the block graphics of the entry before
-  return function(item, surface)
+  local shown = 0 -- counts the entries shown: a picture asked for an older one is not wanted any more
+  local drawn ---@type string|nil the picture the terminal shows, and where
+
+  local function preview(item, surface)
     local win, buf = surface.winid, surface.bufnr
+    -- a list asks again for the same entry while the user types: the picture is not sent once more for that
+    local place = where(item.url or item.file, surface)
+    if place and place == drawn and require("images.terminal").is_showing() then return nil end
+    shown, drawn = shown + 1, nil
+    local mine = shown
     -- a picture still on its way is for the entry before
     if canvas then canvas:clear() end
     if item.url then
@@ -368,11 +389,29 @@ local function previewer()
       end)
       return nil
     end
-    draw_in_window(item.file, win, nil, function(ok)
-      if not ok then show_lines(surface, { "the image cannot be drawn here" }) end
-    end)
+    -- Deferred: the list may have opened its window in this very tick, and Neovim would paint it over the picture.
+    require("images.anchor").draw(win, "full", item.file, {
+      defer = true,
+      skip_if = function()
+        return mine ~= shown
+      end,
+      on_done = function(ok, _, given_up)
+        if mine ~= shown then return end
+        if not ok then return show_lines(surface, { "the image cannot be drawn here" }) end
+        if not given_up then drawn = place end
+      end,
+    })
     return nil
   end
+
+  local function leave()
+    shown, drawn = shown + 1, nil
+    if canvas then canvas:clear() end
+    -- The overlay belongs to the terminal, not to the preview window -- it would stay until the next full repaint.
+    require("images.terminal").clear()
+  end
+
+  return preview, leave
 end
 
 --- The list with a live preview, `<Tab>` for several.
@@ -380,6 +419,7 @@ end
 ---@param root string
 ---@param files string[] files and addresses
 local function open_pick(pick, root, files)
+  local preview, leave = previewer()
   local items = {}
   for i, path in ipairs(files) do
     -- An address is no `file`: a picker would open it like one, and Neovim's netrw would download it.
@@ -396,7 +436,8 @@ local function open_pick(pick, root, files)
     text = function(item)
       return item.text
     end,
-    preview = previewer(),
+    preview = preview,
+    on_close = leave,
     -- several marked pictures make a gallery, one is the ordinary display
     on_select = function(item, sel)
       if sel and #sel.items > 1 then
@@ -408,10 +449,6 @@ local function open_pick(pick, root, files)
       elseif item then
         require("images").show(item.url or item.file)
       end
-    end,
-    -- The overlay belongs to the terminal, not to the preview window — it would stay until the next full repaint.
-    on_close = function()
-      require("images.terminal").clear()
     end,
   })
 end

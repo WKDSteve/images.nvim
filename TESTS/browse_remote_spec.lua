@@ -79,10 +79,17 @@ return function(H)
     local function text()
       return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), " ")
     end
+    --- What is deferred has run.
+    local function settle()
+      vim.wait(20)
+    end
     show(file)
+    settle()
     H.eq(log[#log], "draw a.png", "a file is drawn")
+    show(file)
     show(net)
-    H.eq(table.concat(log, " "), "clear", "an address: the picture before goes, nothing is drawn")
+    settle()
+    H.eq(table.concat(log, " "), "clear", "an address: the picture before goes, one on its way does not come")
     H.contains(text(), "https://h.example/x.png?…", "... the address stands there")
     H.contains(text(), "<CR> loads and shows it", "... and what loads it")
     H.falsy(text():find("s3cret", 1, true), "... without its secrets")
@@ -103,9 +110,10 @@ return function(H)
     H.eq(got, X, "<CR> hands the whole address to :Image show")
     choose(file, net)
     H.eq(table.concat(got, " "), dir .. "/a.png " .. X, "several go to the gallery")
-    log = {}
+    show(file)
     opts.on_close()
-    H.eq(log[1], "clear", "the picture goes with the list")
+    settle()
+    H.eq(table.concat(log, " "), "clear", "the picture goes with the list, and none comes after it")
 
     -- ── a terminal without pictures: block graphics, as :Image show ────────
     terminal.capability = function()
