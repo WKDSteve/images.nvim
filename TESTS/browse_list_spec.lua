@@ -104,6 +104,18 @@ return function(H)
       type_words("png")
       H.eq(shown(), "a.png", "typing that keeps the entry keeps the picture")
       H.eq(sent, 0, "... which is not sent again")
+      local function box()
+        local win = vim.api.nvim_win_get_config(assert(around()))
+        return table.concat({ win.row, win.col, win.width, win.height }, " ")
+      end
+      local at = box()
+      vim.o.columns = 141
+      H.eq(shown(), "a.png", "an editor of another size")
+      H.eq(box(), at, "... its window has not moved")
+      sent = 0
+      type_words("a")
+      H.eq(sent, 1, "... is painted anew: the picture is sent again")
+      vim.o.columns = 140
       type_words("c.")
       H.eq(shown(), "c.png", "typing that leads to another entry shows that one")
       type_words("")
