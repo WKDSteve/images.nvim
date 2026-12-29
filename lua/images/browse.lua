@@ -338,7 +338,8 @@ local function show_lines(surface, lines)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
 end
 
---- A picture and the place it is drawn in, as one text to compare.
+--- A picture and the place it is drawn in, as one text to compare. The size of the editor belongs to it: a new one
+--- repaints the screen over the picture, also when the window stays where it is.
 ---@param picture string
 ---@param surface table
 ---@return string|nil nil without a window
@@ -347,7 +348,8 @@ local function where(picture, surface)
   if not (win and vim.api.nvim_win_is_valid(win)) then return nil end
   local pos = vim.api.nvim_win_get_position(win)
   local width, height = vim.api.nvim_win_get_width(win), vim.api.nvim_win_get_height(win)
-  return table.concat({ picture, win, tostring(surface.bufnr), pos[1], pos[2], width, height }, "|")
+  local place = { picture, win, tostring(surface.bufnr), pos[1], pos[2], width, height, vim.o.columns, vim.o.lines }
+  return table.concat(place, "|")
 end
 
 --- What the list shows for the entry the cursor is on: never a request. A picture from the net is its address; in a
