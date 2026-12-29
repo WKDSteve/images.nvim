@@ -22,6 +22,7 @@ return function(H)
     notify = vim.notify,
   }
   local log, said, opts = {}, {}, nil
+  local has_window = true -- of the engine that shows the list
   terminal.available = function() -- nothing is really sent, so Neovim 0.11, which cannot, checks all of this too
     return true
   end
@@ -37,7 +38,7 @@ return function(H)
       opts = given
     end,
     preview_window = function()
-      return true
+      return has_window
     end,
   }
   vim.notify = function(msg)
@@ -66,6 +67,16 @@ return function(H)
     H.eq(#opts.items, 3, "the scope of the file: its links too")
     browse.open("path", dir)
     H.eq(#opts.items, 2, "a directory asked for by name: what is in it")
+
+    -- ── who is told where the cursor is ────────────────────────────────────
+    H.eq(type(opts.on_move), "function", "a window for the picture: the list tells when nothing matches")
+    has_window = false
+    browse.open("path", dir)
+    H.eq(opts.on_move, nil, "none (fzf-lua): a move is not told, it would start a process each time")
+    H.eq(type(opts.preview), "function", "... the entry still has its text")
+    has_window = true
+    browse.open("path", dir)
+    H.eq(type(opts.on_move), "function", "another engine since then: asked again")
     browse.open("cwd")
 
     -- ── the preview ────────────────────────────────────────────────────────
