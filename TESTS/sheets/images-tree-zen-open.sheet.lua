@@ -37,9 +37,10 @@ return {
         _G.cost = { magick = 0, sent = 0, shown = 0, floats_at_zen = nil }
         local system = vim.system
         vim.system = function(argv, ...)
-          -- by its name: on Windows lib.nvim resolves the program to its full path
+          -- by its name: on Windows lib.nvim resolves the program to its full path; ImageMagick 6 (Debian, Ubuntu)
+          -- has no `magick`, there it is `identify` or `convert`
           local program = (argv[1] or ""):match("[^/\\]*$"):match("^[^.]*"):lower()
-          if program == "magick" then _G.cost.magick = _G.cost.magick + 1 end
+          if vim.tbl_contains({ "magick", "identify", "convert" }, program) then _G.cost.magick = _G.cost.magick + 1 end
           return system(argv, ...)
         end
         require("lib.nvim.terminal.osc").send = function(seq)
