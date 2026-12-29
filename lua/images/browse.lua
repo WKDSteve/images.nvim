@@ -355,7 +355,7 @@ end
 --- What the list shows for the entry the cursor is on: never a request. A picture from the net is its address; in a
 --- terminal without pictures a file is drawn as block graphics, as `images.show` does.
 ---@return fun(item: table, surface: table): table|nil preview
----@return fun() leave the list is gone: its picture goes, and one still on its way does not come
+---@return fun() leave no entry is shown any more: the picture goes, and one still on its way does not come
 local function previewer()
   local canvas ---@type Images.Canvas|nil the block graphics of the entry before
   local shown = 0 -- counts the entries shown: a picture asked for an older one is not wanted any more
@@ -439,6 +439,10 @@ local function open_pick(pick, root, files)
       return item.text
     end,
     preview = preview,
+    -- nothing matches what is typed: `preview` is not asked, and the picture would stay
+    on_move = function(item)
+      if item == nil then leave() end
+    end,
     on_close = leave,
     -- several marked pictures make a gallery, one is the ordinary display
     on_select = function(item, sel)
