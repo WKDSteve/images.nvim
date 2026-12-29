@@ -364,31 +364,48 @@ local function previewer(current)
   local shown = 0 -- counts the entries shown: a picture asked for an older one is not wanted any more
   local drawn ---@type string|nil the picture the terminal shows, and where
   local asked ---@type { item: table, surface: table }|nil what the list asked for last
-  local watcher ---@type integer|nil the autocmd below, there as long as an entry is shown
+  local watched = { ids = {} } ---@type { win: integer|nil, ids: integer[] } the autocmds below and the window they are for
   local resizes = 0
   local preview ---@type fun(item: table, surface: table): table|nil
+  local leave ---@type fun()
 
-  --- An editor of another size is painted anew, over the picture, also when it has its old size back by the time the
-  --- list asks again. The list does not ask for that itself.
-  local function watch()
-    if watcher then return end
-    watcher = require("lib.nvim.bindings.autocmd").create("VimResized", function()
+  local function unwatch()
+    for _, id in ipairs(watched.ids) do
+      require("lib.nvim.bindings.autocmd").delete(id)
+    end
+    watched = { ids = {} }
+  end
+
+  --- As long as `win` shows an entry.
+  ---@param win integer|nil
+  local function watch(win)
+    if watched.win == win then return end
+    unwatch()
+    if not win then return end
+    local autocmd = require("lib.nvim.bindings.autocmd")
+    -- An editor of another size is painted anew, over the picture, also when it has its old size back by the time the
+    -- list asks again. The list does not ask for that itself.
+    local resized = autocmd.create("VimResized", function()
       drawn, resizes = nil, resizes + 1
       local mine = resizes
       vim.defer_fn(function()
         if mine ~= resizes or not asked or not asked.item.file then return end
-        local win = asked.surface.winid
-        if not (win and vim.api.nvim_win_is_valid(win)) then return end
+        if not vim.api.nvim_win_is_valid(win) then return end
         -- without a match no entry is shown, and not every lib.nvim says so (`on_move`)
         if current() == asked.item then preview(asked.item, asked.surface) end
       end, M.RESIZE_WAIT_MS)
     end, { record = false, desc = "images.browse: the picture of the list is drawn again in an editor of another size" })
+    -- A list that its engine brings back (`resume` of telescope and snacks) does not tell its second end.
+    local closed = autocmd.create("WinClosed", function()
+      leave()
+    end, { pattern = tostring(win), record = false, desc = "images.browse: the picture goes with the window it is in" })
+    watched = { win = win, ids = { resized, closed } }
   end
 
   function preview(item, surface)
     local win, buf = surface.winid, surface.bufnr
     asked = { item = item, surface = surface }
-    watch()
+    watch(win)
     -- a list asks again for the same entry while the user types: the picture is not sent once more for that
     local place = where(item.url or item.file, surface)
     if place and place == drawn and require("images.terminal").is_showing() then return nil end
@@ -432,10 +449,9 @@ local function previewer(current)
     return nil
   end
 
-  local function leave()
+  function leave()
     shown, drawn, asked = shown + 1, nil, nil
-    if watcher then require("lib.nvim.bindings.autocmd").delete(watcher) end
-    watcher = nil
+    unwatch()
     if canvas then canvas:clear() end
     -- The overlay belongs to the terminal, not to the preview window -- it would stay until the next full repaint.
     require("images.terminal").clear()
