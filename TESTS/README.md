@@ -108,7 +108,8 @@ Everything else with real branching logic has an assertion-based spec.
 | `anchor.lua` | `anchor_spec.lua` | Positioning arithmetic across every `position` value |
 | `ascii.lua` | `ascii_spec.lua` | `is_open`/`close`/`available()` only — drawing needs ImageMagick + a real window |
 | `blocks.lua` | `blocks_spec.lua` | Geometry, sampling, painting, highlight-group budget |
-| `browse.lua` | `browse_spec.lua` | `walk`/`roots`/scope resolution — `open()`'s picker UI stays untested |
+| `browse.lua` | `browse_spec.lua` | `walk`/`roots`/scope resolution |
+| `browse.lua` | `browse_list_spec.lua` | `:Image pickers` in the real list of lib.nvim: the picture of the entry under the cursor, sent once and one tick after the window, marks, nothing left after the list |
 | `calibrate.lua` | — | Fully interactive (nudge loop + floating window); no pure remainder to test |
 | `calibration.lua` | `calibration_spec.lua` | Persistence, merge-not-discard, zero-is-a-value, config precedence, corrupt-file survival |
 | `cell.lua` | `cell_spec.lua` | Effective aspect ratio: assumption vs. configured vs. invalid, and where `apply()` writes it |
