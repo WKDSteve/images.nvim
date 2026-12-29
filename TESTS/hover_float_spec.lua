@@ -62,6 +62,21 @@ return function(H)
     vim.wait(50)
     H.eq(draws, 1, "an open one is drawn into")
     hover_float.close()
+
+    if vim.fn.exists("&winborder") == 1 then
+      local saved, seen = vim.o.winborder, {}
+      for _, option in ipairs({ "", "double" }) do
+        vim.o.winborder = option
+        hover_float.open(file)
+        for _, win in ipairs(vim.api.nvim_list_wins()) do
+          local config = vim.api.nvim_win_get_config(win)
+          if config.relative ~= "" then seen[#seen + 1] = config.border[1] end
+        end
+        hover_float.close()
+      end
+      vim.o.winborder = saved
+      H.eq(table.concat(seen, " "), "╭ ╔", "the border is ours until 'winborder' is set")
+    end
   end)
   terminal.draw, terminal.clear, notifier.create = real_draw, real_clear, real_create
   if not passed then error(failure, 0) end

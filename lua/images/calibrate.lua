@@ -415,7 +415,7 @@ function M.run()
     width = cols,
     height = rows,
     style = "minimal",
-    border = "rounded",
+    border = "rounded", -- not 'winborder': the card is lined up with this edge
     noautocmd = true,
     title = title,
     footer = footer,

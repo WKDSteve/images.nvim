@@ -104,7 +104,6 @@ function M.open(file)
     height = height,
     enter = false,
     focusable = false,
-    border = "rounded",
   })
   if not win or not buf then
     notify().error("could not open the hover window")

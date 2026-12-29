@@ -549,6 +549,11 @@ The full behaviour of each key — counts, the double-click hand-off to
 markdown.nvim, the which-key group — is in
 [BINDINGS.md](BINDINGS.md#keymaps).
 
+## Window borders
+
+The hover float and the ASCII float have a rounded border. It is a default: set `'winborder'` (Neovim 0.11) and they
+get that one. The windows of `calibrate` and `debug` keep their frame: the picture is measured against it.
+
 ## Statusline
 
 Not an option, but the other thing `setup()` hands you:

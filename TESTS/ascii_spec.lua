@@ -100,6 +100,20 @@ return function(H)
     H.ok(ascii.is_drawn(), "again: drawn at once")
     ascii.close()
 
+    if vim.fn.exists("&winborder") == 1 then
+      local saved = vim.o.winborder
+      vim.o.winborder = "double"
+      ascii.open(first, display)
+      local corner
+      for _, win in ipairs(vim.api.nvim_list_wins()) do
+        local config = vim.api.nvim_win_get_config(win)
+        if config.relative ~= "" then corner = config.border[1] end
+      end
+      ascii.close()
+      vim.o.winborder = saved
+      H.eq(corner, "╔", "'winborder' decides the border")
+    end
+
     -- 3. Closed before the answer: the late answer opens and reports nothing.
     calls = {}
     local late = copy("late.png")

@@ -333,7 +333,7 @@ function M.float(cols, rows, path)
     width = cols,
     height = rows,
     style = "minimal",
-    border = "rounded",
+    border = "rounded", -- not 'winborder': the cells of the frame are what is measured
     focusable = false,
     noautocmd = true,
   })

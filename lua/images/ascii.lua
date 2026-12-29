@@ -239,7 +239,6 @@ function M.open(path, display)
     lines = blocks.canvas_lines(cols, rows),
     enter = false,
     focusable = false,
-    border = "rounded",
     title = " ASCII (no OSC 1337) ",
   })
   if not win or not buf then return false, "could not open the ASCII window" end
