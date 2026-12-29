@@ -17,6 +17,7 @@ images-keymaps	images.txt	/*images-keymaps*
 images-keymaps-whichkey	images.txt	/*images-keymaps-whichkey*
 images-magick	images.txt	/*images-magick*
 images-ocr	images.txt	/*images-ocr*
+images-overwrite	images.txt	/*images-overwrite*
 images-paste-config	images.txt	/*images-paste-config*
 images-placement-config	images.txt	/*images-placement-config*
 images-remote-config	images.txt	/*images-remote-config*
