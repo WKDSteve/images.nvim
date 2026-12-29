@@ -470,10 +470,11 @@ local function open_pick(pick, root, files)
       return item.text
     end,
     preview = preview,
-    -- nothing matches what is typed: `preview` is not asked, and the picture would stay
-    on_move = function(item)
+    -- nothing matches what is typed: `preview` is not asked, and the picture would stay. Without a window for it
+    -- (fzf-lua) there is none, and being told would cost a process per move. Asked for every list: the engine changes.
+    on_move = pick.preview_window and pick.preview_window() and function(item)
       if item == nil then leave() end
-    end,
+    end or nil,
     on_close = leave,
     -- several marked pictures make a gallery, one is the ordinary display
     on_select = function(item, sel)
