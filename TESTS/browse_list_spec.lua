@@ -109,12 +109,13 @@ return function(H)
         return table.concat({ win.row, win.col, win.width, win.height }, " ")
       end
       local at = box()
+      sent = 0
       vim.o.columns = 141
+      vim.api.nvim_exec_autocmds("VimResized", {}) -- a script run with `-l` gets none of its own
       H.eq(shown(), "a.png", "an editor of another size")
       H.eq(box(), at, "... its window has not moved")
-      sent = 0
       type_words("a")
-      H.eq(sent, 1, "... is painted anew: the picture is sent again")
+      H.eq(sent, 1, "... is painted anew: the picture is sent again, once")
       vim.o.columns = 140
       type_words("c.")
       H.eq(shown(), "c.png", "typing that leads to another entry shows that one")

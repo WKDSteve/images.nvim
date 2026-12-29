@@ -338,8 +338,7 @@ local function show_lines(surface, lines)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
 end
 
---- A picture and the place it is drawn in, as one text to compare. The size of the editor belongs to it: a new one
---- repaints the screen over the picture, also when the window stays where it is.
+--- A picture and the place it is drawn in, as one text to compare.
 ---@param picture string
 ---@param surface table
 ---@return string|nil nil without a window
@@ -348,21 +347,48 @@ local function where(picture, surface)
   if not (win and vim.api.nvim_win_is_valid(win)) then return nil end
   local pos = vim.api.nvim_win_get_position(win)
   local width, height = vim.api.nvim_win_get_width(win), vim.api.nvim_win_get_height(win)
-  local place = { picture, win, tostring(surface.bufnr), pos[1], pos[2], width, height, vim.o.columns, vim.o.lines }
+  local place = { picture, win, tostring(surface.bufnr), pos[1], pos[2], width, height }
   return table.concat(place, "|")
 end
 
+--- How long the size of the editor has to stay before the picture is sent again: dragging its edge sends it once.
+M.RESIZE_WAIT_MS = 50
+
 --- What the list shows for the entry the cursor is on: never a request. A picture from the net is its address; in a
 --- terminal without pictures a file is drawn as block graphics, as `images.show` does.
+---@param current fun(): table|nil the entry the cursor of the list is on
 ---@return fun(item: table, surface: table): table|nil preview
 ---@return fun() leave no entry is shown any more: the picture goes, and one still on its way does not come
-local function previewer()
+local function previewer(current)
   local canvas ---@type Images.Canvas|nil the block graphics of the entry before
   local shown = 0 -- counts the entries shown: a picture asked for an older one is not wanted any more
   local drawn ---@type string|nil the picture the terminal shows, and where
+  local asked ---@type { item: table, surface: table }|nil what the list asked for last
+  local watcher ---@type integer|nil the autocmd below, there as long as an entry is shown
+  local resizes = 0
+  local preview ---@type fun(item: table, surface: table): table|nil
 
-  local function preview(item, surface)
+  --- An editor of another size is painted anew, over the picture, also when it has its old size back by the time the
+  --- list asks again. The list does not ask for that itself.
+  local function watch()
+    if watcher then return end
+    watcher = require("lib.nvim.bindings.autocmd").create("VimResized", function()
+      drawn, resizes = nil, resizes + 1
+      local mine = resizes
+      vim.defer_fn(function()
+        if mine ~= resizes or not asked or not asked.item.file then return end
+        local win = asked.surface.winid
+        if not (win and vim.api.nvim_win_is_valid(win)) then return end
+        -- without a match no entry is shown, and not every lib.nvim says so (`on_move`)
+        if current() == asked.item then preview(asked.item, asked.surface) end
+      end, M.RESIZE_WAIT_MS)
+    end, { record = false, desc = "images.browse: the picture of the list is drawn again in an editor of another size" })
+  end
+
+  function preview(item, surface)
     local win, buf = surface.winid, surface.bufnr
+    asked = { item = item, surface = surface }
+    watch()
     -- a list asks again for the same entry while the user types: the picture is not sent once more for that
     local place = where(item.url or item.file, surface)
     if place and place == drawn and require("images.terminal").is_showing() then return nil end
@@ -407,7 +433,9 @@ local function previewer()
   end
 
   local function leave()
-    shown, drawn = shown + 1, nil
+    shown, drawn, asked = shown + 1, nil, nil
+    if watcher then require("lib.nvim.bindings.autocmd").delete(watcher) end
+    watcher = nil
     if canvas then canvas:clear() end
     -- The overlay belongs to the terminal, not to the preview window -- it would stay until the next full repaint.
     require("images.terminal").clear()
@@ -421,7 +449,10 @@ end
 ---@param root string
 ---@param files string[] files and addresses
 local function open_pick(pick, root, files)
-  local preview, leave = previewer()
+  local handle ---@type table|nil
+  local preview, leave = previewer(function()
+    return handle and handle.current and handle.current() or nil
+  end)
   local items = {}
   for i, path in ipairs(files) do
     -- An address is no `file`: a picker would open it like one, and Neovim's netrw would download it.
@@ -429,7 +460,7 @@ local function open_pick(pick, root, files)
     items[i] = url and { text = M.entry(root, path), url = path } or { text = M.entry(root, path), file = path }
   end
 
-  pick.list({
+  handle = pick.list({
     title = "Images: " .. root,
     items = items,
     key = function(item)

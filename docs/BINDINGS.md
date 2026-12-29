@@ -214,6 +214,7 @@ mapped keys, which would show an action and a group under the same key.
 | images.zen.crops | `VimLeavePre` | Deletes the cut views at exit (registered at the first crop) |
 | images.board | `VimResized`, `WinResized`, `WinClosed`, `TabEnter`, `WinScrolled` | The gallery window: arranges the tiles anew, draws again after something covered them, stops downloads when it closes |
 | images.compare | `VimResized` | Draws both pictures again |
+| images.browse | `VimResized` | Draws the picture of `:Image pickers` again; only while the list shows an entry |
 | images.remote | `VimLeavePre` | Stops running downloads and removes their unfinished files |
 | images.convert | `VimLeavePre` | Stops converting an SVG or shrinking a very large picture and removes the unfinished files |
 | images.drawable | `WinClosed`, `BufWinEnter`, `BufWinLeave` | While a file is converted or shrunk to be shown: gives it up when its window closes or shows another buffer |
