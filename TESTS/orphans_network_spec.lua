@@ -70,6 +70,16 @@ return function(H)
       orphans, why = require("images.orphans").find(buf)
       H.eq(#orphans, 0, name)
       H.eq(why, reason, name)
+      -- on Windows Neovim 0.13 answers the top of a share with a slash at its end
+      local dirname = vim.fs.dirname
+      ---@diagnostic disable-next-line: duplicate-set-field
+      vim.fs.dirname = function()
+        return "//far.example/share/"
+      end
+      local _, said_why, folder = require("images.orphans").find(buf)
+      vim.fs.dirname = dirname
+      H.eq(said_why, reason, name .. ": without that slash")
+      H.eq(folder, "//far.example/share", name .. ": the folder, too")
     end
     vim.api.nvim_buf_get_name = get_name
     vim.api.nvim_buf_delete(buf, { force = true })

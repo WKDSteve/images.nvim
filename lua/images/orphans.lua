@@ -75,7 +75,8 @@ local function request(buf)
   if not vim.api.nvim_buf_is_loaded(buf) then return nil, "the document is closed" end
   local file = vim.api.nvim_buf_get_name(buf)
   if require("images.orphan_index").is_network(file) then
-    local folder = vim.fs.dirname((file:gsub("\\", "/")))
+    -- Neovim 0.13 answers the top of a share with a slash at its end, 0.12 without
+    local folder = vim.fs.dirname((file:gsub("\\", "/"))):gsub("/+$", "")
     return nil, require("images.orphan_index").NO_NETWORK .. folder, folder
   end
   local dir = target_dir(buf)
